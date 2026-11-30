@@ -80,16 +80,22 @@ internal sealed class LineOrigin
         var texts = new[] { text };
         var touches = new ConcurrentDictionary<long, bool>();
         int done = 0;
-        using var gate = new SemaphoreSlim(4);
+        using var gate = new SemaphoreSlim(8);
+        // Budget di tempo: oltre si risponde col merge stesso (il blame ha gia' dato l'informazione), senza far aspettare minuti.
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(TimeSpan.FromSeconds(25));
+        var bt = budget.Token;
+        try
+        {
         await Task.WhenAll(revs.Select(async r =>
         {
-            await gate.WaitAsync(ct);
+            await gate.WaitAsync(bt);
             try
             {
-                var diff = await _svn.GetDiffAsync(rootUrl, r, ct);
+                var diff = await _svn.GetDiffAsync(rootUrl, r, bt);
                 touches[r] = LineHistory.MatchAdded(LineHistory.OnlyFile(diff, rel), texts).Count > 0;
             }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
+            catch (Exception ex) when (!bt.IsCancellationRequested)
             {
                 BackendLog.Info("Origine riga: diff r" + r + ": " + ex.Message.Split('\n')[0]);
                 touches[r] = false;
@@ -100,6 +106,12 @@ internal sealed class LineOrigin
                 progress?.Invoke(Interlocked.Increment(ref done), revs.Count);
             }
         }));
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            BackendLog.Info("Origine riga: tempo scaduto, si resta sul merge r" + mergeRev);
+            return self;
+        }
 
         // I piu' profondi che hanno scritto il testo; tra questi il piu' vecchio (la riga e' nata li').
         SvnLogEntry? best = null;
