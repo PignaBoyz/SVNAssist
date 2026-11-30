@@ -1038,7 +1038,9 @@ public class SvnService : ISvnService
 
     /// <inheritdoc />
     public async Task<SvnInfo> GetInfoAsync(string workingCopyPath, CancellationToken ct)
-        => ParseInfoXml(await RunSvnAsync(["info", "--xml"], workingCopyPath, ct));
+        => ParseInfoXml(File.Exists(workingCopyPath)   // un file (blame): non puo' essere la cartella di lavoro del processo
+            ? await RunSvnAsync(["info", "--xml", Peg(SafeTarget(workingCopyPath))], workingDirectory: null, ct)
+            : await RunSvnAsync(["info", "--xml"], workingCopyPath, ct));
 
     /// <summary>
     /// Converte l'XML di <c>svn info --xml</c>. <c>relative-url</c> esiste da svn 1.8: con una versione piu' vecchia

@@ -125,7 +125,7 @@ namespace SVNAssist.Host
                 {
                     _on = false; _revs = null; _lines = null;
                     _btn.ToolTip = Loc.T("Blame non disponibile: {0}", (string)o["error"]);
-                    _text.Text = Loc.T("Blame: non disponibile");
+                    var why = ((string)o["error"] ?? "").Split('\n')[0]; _text.Text = Loc.T("Blame: non disponibile") + (why.Length > 0 ? " — " + (why.Length > 70 ? why.Substring(0, 70) + "…" : why) : "");
                     UpdateLook();
                     return;
                 }
