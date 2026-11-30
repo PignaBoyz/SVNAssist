@@ -4,19 +4,17 @@
   const U = w.SVNUI, esc = U.esc;
   const t = U.t;
   const LANGS = () => [['auto', t('Auto (lingua del codice)')], ['italiano', 'Italiano'], ['english', 'English']];
-  const THEMES = () => [['auto', t('Auto (segue Visual Studio)')], ['light', t('Chiaro')], ['dark', t('Scuro')], ['blue', t('Blu')]];
   let st = null, forceInput = false, timer = 0, filter = '', lastTextSeq = -1;
   const expandedCaps = new Set();
 
   function header(s) {
     const wc = s.workingCopy, hasWc = !!(wc && wc.path);
     return `<button type="button" class="branch" ${U.cmd('switchOpen')} title="${esc(t('SVN Switch…: cambia branch o tag (ramo attuale: {0})', wc.branch || '—'))}" aria-label="${esc(t('SVN Switch…: cambia branch o tag (ramo attuale: {0})', wc.branch || '—'))}">${U.icon('branch')}<b>${esc(wc.branch || '—')}</b>${U.icon('chev-d')}</button>` + (U.azure ? U.azure.branchChipHTML(s.azure) : '') +
-      U.btn('btn sm', 'Merge', 'branch', 'mergeOpen', null, t('Unisce nella working copy le modifiche di un altro branch (svn merge)'), !hasWc || s.loading ? 'disabled' : '') +
       `<span class="fill"></span>` +
       U.btn('btn', 'SVN Update', 'down', 'update', null, t('Scarica le modifiche dal server (svn update)')) +
       U.btn('btn', 'Show Log', 'file', 'showLog', null, t('Apre il Log della working copy (cronologia delle revisioni)')) +
       U.btn('ib', '', 'refresh', 'refresh', null, t("Ricarica l'elenco delle modifiche (svn status)")) +
-      `<button type="button" class="ib" data-menu="more" title="${esc(t('Altre azioni: vista, tema, prerequisiti'))}" aria-label="${esc(t('Altre azioni'))}" aria-haspopup="menu">${U.icon('more')}</button>`;
+      `<button type="button" class="ib" data-menu="more" title="${esc(t('Altri comandi SVN, vista e configurazione'))}" aria-label="${esc(t('Altre azioni'))}" aria-haspopup="menu">${U.icon('more')}</button>`;
   }
   function wcForm(s) {
     if (s.workingCopy.showInput || forceInput) {
@@ -109,6 +107,7 @@
   // i file di appoggio di svn (da svn info: .mine, .rNN, .merge-left/right, .working), che non compaiono tra i non versionati.
   // Stato solo-UI: riquadro aperto/chiuso e, dentro, l'elenco dei conflitti ad albero (chiuso: di solito si risolvono tutti insieme).
   let cflOpen = true, cflTreeOpen = false;
+  const cflShown = new Set();   // conflitti con i dettagli aperti
   function conflictResolveMenu(key, kind) {
     const O = (op, label, hint) => ({ label, cmd: 'conflictOp', args: { op, key }, hint });
     const items = [
@@ -134,26 +133,24 @@
   }
   function conflictsHTML(s, ui) {
     const c = s.conflicts || []; if (!c.length) return '';
-    const u = Object.assign({ open: cflOpen, treeOpen: cflTreeOpen }, ui), off = s.loading ? 'disabled' : '';
+    const u = Object.assign({ open: cflOpen, treeOpen: cflTreeOpen, shown: cflShown }, ui), off = s.loading ? 'disabled' : '';
     const one = f => {
-      const A = (cls, label, icon, op, tip) => U.btn('btn' + cls, label, icon, 'conflictOp', { op, key: f.key }, tip, off);
-      const tree = f.kind === 'tree', text = f.kind === 'text';
-      const kind = tree ? t('Conflitto ad albero') : f.kind === 'property' ? t('Conflitto sulle proprietà') : t('Conflitto di testo');
-      const resolvePick = tree ? '' : `<button type="button" class="btn" data-cf-resolve="${esc(f.key)}" data-cf-kind="${esc(f.kind)}" aria-haspopup="menu" title="${esc(t('Scegli la strategia di risoluzione…'))}" ${off}><span>${esc(t('Risolvi come'))}</span>${U.icon('chev-d')}</button>`;
-      return `<li class="cf" tabindex="0" data-cfkey="${esc(f.key)}"><div class="cf-t">${U.icon('warn')}<b class="cf-n" title="${esc(f.path)}">${esc(f.name)}</b><span class="chip">${esc(kind)}</span>${f.path !== f.name ? `<span class="muted small cf-p" title="${esc(f.path)}">${esc(f.path)}</span>` : ''}</div>` +
-        (tree ? `<p class="muted">${t('Rinomina o cancellazione in conflitto: non ci sono versioni da scegliere. Sistema la struttura a mano, poi segna il conflitto come risolto.')}</p>` : '') +
-        `<div class="cf-a">` +
-        (text ? A(' primary', t('Apri editor di merge'), 'diff', 'edit', t('Apre un editor a 3 vie (base, mia, loro) con il risultato; salva, poi segna come risolto')) : '') +
-        resolvePick +
-        A('', t('Segna come risolto'), 'check', 'resolved', tree ? t('Conferma di aver sistemato la struttura (resolve)') : t('Dopo aver sistemato il file a mano: segna il conflitto come risolto (resolve --accept working)')) + `</div>` +
-        (f.files && f.files.length ? `<p class="cf-f muted small">${t('File di appoggio di svn (spariscono dopo il resolve):')} ${f.files.map(x => `<code>${esc(x)}</code>`).join(' ')}</p>` : '') + `</li>`;
+      const A = (cls, label, icon, op, tip) => U.btn('btn sm' + cls, label, icon, 'conflictOp', { op, key: f.key }, tip, off);
+      const text = f.kind === 'text', kind = text ? t('Conflitto di testo') : t('Conflitto sulle proprietà');
+      const open = u.shown.has(f.key), tip = open ? t('Nasconde i dettagli') : t('Mostra le altre azioni e i dettagli');
+      const editor = text ? A(' primary', t('Apri editor di merge'), 'diff', 'edit', t('Apre un editor a 3 vie (base, mia, loro) con il risultato; salva, poi segna come risolto')) : '';
+      // "Segna come risolto" sempre in vista: chiudere l'editor di merge non risolve il conflitto
+      const done = A('', t('Segna come risolto'), 'check', 'resolved', t('Dopo aver sistemato il file a mano: segna il conflitto come risolto (resolve --accept working)'));
+      return `<li class="cf" tabindex="0" data-cfkey="${esc(f.key)}"><div class="cf-t"><button type="button" class="ib" data-cf-toggle="${esc(f.key)}" aria-expanded="${open}" title="${esc(tip)}" aria-label="${esc(tip)}">${U.icon(open ? 'chev-d' : 'chev-r')}</button><b class="cf-n" title="${esc(f.path)} · ${esc(kind)}">${esc(f.name)}</b><span class="fill"></span><span class="cf-a">${editor}${done}</span></div>` +
+        (!open ? '' : `<p class="muted small"><span class="chip">${esc(kind)}</span> ${f.path !== f.name ? `<span class="cf-p">${esc(f.path)}</span>` : ''}</p>` +
+          `<div class="cf-a"><button type="button" class="btn sm" data-cf-resolve="${esc(f.key)}" data-cf-kind="${esc(f.kind)}" aria-haspopup="menu" title="${esc(t('Scegli la strategia di risoluzione…'))}" ${off}><span>${esc(t('Risolvi come'))}</span>${U.icon('chev-d')}</button></div>` +
+          (f.files && f.files.length ? `<p class="cf-f muted small">${t('File di appoggio di svn (spariscono dopo il resolve):')} ${f.files.map(x => `<code>${esc(x)}</code>`).join(' ')}</p>` : '')) + `</li>`;
     };
     const trees = c.filter(f => f.kind === 'tree'), others = c.filter(f => f.kind !== 'tree');
     // gruppo "Conflitti ad albero": spiegazione, un solo pulsante per segnarli tutti risolti, elenco espandibile con il pulsante per ogni voce
-    const group = !trees.length ? '' : `<li class="cf cf-g"><div class="cf-t">${U.icon('warn')}<b>${t('Conflitti ad albero ({0})', trees.length)}</b>` +
-      `<button type="button" class="btn sm ghost" data-cfl-tree aria-expanded="${!!u.treeOpen}" title="${esc(t('Mostra o nasconde l\'elenco dei conflitti ad albero'))}">${U.icon(u.treeOpen ? 'chev-d' : 'chev-r')}<span>${u.treeOpen ? t('Nascondi elenco') : t('Mostra elenco')}</span></button></div>` +
-      `<p class="muted">${t('Rinomine o cancellazioni in conflitto: non ci sono versioni da scegliere. Dopo aver sistemato la struttura a mano si segnano risolti, di solito tutti insieme.')}</p>` +
-      `<div class="cf-a">${U.btn('btn primary', t('Segna tutti come risolti'), 'check', 'resolveTreeConflicts', null, t('Conferma con l\'elenco, poi resolve --accept working su ognuno; un errore su uno non ferma gli altri'), off)}</div>` +
+    const group = !trees.length ? '' : `<li class="cf cf-g"><div class="cf-t" title="${esc(t('Rinomine o cancellazioni in conflitto: non ci sono versioni da scegliere. Dopo aver sistemato la struttura a mano si segnano risolti, di solito tutti insieme.'))}">${U.icon('warn')}<b>${t('Conflitti ad albero ({0})', trees.length)}</b>` +
+      `<button type="button" class="btn sm ghost" data-cfl-tree aria-expanded="${!!u.treeOpen}" title="${esc(t('Mostra o nasconde l\'elenco dei conflitti ad albero'))}">${U.icon(u.treeOpen ? 'chev-d' : 'chev-r')}<span>${u.treeOpen ? t('Nascondi elenco') : t('Mostra elenco')}</span></button>` +
+      `<span class="fill"></span>${U.btn('btn sm primary', t('Segna tutti come risolti'), 'check', 'resolveTreeConflicts', null, t('Conferma con l\'elenco, poi resolve --accept working su ognuno; un errore su uno non ferma gli altri'), off)}</div>` +
       (u.treeOpen ? `<ul class="cfl-l cf-sub">${trees.map(f => `<li class="cf-s"><b class="cf-n" title="${esc(f.path)}">${esc(f.name)}</b>${f.path !== f.name ? `<span class="muted small cf-p" title="${esc(f.path)}">${esc(f.path)}</span>` : ''}<span class="fill"></span>${U.btn('btn sm', t('Segna come risolto'), 'check', 'conflictOp', { op: 'resolved', key: f.key }, t('Conferma di aver sistemato la struttura (resolve)'), off)}</li>`).join('')}</ul>` : '') + `</li>`;
     const texts = c.filter(f => f.kind === 'text').length;
     const bulk = texts < 2 ? '' : `<li class="cf cf-g"><div class="cf-t">${U.icon('warn')}<b>${t('Tutti i conflitti di testo ({0})', texts)}</b><span class="fill"></span>` +
@@ -186,8 +183,7 @@
       { label: t('Albero per cartelle'), cmd: 'setView', args: { view: 'tree' }, checked: st.view === 'tree' },
       { label: t('Elenco semplice'), cmd: 'setView', args: { view: 'list' }, checked: st.view === 'list' },
       { label: t('Espandi tutto'), cmd: 'expandAll' }, { label: t('Comprimi tutto'), cmd: 'collapseAll' }, { sep: true },
-      { header: true, label: t('Tema della finestra') },
-      ...THEMES().map(([m, l]) => ({ label: l, cmd: 'setTheme', args: { mode: m }, checked: st.theme.mode === m })), { sep: true },
+      { header: true, label: t('Configura') },
       { label: t('Cambia provider AI…'), cmd: 'wizardOpen' },
       { label: t('Collega Azure DevOps…'), cmd: 'azWizardOpen', hint: t('Facoltativo: collega i commit ai work item di Azure DevOps') },
       { label: t('Prerequisiti…'), cmd: 'prereqToggle' },
@@ -365,7 +361,8 @@
     U.setHTML(root.querySelector('#hdr'), header(st));
     const azOn = !!(st.azure && st.azure.ready); if (!azOn) tab = 'changes';   // la scheda Azure c'e' solo con l'integrazione attiva
     root.classList.toggle('tab-azure', tab === 'azure');
-    U.setHTML(root.querySelector('#tabs'), `<button type="button" role="tab" class="tab${tab === 'changes' ? ' on' : ''}" data-tab="changes" aria-selected="${tab === 'changes'}">${t('Changes')}</button>${azOn ? `<button type="button" role="tab" class="tab${tab === 'azure' ? ' on' : ''}" data-tab="azure" aria-selected="${tab === 'azure'}">${t('Azure')}</button>` : ''}`);
+    root.querySelector('#tabs').hidden = !azOn;
+    U.setHTML(root.querySelector('#tabs'), !azOn ? '' : `<button type="button" role="tab" class="tab${tab === 'changes' ? ' on' : ''}" data-tab="changes" aria-selected="${tab === 'changes'}">${t('Changes')}</button><button type="button" role="tab" class="tab${tab === 'azure' ? ' on' : ''}" data-tab="azure" aria-selected="${tab === 'azure'}">${t('Azure')}</button>`);
     U.setHTML(root.querySelector('#azt'), tab === 'azure' ? U.azure.tabHTML(st.azure, st.workingCopy && st.workingCopy.branch) : '');
     U.setHTML(root.querySelector('#wcbox'), wcForm(st));
     U.setHTML(root.querySelector('#cbar'), commitBar(st));
@@ -663,6 +660,8 @@
         else if (rcOpen && !e.target.closest('#rec')) rcClose(false);
       });
       root.addEventListener('click', e => {   // riquadro Conflitti: comprimi/espandi, elenco dei conflitti ad albero
+        const one = e.target.closest('[data-cf-toggle]');
+        if (one) { const key = one.dataset.cfToggle; if (!cflShown.delete(key)) cflShown.add(key); render(); const n = [...root.querySelectorAll('[data-cf-toggle]')].find(x => x.dataset.cfToggle === key); if (n) n.focus(); return; }
         const k = e.target.closest('[data-cfl-toggle]') ? 'data-cfl-toggle' : e.target.closest('[data-cfl-tree]') ? 'data-cfl-tree' : '';
         if (!k) return;
         if (k === 'data-cfl-toggle') cflOpen = !cflOpen; else cflTreeOpen = !cflTreeOpen;

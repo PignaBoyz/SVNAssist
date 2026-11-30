@@ -36,9 +36,10 @@ test('in inglese le etichette dei tooltip sono tradotte', () => {
   try { assert.match(commitBtn(H.commitBar(s)), /Staged is empty: commits all 5 changes/); } finally { U.setLang('it'); }
 });
 
-test('header: Merge accanto al branch, Show Log accanto a SVN Update', () => {
+test('header: branch, SVN Update e Show Log; Merge solo nel menu', () => {
   const h = H.header(fx());
-  assert.match(h, /data-cmd="switchOpen"[\s\S]*data-cmd="mergeOpen"[\s\S]*data-cmd="update"[\s\S]*data-cmd="showLog"/);
+  assert.match(h, /data-cmd="switchOpen"[\s\S]*data-cmd="update"[\s\S]*data-cmd="showLog"/);
+  assert.doesNotMatch(h, /data-cmd="mergeOpen"/);
   assert.match(h, /Show Log/);
 });
 

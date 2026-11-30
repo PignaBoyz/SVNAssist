@@ -204,3 +204,13 @@ test('storia delle righe: pulsante "Mostra tutta la storia" solo nella via veloc
   valid({ name: 'logLineFull', args: {} });
 });
 
+
+test('filtri del Log: chiusi finché non servono, sempre visibili se un filtro è attivo', () => {
+  const vuoto = { filter: { author: '', text: '', path: '', from: '', to: '' } };
+  assert.equal(U.logHTML.filter(vuoto), '');
+  assert.match(U.logHTML.filter(vuoto, true), /id="logfilter"/);
+  assert.match(U.logHTML.filter({ filter: { ...vuoto.filter, author: 'a' } }), /id="logfilter"/);
+  assert.match(U.logHTML.opts(vuoto), /data-flt-toggle aria-expanded="false"/);
+  assert.match(U.logHTML.opts({ filter: { ...vuoto.filter, author: 'a' } }), /data-flt-toggle aria-expanded="true"/);
+  assert.doesNotMatch(U.logHTML.opts({ lineLog: 'quick' }), /data-flt-toggle/);
+});

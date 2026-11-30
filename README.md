@@ -74,7 +74,7 @@ Ogni Release contiene anche una demo dell'interfaccia che si apre nel browser.
 | New revision check (minutes) | 5 | controllo di nuove revisioni sul ramo; 0 = spento |
 | Working Copy Path | vuoto | ha la precedenza sul rilevamento |
 
-Lingua dell'interfaccia (italiano o inglese) e tema sono nel menu **Extensions > SVNAssist**. Elenco completo: [docs/ui-protocol.md](docs/ui-protocol.md).
+La lingua dell'interfaccia (italiano o inglese) è nel menu **Extensions > SVNAssist**; il tema in **Tools > Options > SVNAssist**. Elenco completo: [docs/ui-protocol.md](docs/ui-protocol.md).
 
 ## Limiti noti
 

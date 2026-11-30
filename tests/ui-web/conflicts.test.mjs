@@ -10,6 +10,7 @@ const fxLog = () => structuredClone(readJson('src/SVNAssist.UI.Web/contract/fixt
 const args = h => [...h.matchAll(/data-cmd="(\w+)"(?: data-args="([^"]*)")?/g)].map(([, name, a]) => ({ name, args: a ? JSON.parse(a.replace(/&quot;/g, '"')) : {} }));
 const C = (o) => Object.assign({ key: 'changes:README.txt', path: 'README.txt', name: 'README.txt', kind: 'text', files: ['README.txt.merge-left.r3', 'README.txt.merge-right.r6', 'README.txt.working'] }, o);
 const state = (...c) => Object.assign(fxChanges(), { conflicts: c });
+const OPEN = { shown: new Set(['changes:README.txt']) };   // dettagli del conflitto aperti
 
 test('senza conflitti niente sezione (anche con "conflicts" assente)', () => {
   assert.equal(U.changesHTML.conflictsHTML(fxChanges()), '');
@@ -17,7 +18,8 @@ test('senza conflitti niente sezione (anche con "conflicts" assente)', () => {
 });
 
 test('conflitto di testo: azioni primarie + menu Risolvi come con comandi validi, file di appoggio sotto il file', () => {
-  const h = U.changesHTML.conflictsHTML(state(C()));
+  assert.deepEqual(args(U.changesHTML.conflictsHTML(state(C()))).map(c => c.args.op), ['edit', 'resolved'], 'chiuso: editor e Segna come risolto in vista');
+  const h = U.changesHTML.conflictsHTML(state(C()), OPEN);
   assert.match(h, /<section class="cfl"[^>]*aria-label="Conflitti"/); assert.match(h, /<b>Conflitti<\/b><span class="pill">1<\/span>/);
   for (const l of ['Apri editor di merge', 'Risolvi come', 'Segna come risolto']) assert.match(h, new RegExp('<span>' + l + '<\\/span>'));
   assert.match(h, /data-cf-resolve="changes:README\.txt"/);
@@ -36,7 +38,7 @@ test('conflitto ad albero: solo spiegazione e "Segna come risolto"; sulle propri
   const t = U.changesHTML.conflictsHTML(state(C({ kind: 'tree', files: [] })), { open: true, treeOpen: true });
   assert.deepEqual(args(t).map(c => c.args.op), [undefined, 'resolved'], 'gruppo (Segna tutti) + la voce');
   assert.match(t, /Conflitti ad albero \(1\)/); assert.match(t, /non ci sono versioni da scegliere/); assert.doesNotMatch(t, /File di appoggio/);
-  const p = U.changesHTML.conflictsHTML(state(C({ kind: 'property' })));
+  const p = U.changesHTML.conflictsHTML(state(C({ kind: 'property' })), OPEN);
   assert.deepEqual(args(p).map(c => c.args.op), ['resolved']);
   assert.match(p, /data-cf-resolve="changes:README\.txt"/);
   assert.deepEqual(Array.from(U.changesHTML.conflictResolveMenu('changes:README.txt', 'property'), x => x.args.op), ['mine', 'theirs']);
@@ -44,14 +46,14 @@ test('conflitto ad albero: solo spiegazione e "Segna come risolto"; sulle propri
 
 test('conflitti: nomi neutralizzati, percorso mostrato se diverso dal nome, pulsanti fermi durante il caricamento, inglese', () => {
   const s = state(C({ name: '<img src=x>.txt', path: 'a/<img src=x>.txt', files: ['<b>x</b>'] }));
-  const h = U.changesHTML.conflictsHTML(s);
+  const h = U.changesHTML.conflictsHTML(s, OPEN);
   assert.doesNotMatch(h, /<img/); assert.doesNotMatch(h, /<b>x<\/b>/); assert.match(h, /cf-p/);
-  s.loading = true; const busy = U.changesHTML.conflictsHTML(s);
-  const acts = busy.replace(/<button[^>]*data-cfl-toggle[^>]*>/g, '');   // il pulsante comprimi/espandi e' solo della UI: resta attivo
+  s.loading = true; const busy = U.changesHTML.conflictsHTML(s, OPEN);
+  const acts = busy.replace(/<button[^>]*data-cfl?-toggle[^>]*>/g, '');   // il pulsante comprimi/espandi e' solo della UI: resta attivo
   assert.equal((acts.match(/<button/g) || []).length, (acts.match(/<button[^>]*disabled/g) || []).length, 'durante il caricamento nessuna azione e attiva');
   U.setLang('en');
   try {
-    const e = U.changesHTML.conflictsHTML(state(C()));
+    const e = U.changesHTML.conflictsHTML(state(C()), OPEN);
     for (const l of ['Open merge editor', 'Resolve as', 'Mark as resolved', 'Conflicts']) assert.match(e, new RegExp(l));
     for (const l of ['Use mine', 'Use theirs']) assert.ok(U.changesHTML.conflictResolveMenu('changes:README.txt', 'text').some(x => x.label === l), l);
   } finally { U.setLang('it'); }
@@ -122,15 +124,15 @@ test('tree conflict raggruppati: un gruppo con spiegazione e "Segna tutti come r
   const s = state(C(), ...trees), h = U.changesHTML.conflictsHTML(s);
   assert.match(h, /<b>Conflitti<\/b><span class="pill">3<\/span>/);
   assert.match(h, /Conflitti ad albero \(2\)/); assert.match(h, /non ci sono versioni da scegliere/); assert.match(h, /<span>Segna tutti come risolti<\/span>/);
-  const a = args(h); assert.deepEqual(a.map(c => c.name === 'conflictOp' ? c.args.op : c.name), ['edit', 'resolved', 'resolveTreeConflicts'], 'a elenco chiuso: azioni primarie + gruppo');
+  const a = args(h); assert.deepEqual(a.map(c => c.name === 'conflictOp' ? c.args.op : c.name), ['edit', 'resolved', 'resolveTreeConflicts'], 'tutto chiuso: azioni primarie + gruppo');
   a.forEach(c => assert.deepEqual(validate(cmds, c), []));
-  assert.match(h, /data-cf-resolve="changes:README\.txt"/);
+  assert.match(h, /data-cf-toggle="changes:README\.txt"/);
   const s2 = state(C(), C({ key: 'changes:x.txt', path: 'x.txt', name: 'x.txt' }), ...trees);
   const h2 = U.changesHTML.conflictsHTML(s2);
   assert.match(h2, /data-cf-bulk/);
   Array.from(U.changesHTML.conflictBulkMenu()).forEach(x => assert.deepEqual(validate(cmds, { name: x.cmd, args: JSON.parse(JSON.stringify(x.args)) }), []));
   assert.doesNotMatch(h, /Conflitto ad albero<\/span>/, 'le voci ad albero non hanno il riquadro singolo');
-  const open = U.changesHTML.conflictsHTML(s, { open: true, treeOpen: true });
+  const open = U.changesHTML.conflictsHTML(s, { open: true, treeOpen: true, ...OPEN });
   assert.deepEqual(args(open).filter(c => c.name === 'conflictOp' && c.args.op === 'resolved').map(c => c.args.key), ['changes:README.txt', 'changes:a.cs', 'changes:b.cs']);
   assert.match(open, /data-cfl-tree[^>]*aria-expanded="true"/); assert.match(open, /Nascondi elenco/);
   assert.match(open, /<b class="cf-n" title="Core\/a.cs">a.cs<\/b>/);

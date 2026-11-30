@@ -21,5 +21,5 @@ test('la scheda Azure c\'e\' solo con l\'integrazione attiva, altrimenti si torn
   assert.equal(A.tabHTML({ ready: false }, 'trunk'), '');
   const js = read('src/SVNAssist.UI.Web/js/changes.js');
   assert.match(js, /if \(!azOn\) tab = 'changes'/);
-  assert.match(js, /\$\{azOn \? `<button[^`]*data-tab="azure"/);
+  assert.match(js, /!azOn \? '' : `<button[^`]*data-tab="azure"/);
 });

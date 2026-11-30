@@ -296,17 +296,20 @@ html[data-view=diff] body,html[data-view=log] body,html[data-view=changes] body{
 .wiz-b input[type=text]{background:var(--bg1);border:1px solid var(--bd2);border-radius:4px;padding:5px 8px;width:100%;color:var(--fg)}
 
 /* sezione Conflitti (Changes): un riquadro per file con le azioni esplicite */
-.cfl{margin:4px 8px 8px;border:1px solid var(--bd2);border-left:4px solid var(--warn);border-radius:6px;background:var(--bg3);flex:none;max-height:50vh;display:flex;flex-direction:column;font-size:1.05em}
-.cfl-h{display:flex;align-items:center;gap:10px;padding:10px 12px;flex-wrap:wrap;flex:none}
+.cfl{margin:4px 8px 8px;border:1px solid var(--bd2);border-left:4px solid var(--warn);border-radius:6px;background:var(--bg3);flex:none;max-height:35vh;display:flex;flex-direction:column;font-size:1.05em}
+.cfl-h{display:flex;align-items:center;gap:8px;padding:6px 10px;flex-wrap:wrap;flex:none}
 .cfl-h b{font-size:1.1em}
 .cfl-h .ic,.cf-t .ic{color:var(--warn)}
 .cfl-l{list-style:none;margin:0;padding:0;overflow:auto;min-height:0}   /* con molti conflitti scorre l'elenco, non il resto della finestra */
-.cf{padding:12px;border-top:1px solid var(--bd);display:flex;flex-direction:column;gap:8px}
+.cf{padding:5px 10px;border-top:1px solid var(--bd);display:flex;flex-direction:column;gap:6px}
 .cf p{margin:0;line-height:1.45}
-.cf-t{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
+.cf-t{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
 .cf-n,.cf-p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.cf p .cf-p{white-space:normal;overflow-wrap:anywhere}
 .cf-a{display:flex;gap:8px;flex-wrap:wrap}
-.cf-a .btn{padding:6px 14px}
+.cf-a .btn{padding:3px 8px}
+.cf-t .cf-a{margin-left:auto;justify-content:flex-end}
+.cf-t .fill{display:none}
 .cf-g{background:var(--bg2)}
 .cf-sub{border:1px solid var(--bd);border-radius:4px;background:var(--bg1);max-height:30vh}
 .cf-s{display:flex;align-items:center;gap:10px;padding:6px 10px;border-bottom:1px solid var(--bd);min-width:0}
@@ -453,6 +456,7 @@ button.lnk{background:none;border:0;padding:0;color:var(--acc2);text-decoration:
 
 /* Tab Changes / Azure */
 .tabs{display:flex;gap:2px;padding:0 8px;border-bottom:1px solid var(--bd)}
+.tabs[hidden]{display:none}
 .tab{background:none;border:0;border-bottom:2px solid transparent;color:var(--fg2);padding:5px 10px;font:inherit;cursor:pointer}
 .tab:hover{color:var(--fg)}
 .tab.on{color:var(--fg);border-bottom-color:var(--acc2)}

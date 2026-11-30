@@ -64,21 +64,23 @@
     (m.appliedInfo || p.appliedRevs.map(r => ({ rev: r, author: '', msg: '' }))).map(a => `<li><span class="mtag">${U.icon('check')}${esc(t('applicata in questo merge'))}</span> <b>r${a.rev}</b> <span class="muted">${esc(a.author || '')}</span> ${esc(a.msg || '')}</li>`).join('') +
     (p.applied > (m.appliedInfo || []).length && m.appliedInfo ? `<li class="muted">${esc(t('… e altre {0} revisioni.', p.applied - m.appliedInfo.length))}</li>` : '') + `</ul></details>`;
   let mcur = null;   // revisione col focus nella tabella del merge (roving tabindex): sopravvive ai ridisegni
+  let fltOpen = false;   // filtri del Log: chiusi finche' non servono
   U.logHTML = {
     top(s) {
       if (s.merge) return `<div class="mh"><b>${esc(s.merge.title)}</b><span class="muted">· ${mgState(s.merge)}</span><span class="fill"></span>` +
         U.btn('btn sm', t('Chiudi merge'), 'x', 'mergeClose', null, t('Torna al log della working copy')) + `</div>`;
       return `<form class="wc" id="logform"><label for="logp">Working copy</label><input id="logp" type="text" value="${esc(s.path)}" placeholder="${esc(t('C:\\percorso\\della\\working copy'))}" spellcheck="false">` +
         `<button class="btn" type="submit" title="${esc(t('Carica le ultime revisioni (svn log)'))}">${U.icon('refresh')}<span>${t('Carica log')}</span></button>` +
-        `</form>` + (s.lineLog ? U.logHTML.line(s) : U.logHTML.filter(s)) + U.logHTML.opts(s);   // nella storia delle righe il filtro non vale
+        `</form>` + (s.lineLog ? U.logHTML.line(s) : '') + U.logHTML.opts(s, fltOpen) + (s.lineLog ? '' : U.logHTML.filter(s, fltOpen));   // nella storia delle righe il filtro non vale
     },
     line(s) {
       if (s.lineLog !== 'quick' || s.loading) return '';
       const hint = t('Legge tutta la storia del file: sui file grandi può richiedere minuti (si può annullare).');
       return `<div class="lo">${U.btn('btn sm', t('Mostra tutta la storia'), null, 'logLineFull', null, hint)}<span class="muted small">${esc(hint)}</span></div>`;
     },
-    filter(s) {
+    filter(s, open) {
       const f = s.filter || {}, on = !!(f.author || f.text || f.path || f.from || f.to);
+      if (!open && !on) return '';
       return `<form class="lf${on ? ' on' : ''}" id="logfilter" role="search" aria-label="${esc(t('Filtra il log'))}">` +
         fld('author', t('Autore'), f.author, 'mrossi') + fld('text', t('Messaggio'), f.text, t('testo nel messaggio')) + fld('path', t('Percorso'), f.path, 'src/Core') +
         fld('from', t('Dal'), f.from, '', 'date') + fld('to', t('al'), f.to, '', 'date') +
@@ -86,9 +88,11 @@
         (on ? U.btn('btn sm', t('Azzera'), null, 'logFilter', {}, t('Mostra di nuovo tutte le revisioni')) : '') + `</form>`;
     },
     // opzioni di Show Log (come TortoiseSVN): lo stato e' nel backend, il clic invia entrambe le opzioni
-    opts(s) {
+    opts(s, open) {
+      const f = s.filter || {}, shown = !!(open || f.author || f.text || f.path || f.from || f.to);   // con un filtro attivo il modulo e' in vista
       const o = (n, on, label, tip) => `<label class="lo-c" title="${esc(tip)}"><input type="checkbox" name="${n}"${on ? ' checked' : ''}${s.loading ? ' disabled' : ''}><span>${label}</span></label>`;
       return `<div class="lo" id="logopts" role="group" aria-label="${esc(t('Opzioni del log'))}">` +
+        (s.lineLog ? '' : `<button type="button" class="btn sm ghost" data-flt-toggle aria-expanded="${shown}" title="${esc(t('Mostra o nasconde i filtri del log'))}">${U.icon(shown ? 'chev-d' : 'chev-r')}<span>${t('Filtri')}</span></button>`) +
         (s.loading ? `<span class="lo-w" role="status"><span class="spin"></span>${esc(t('Carico…'))}</span>` : '') +
         o('stopOnCopy', !!s.stopOnCopy, t('Ferma alla copia/rinomina'), t('Mostra la storia solo fino alla creazione del ramo (svn log --stop-on-copy); spento segue la storia oltre copie e rinomine')) +
         o('merged', !!s.includeMerged, t('Includi revisioni unite'), t('Mostra sotto ogni merge le revisioni che ha portato (svn log -g)')) +
@@ -226,6 +230,7 @@
         const v = n => e.target.closest('#logopts').querySelector(`[name=${n}]`).checked;
         U.bridge.send('logOptions', { stopOnCopy: v('stopOnCopy'), merged: v('merged') });
       });
+      root.addEventListener('click', e => { if (!e.target.closest('[data-flt-toggle]')) return; fltOpen = !fltOpen; if (st) render(root); const f = root.querySelector(fltOpen ? '#lf-author' : '[data-flt-toggle]'); if (f) f.focus(); });
       U.ops.wire(root.querySelector('#ops'), () => st);
       root.querySelector('#ldet').addEventListener('contextmenu', e => {
         const b = e.target.closest('.pl[data-cmd="logOpenFile"]'); if (!b) return;

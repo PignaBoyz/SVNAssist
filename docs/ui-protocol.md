@@ -97,7 +97,7 @@ ecent-messages.json`: al massimo 25, un duplicato risale in cima |
 | **`showDiff`** | `key` | **l'host apre il diff nell'editor di VS** (BASE ⇄ working copy), come Git Changes |
 | `showFolderDiff` | `key` | diff di tutti i file modificati della cartella |
 | `rowOp` | `op`: `add|ignore|revert|resolve|`**`deleteFile`**`|lock|unlock, key` | operazioni sulla riga; le conferme sono dialoghi nativi dell'host. `lock` (file modificato): chiede un messaggio facoltativo, poi `svn lock`; se il file è già di un altro chiede **conferma esplicita** prima di rubare il lock (`--force`). `unlock`: `svn unlock` |
-| **`setTheme`** | `mode`: `auto|light|dark|blue` | tema della finestra; `auto` segue Visual Studio. L'host lo salva nelle impostazioni e rispedisce `theme` |
+| **`setTheme`** | `mode`: `auto|light|dark|blue` | tema della finestra (dalla 0.9.0 nessun pulsante del pannello lo invia: il tema si sceglie nelle Opzioni); `auto` segue Visual Studio. L'host lo salva nelle impostazioni e rispedisce `theme` |
 | `prereqToggle` / `prereqRecheck` | – | pannello Prerequisiti |
 | `prereqRun` | `id`, `primary` | azione principale (`true`) o secondaria (`false`) di un prerequisito |
 

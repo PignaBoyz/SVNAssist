@@ -74,7 +74,7 @@ Every Release also contains a demo of the interface that opens in the browser.
 | New revision check (minutes) | 5 | checks for new revisions on the branch; 0 = off |
 | Working Copy Path | empty | takes precedence over detection |
 
-Interface language (Italian or English) and theme are in the **Extensions > SVNAssist** menu. Full list: [docs/ui-protocol.md](docs/ui-protocol.md) (in Italian).
+The interface language (Italian or English) is in the **Extensions > SVNAssist** menu; the theme is in **Tools > Options > SVNAssist**. Full list: [docs/ui-protocol.md](docs/ui-protocol.md) (in Italian).
 
 ## Known limits
 
