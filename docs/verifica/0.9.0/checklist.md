@@ -8,7 +8,7 @@ Pre-release: la prova in Visual Studio la fa l'utente con `docs/collaudo/COLLAUD
 |---|------|-------|
 | 1 | Build Backend e test, 0 avvisi | ✅ |
 | 2 | Test xUnit (anche con svn vero) | ✅ 1158/1158 |
-| 3 | Test UI web | ✅ 216/216 |
+| 3 | Test UI web | ✅ 218/218 |
 | 4 | Pacchetto VSIX | ✅ |
 
 ## Non provato
