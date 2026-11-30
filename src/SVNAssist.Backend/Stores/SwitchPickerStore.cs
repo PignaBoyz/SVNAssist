@@ -45,6 +45,15 @@ internal sealed class SwitchPickerStore
     /// <summary>URL della destinazione di uno switch non completato sulla working copy (o <c>null</c>): quella voce non e' "corrente".</summary>
     internal Func<string, string?>? PendingUrl { get; set; }
 
+    private string? _mergeFolder;
+
+    /// <summary>Merge parziale: sottocartella (relativa alla working copy, con "/") scelta nel selettore; vuoto = tutta la working copy.</summary>
+    internal void SetMergeFolder(string? sub)
+    {
+        lock (_lock) _mergeFolder = sub;
+        Changed?.Invoke();
+    }
+
     internal bool IsOpen { get { lock (_lock) return _open; } }
 
     internal SwitchPickerDto GetSnapshot()
@@ -52,7 +61,7 @@ internal sealed class SwitchPickerStore
         lock (_lock)
             return new SwitchPickerDto(_open, _mode, _loading, _error,
                 _items.Select(i => new SwitchItemDto(i.Name, i.Kind, i.Current, i.Rev, i.Author, i.Date?.ToString("o", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty, i.Incomplete ? true : null)).ToList(),
-                _recent.Where(r => _items.Any(i => i.Name == r)).ToList());
+                _recent.Where(r => _items.Any(i => i.Name == r)).ToList(), _mode == "merge" ? _mergeFolder ?? string.Empty : null);
     }
 
     /// <summary>Ricorda <paramref name="name"/> come ultimo usato per il repository corrente (in cima, senza doppioni, al massimo <see cref="MaxRecent"/>). Best effort.</summary>

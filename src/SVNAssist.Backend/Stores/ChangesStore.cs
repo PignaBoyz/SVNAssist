@@ -369,6 +369,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
     private bool SetMergeScope(string path)
     {
         _mergeScope = _mergeSub = null;
+        Switch.SetMergeFolder(string.Empty);
         if (string.IsNullOrWhiteSpace(path))
             return true;
         var root = Path.GetFullPath(WorkingCopyPath).TrimEnd('\\', '/');
@@ -379,6 +380,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             return false;
         _mergeScope = full;
         _mergeSub = Path.GetRelativePath(root, full).Replace('\\', '/');
+        Switch.SetMergeFolder(_mergeSub);
         return true;
     }
 
@@ -1052,6 +1054,20 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                 break;
             case "switchRefresh":
                 await Switch.RefreshAsync(ct);
+                break;
+            case "mergePickFolder":
+                if (await _host.PickFolderAsync(Loc.T("Scegli la cartella da unire (merge parziale)"), WorkingCopyPath) is { Length: > 0 } pickedFolder)
+                {
+                    if (SetMergeScope(pickedFolder))
+                        Switch.SetMergeFolder(_mergeSub ?? string.Empty);
+                    else
+                        SetStatus(Loc.T("La cartella scelta non è dentro la working copy: il merge di una cartella parte da una cartella della working copy."));
+                }
+
+                break;
+            case "mergeAllFolders":
+                SetMergeScope(string.Empty);
+                Switch.SetMergeFolder(string.Empty);
                 break;
             case "switchCancel":
                 Switch.Close();

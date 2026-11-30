@@ -105,7 +105,8 @@ internal sealed record SwitchItemDto(string Name, string Kind, bool Current, lon
 /// <summary>Selettore di "SVN Switch...": <c>Name</c> degli elementi e' relativo alla base (<c>trunk</c>, <c>branches/x</c>, <c>tags/1.0</c>).</summary>
 /// <param name="Mode"><c>switch</c> (SVN Switch) o <c>merge</c> (SVN Merge: sorgente da cui unire, senza il ramo corrente).</param>
 /// <param name="Recent">Ultimi nomi scelti per questo repository (piu' recente per primo), solo quelli ancora in elenco.</param>
-internal sealed record SwitchPickerDto(bool Open, string Mode, bool Loading, string Error, IReadOnlyList<SwitchItemDto> Items, IReadOnlyList<string> Recent);
+internal sealed record SwitchPickerDto(bool Open, string Mode, bool Loading, string Error, IReadOnlyList<SwitchItemDto> Items, IReadOnlyList<string> Recent,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? MergeFolder = null);
 
 /// <summary>Un conflitto da risolvere (sezione Conflitti di Changes). <c>Key</c> e' la chiave di riga (<c>changes:percorso</c>).</summary>
 /// <param name="Kind"><c>text</c> | <c>property</c> | <c>tree</c>.</param>

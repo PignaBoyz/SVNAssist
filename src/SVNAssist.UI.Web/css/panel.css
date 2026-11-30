@@ -507,3 +507,4 @@ button.lnk{background:none;border:0;padding:0;color:var(--acc2);text-decoration:
 .ld-h .lmsg{white-space:pre-wrap;max-height:14em;user-select:text}
 .log.ldet-max .ld-h .lmsg{max-height:none}
 .log.ldet-max .ld-h .paths{max-height:45vh}
+.sw-part{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}

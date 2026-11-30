@@ -716,6 +716,10 @@
           ],
           "description": "switch = SVN Switch; merge = sorgente di SVN Merge (senza il ramo corrente)."
         },
+        "mergeFolder": {
+          "type": "string",
+          "description": "Solo mode=merge: sottocartella scelta per il merge parziale (vuoto = tutta la working copy)."
+        },
         "loading": {
           "type": "boolean"
         },
