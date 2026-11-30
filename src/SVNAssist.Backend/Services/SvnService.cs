@@ -425,6 +425,15 @@ public class SvnService : ISvnService
         cts.CancelAfter(CountTimeout);
         try
         {
+            if (targetUrl is null && revision is null)
+            {
+                // Update semplice: la working copy ha revisioni miste (i nostri commit sono piu' nuovi della radice), quindi il diff
+                // radice->HEAD conterrebbe anche i file appena committati, che l'update non scarica. "status -u" conta solo cio' che il server ha di nuovo.
+                var xml = await SvnProgress.RunAsync(_ => { }, () => RunSvnAsync(["status", "-u", "--xml", SafeTarget(path)], workingDirectory: null, cts.Token));
+                var doc = System.Xml.Linq.XDocument.Parse(xml);
+                return doc.Descendants("repos-status").Count(r => ((string?)r.Attribute("item") ?? "none") != "none" || ((string?)r.Attribute("props") ?? "none") != "none");
+            }
+
             var info = await GetInfoAsync(path, cts.Token);
             var to = (targetUrl ?? info.Url) + "@" + (revision ?? "HEAD");
             var output = await SvnProgress.RunAsync(_ => { }, () => RunSvnAsync(

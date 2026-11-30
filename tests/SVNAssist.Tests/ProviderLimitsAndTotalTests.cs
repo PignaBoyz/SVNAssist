@@ -87,6 +87,12 @@ public class ProviderLimitsAndTotalTests
             Assert.Equal(2, await sut.CountChangesAsync(wc, $"{url}/branches/b", null, Ct)); // switch trunk -> b: b1 e b2 in piu'
             Assert.Equal(0, await sut.CountChangesAsync(wc, null, null, Ct));                 // update senza novita'
             Assert.Null(await sut.CountChangesAsync(Path.Combine(root, "inesistente"), null, null, Ct)); // errore: resta indeterminata
+
+            // Revisioni miste: un nostro commit senza update lascia la radice indietro, ma l'update non ha nulla da scaricare.
+            File.WriteAllText(Path.Combine(wc, "mio.txt"), "m\n");
+            Run(svnExe, "add mio.txt", wc);
+            Run(svnExe, "commit -m mio", wc);
+            Assert.Equal(0, await sut.CountChangesAsync(wc, null, null, Ct));
         }
         finally
         {
