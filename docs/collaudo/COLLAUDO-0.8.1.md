@@ -1,7 +1,6 @@
-# Collaudo SVNAssist 0.8.0 (beta)
+# Collaudo SVNAssist 0.8.1
 
 Prove da fare a banco con la VSIX di questo artifact. Per ogni prova segna **OK / KO / Saltato**; nei KO scrivi cosa è successo (meglio con uno screenshot).
-Il foglio con le stesse prove da compilare: https://claude.ai/artifact/S4D7xQVTuTz6hW4UHDMcCX
 
 Prima di partire:
 - Visual Studio 2026 (VS 2022 non è più supportato).
@@ -23,8 +22,8 @@ Prima di partire:
 | # | Cosa fare | Risultato atteso |
 |---|---|---|
 | 4 | Su una riga di codice: tasto destro > **SVN: Show Log for Selected Lines**. | Si apre il Log già sulla revisione che ha toccato la riga per ultima; il diff mostra solo il blocco della riga. |
-| 5 | Stessa cosa su una riga nata su un altro ramo ed entrata con un merge. | Compaiono anche le revisioni del ramo di origine: la storia non si ferma alla creazione del ramo. |
-| 6 | Seleziona un blocco di più righe e ripeti. | Solo le revisioni che hanno toccato almeno una delle righe. |
+| 5 | Stessa cosa su una riga nata su un altro ramo ed entrata con un merge (anche a catena). | Il Log mostra i merge fino alla prima revisione che non è un merge, già selezionata. **Mostra tutta la storia** le cerca tutte ed è annullabile. |
+| 6 | Seleziona un blocco di più righe e ripeti, poi **Mostra tutta la storia**. | Prima l'ultima modifica, poi tutte le revisioni delle righe. |
 | 7 | Riga modificata in locale e non committata. | Il Log lo segnala (modifica solo locale) senza errori. |
 
 ## 3. Log
@@ -41,7 +40,7 @@ Prima di partire:
 |---|---|---|
 | 11 | Clicca il blame nella barra in basso. | Accanto alle righe compaiono autore e revisione; il pulsante appare attivo. |
 | 12 | Riclicca. | Il blame si spegne (nessun costo quando è spento). |
-| 13 | Tasto destro su una riga > **SVN: Who Changed This Line**. | Mostra chi ha cambiato la riga e il messaggio del commit. |
+| 13 | Tasto destro su una riga > **SVN: Who Changed This Line**. | Si accende il blame nell'editor, con i secondi di attesa. |
 | 14 | Con il blame acceso modifica il file senza salvare. | Il blame resta allineato alle righe giuste. |
 | 15 | Menu del margine: Show Log della riga, Ricalcola, Spegni. | Ogni voce fa quello che dice. |
 
@@ -83,8 +82,8 @@ Prima di partire:
 
 | # | Cosa fare | Risultato atteso |
 |---|---|---|
-| 35 | **SVN Branch/Tag…**: crea un branch con il numero di una feature in “Work item del ramo” e “Passa subito al nuovo branch”. | Dopo lo switch, accanto al nome del ramo: `Feature N · stato · da committare`. In Changes compare il file `.svnassist` (nascosto in Esplora risorse). |
-| 36 | Fai un commit qualsiasi sul ramo, anche scegliendo solo alcuni file. | `.svnassist` entra nello stesso commit, nessun commit apposta. Il messaggio non riceve “Feature N” automatico. |
+| 35 | **SVN Branch/Tag…**: crea un branch con il numero di una feature in “Work item del ramo” e “Passa subito al nuovo branch”. | Dopo lo switch, accanto al nome del ramo: `Feature N · stato · da committare`. In Changes compare il file `.svnassist-…` del ramo (nascosto in Esplora risorse). |
+| 36 | Fai un commit qualsiasi sul ramo, anche scegliendo solo alcuni file. | Il file del ramo entra nello stesso commit, nessun commit apposta. Il messaggio non riceve “Feature N” automatico. |
 | 37 | Clic sull'etichetta del ramo. | Dialogo “Collega il ramo”: numero, i tuoi work item, Ramo di rilascio, Nessun collegamento. |
 | 38 | Collega a mano un ramo esistente (creato senza estensione). | Etichetta aggiornata; il collegamento entra nel prossimo commit. |
 | 39 | Segna `core19` (o trunk) come **Ramo di rilascio**. | Etichetta “ramo di rilascio”. |
@@ -103,8 +102,19 @@ Prima di partire:
 | # | Cosa fare | Risultato atteso |
 |---|---|---|
 | 49 | Apri in TortoiseSVN il log di un commit fatto con Azure. | Messaggio leggibile: `Bug N - titolo`, link, testo. |
-| 50 | Apri `.svnassist` con un editor. | Una riga per ramo, comprensibile (`/branches/x = 81018`, `= rilascio`). |
+| 50 | Apri un file `.svnassist-…` con un editor. | Una riga comprensibile (`/branches/x = 81018`, `= rilascio`). |
 
 ---
 
 Note per chi collauda: la configurazione automatica di Azure (prove 19–25) e il rientro dei rami (42–46) non sono ancora stati provati contro un Azure DevOps vero: sono i primi punti da guardare.
+
+## 10. Correzioni 0.8.1
+
+| # | Cosa fare | Risultato atteso |
+|---|---|---|
+| 51 | Spegni il blame (o chiudi l'editor) mentre calcola su un file grande. | In Gestione attività non resta `svn.exe`. |
+| 52 | Annulla un commit, una creazione di branch e un'anteprima di merge. | Si fermano; il messaggio resta e dice cosa controllare. |
+| 53 | Commit togliendo **Collega la revisione**. | Nessun link aggiunto sul work item. |
+| 54 | Cambia la lingua dal menu, esci da VS e rientra. | La lingua resta. |
+| 55 | Tema chiaro: guarda tab e schede Azure e la finestra di avanzamento. | Leggibili, senza sfarfallii. |
+| 56 | Dopo l'aggiornamento apri Tools > Options > SVNAssist. | Impostazioni e chiavi salvate ci sono ancora. |

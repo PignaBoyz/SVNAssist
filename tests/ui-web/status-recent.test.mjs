@@ -47,6 +47,25 @@ test('un messaggio di successo sparisce dopo ~5 s e lascia solo la revisione; un
   H.trackStatus(i); assert.equal(timers.length, 0);
 });
 
+test('annullamenti e avvisi non sono successi', () => {
+  for (const m of ['Commit annullato: la feature del ramo è chiusa.', 'Commit cancelled: the branch feature is closed.',
+    'Commit completato: revisione 5 (1 elementi). ATTENZIONE: fai SVN Update.', 'Commit completed: revision 5. WARNING: run SVN Update.',
+    'Merge annullato, ma il ripristino delle modifiche pendenti non è verificato: salvate in x', 'Merge undone, but the restore is not verified: saved in x'])
+    assert.equal(H.statusKind(m, false), '', m);
+  assert.equal(H.statusKind('Revert completato su 3 elementi.', false), 'ok');
+});
+
+test('un messaggio con pulsante non scade, anche se il pulsante arriva dopo (stesso seq)', () => {
+  timers.length = 0;
+  const s = fx(); s.status = { msg: 'Revert completato su 3 elementi.', err: false, seq: 101 };
+  H.trackStatus(s);
+  s.status.action = { label: 'Ripristina modifiche', cmd: 'restoreBackup' };
+  H.trackStatus(s); fire();
+  assert.match(msg(H.foot(s)), /Revert completato/);
+  assert.match(H.foot(s), /data-cmd="restoreBackup"/);
+  s.status.seq = 102; H.trackStatus(s); assert.equal(timers.length, 0);
+});
+
 test('indicatore: verde alla HEAD, arancio se il server e avanti (clic = SVN Update), neutro se non si sa', () => {
   const s = fx(); const wc = s.workingCopy;
   Object.assign(wc, { rev: 1234, head: 1234, revState: 'current' });

@@ -256,7 +256,7 @@ internal sealed class PathCommands
     /// </summary>
     internal static (int From, int To) ParseLineRange(string[] paths)
     {
-        var range = paths.Length > 1 ? paths[1].Split('@')[0].Split('-') : [];
+        var range = paths.Length > 1 ? paths[1].Split('-') : [];
         if (paths.Length < 2 || range.Length != 2 || !int.TryParse(range[0], out var from) || !int.TryParse(range[1], out var to) || from < 1 || to < from)
             throw new ArgumentException(Loc.T("Intervallo di righe non valido."));
         return (from, to);
@@ -270,11 +270,6 @@ internal sealed class PathCommands
             var t = SvnTarget.Resolve(paths[0]);
             if (t is null || t.IsDirectory || !File.Exists(t.Path)) { await InfoAsync(Loc.T("Nessun percorso valido selezionato.")); return; }
             if (t.WorkingCopyRoot is null) { await InfoAsync(SvnTarget.NotWorkingCopyMessage); return; }
-            // "36-36@14121,14500": il blame (margine) sa gia' chi ha scritto la riga (origine, merge): non si rifa' la ricerca
-            LineHint.Current = null;
-            var at = paths[1].Split('@');
-            if (at.Length == 2 && at[1].Split(',') is { Length: 2 } ov && long.TryParse(ov[0], out var ho) && long.TryParse(ov[1], out var hv))
-                LineHint.Current = new LineHint(t.Path, from, ho, hv);
             await _openLineHistory(t.Path, from, to, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

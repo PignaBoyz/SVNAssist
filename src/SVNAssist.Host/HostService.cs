@@ -30,7 +30,6 @@ namespace SVNAssist.Host
         private string _solutionDir;
         private int _sccPending;
         private int _seq = 1_000_000; // id dei cmd generati dall'host (i comandi del menu), lontani da quelli della UI
-        private JObject _lastKeyTest;
 
         public HostService(SVNAssistPackage pkg)
         {
@@ -64,7 +63,6 @@ namespace SVNAssist.Host
             try { var m = JObject.Parse(json); type = (string)m["type"]; id = m["id"]; }
             catch { return; }
             if (type != "ready" && type != "cmd") return;
-            if (view == "settings") { await HandleSettingsAsync(type, json).ConfigureAwait(false); return; } // vista dentro Tools > Options: la gestisce l'host, senza backend
 
             if (type == "ready")
             {
@@ -87,96 +85,6 @@ namespace SVNAssist.Host
                 else
                     await PushAsync(view, Event("toast", Loc.T("Servizio SVNAssist non disponibile: {0}", ex.Message))).ConfigureAwait(false);
             }
-        }
-
-        private static readonly string[] SecretKeys = { "anthropicApiKey", "aiApiKey", "geminiApiKey", "azPat" };
-
-        /// <summary>Stato della pagina Impostazioni: i valori (mai le API key, solo se sono impostate) e la lingua.</summary>
-        public void PushSettingsState()
-        {
-            ThreadHelper.ThrowIfNotOnUIThread();
-            var o = _pkg.Options;
-            var d = o.ToDictionary();
-            d["showSccGlyphs"] = o.ShowSccGlyphs ? "true" : "false";
-            d["nextChangeShortcut"] = o.NextChangeShortcut ?? "";
-            d["previousChangeShortcut"] = o.PreviousChangeShortcut ?? "";
-            var values = new JObject();
-            foreach (var kv in d) if (!SecretKeys.Contains(kv.Key, StringComparer.OrdinalIgnoreCase)) values[kv.Key] = kv.Value;
-            var state = new JObject
-            {
-                ["values"] = values,
-                ["hasAnthropicKey"] = !string.IsNullOrEmpty(o.AnthropicApiKey),
-                ["hasAiKey"] = !string.IsNullOrEmpty(o.AiApiKey),
-                ["hasGeminiKey"] = !string.IsNullOrEmpty(o.GeminiApiKey),
-            };
-            if (_lastKeyTest != null) state["testResult"] = _lastKeyTest.DeepClone();
-            var msg = new JObject
-            {
-                ["v"] = 1, ["type"] = "state", ["view"] = "settings", ["lang"] = o.EffectiveLanguage,
-                ["state"] = state,
-            };
-            Find("settings")?.Post(msg.ToString(Newtonsoft.Json.Formatting.None));
-        }
-
-        private async Task HandleSettingsAsync(string type, string json)
-        {
-            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
-            try
-            {
-                if (type == "cmd")
-                {
-                    var m = JObject.Parse(json);
-                    var name = (string)m["name"]; var a = m["args"] as JObject;
-                    if (name == "settingsWizard") { Find("settings")?.CloseParentDialog(); _ = SendCommandAsync("changes", "wizardOpen", null); return; } // il dialogo Options e' modale e coprirebbe la procedura: si chiude (le modifiche sono gia' salvate)
-                    if (name == "settingsTestKey") { await TestApiKeyAsync((string)a?["provider"]).ConfigureAwait(false); return; }
-                    var key = (string)a?["key"]; var value = (string)a?["value"] ?? "";
-                    var secret = key != null && SecretKeys.Contains(key);
-                    if (!((name == "settingsSet" && !secret) || (name == "settingsSecret" && secret)) || !_pkg.Options.TrySet(key, value)) { Log.Write("impostazione rifiutata: " + name + " " + key); return; }
-                    if (secret || string.Equals(key, "aiProvider", StringComparison.OrdinalIgnoreCase)) _lastKeyTest = null;
-                    _pkg.Options.SaveSettingsToStorage();
-                    _pkg.Unified?.Write(key, value);
-                    SvnAssistOptions.RaiseChanged(); // lingua, tema, scorciatoie, glifi e backend leggono i nuovi valori
-                }
-                PushSettingsState();
-            }
-            catch (Exception ex) { Log.Write("settings view: " + ex.Message); }
-        }
-
-        private async Task TestApiKeyAsync(string provider)
-        {
-            provider = (provider ?? "").Trim().ToLowerInvariant();
-            if (provider != "claude" && provider != "gemini" && provider != "openai") return;
-            _lastKeyTest = new JObject { ["provider"] = provider, ["busy"] = true, ["ok"] = false, ["msg"] = Loc.T("Verifica della chiave in corso…") };
-            PushSettingsState();
-
-            bool ok = false;
-            string msg;
-            try
-            {
-                var b = await _backend.GetAsync().ConfigureAwait(false);
-                var raw = await b.ListAiModelsAsync(provider, forceRefresh: true).ConfigureAwait(false);
-                var doc = JObject.Parse(raw);
-                var err = (string)doc["error"];
-                var source = (string)doc["source"];
-                var count = (doc["models"] as JArray)?.Count ?? 0;
-                if (!string.IsNullOrWhiteSpace(err))
-                    msg = err;
-                else if (source == "live" && count > 0)
-                {
-                    ok = true;
-                    msg = Loc.T("Chiave valida ({0} modelli disponibili).", count);
-                }
-                else
-                    msg = Loc.T("Nessuna chiave configurata o provider non raggiungibile.");
-            }
-            catch (Exception ex)
-            {
-                msg = ex.Message;
-            }
-
-            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
-            _lastKeyTest = new JObject { ["provider"] = provider, ["busy"] = false, ["ok"] = ok, ["msg"] = msg };
-            PushSettingsState();
         }
 
         /// <summary>
@@ -205,22 +113,22 @@ namespace SVNAssist.Host
             await FromViewAsync(view, msg.ToString(Newtonsoft.Json.Formatting.None)).ConfigureAwait(false);
         }
 
-        public async Task<string> GetBlameAsync(string file)
+        public async Task<string> GetBlameAsync(string file, System.Threading.CancellationToken ct)
         {
             var b = await _backend.GetAsync().ConfigureAwait(false);
-            return await b.GetBlameAsync(file).ConfigureAwait(false) ?? "{}";
+            return await b.GetBlameAsync(file, ct).ConfigureAwait(false) ?? "{}";
         }
 
-        public async Task<string> GetBlameOriginAsync(string file, int line, long revision)
+        public async Task<string> GetBlameOriginAsync(string file, int line, long revision, System.Threading.CancellationToken ct)
         {
             var b = await _backend.GetAsync().ConfigureAwait(false);
-            return await b.GetBlameOriginAsync(file, line, revision).ConfigureAwait(false) ?? string.Empty;
+            return await b.GetBlameOriginAsync(file, line, revision, ct).ConfigureAwait(false) ?? string.Empty;
         }
 
-        public async Task<string> GetBlameMessageAsync(string file, long revision)
+        public async Task<string> GetBlameMessageAsync(string file, long revision, System.Threading.CancellationToken ct)
         {
             var b = await _backend.GetAsync().ConfigureAwait(false);
-            return await b.GetBlameMessageAsync(file, revision).ConfigureAwait(false) ?? string.Empty;
+            return await b.GetBlameMessageAsync(file, revision, ct).ConfigureAwait(false) ?? string.Empty;
         }
 
         public async Task<int[]> GetChangedBlocksAsync(string file)

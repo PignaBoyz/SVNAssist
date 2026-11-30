@@ -139,7 +139,7 @@ public class AiService : AiServiceBase, IReportsModel
 
             // Il corpo d'errore del server può citare la chiave (es. "invalid key: sk-..."): la si oscura.
             var hint = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden && AiServiceFactory.IsGitHubModelsEndpoint(_endpoint)
-                ? Loc.T(" Il token GitHub (anche quello di gh) potrebbe non avere il permesso per GitHub Models: crea un token con permesso models:read e incollalo in Tools > Options > SVNAssist > AI API Key.")
+                ? Loc.T(" Il token GitHub (anche quello di gh) potrebbe non avere il permesso per GitHub Models: crea un token con permesso models:read e incollalo nella procedura guidata (Extensions > SVNAssist > Change AI Provider).")
                 : string.Empty;
             throw new HttpRequestException(
                 $"AI API error {(int)response.StatusCode} {response.StatusCode}: {RedactSecret(responseJson)}{hint}");

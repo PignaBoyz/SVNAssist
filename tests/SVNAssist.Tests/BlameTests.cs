@@ -1,5 +1,7 @@
 using System.Text.Json;
+using SVNAssist.Models;
 using SVNAssist.Services;
+using SVNAssist.Stores;
 
 namespace SVNAssist.Tests;
 
@@ -87,9 +89,154 @@ public class BlameTests : IDisposable
         Assert.Equal(1, svn.BlameCalls);
         Assert.Contains("\"lines\":[0,1,0]", first);
 
-        svn.InfoRevision++;
+        svn.InfoRevision++;   // update che non tocca il file: la cache resta
+        await blame.GetJsonAsync(file, CancellationToken.None);
+        Assert.Equal(1, svn.BlameCalls);
+
+        svn.InfoLastChangedRev++;
         await blame.GetJsonAsync(file, CancellationToken.None);
         Assert.Equal(2, svn.BlameCalls);
+
+        svn.InfoRelativeUrl = "^/branches/x";   // switch alla stessa revisione: e' un altro file
+        await blame.GetJsonAsync(file, CancellationToken.None);
+        Assert.Equal(3, svn.BlameCalls);
+    }
+
+    private string WorkingFile(string content)
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, ".svn"));
+        var file = Path.Combine(_dir, Guid.NewGuid().ToString("N")[..8] + ".txt");
+        File.WriteAllText(file, content);
+        return file;
+    }
+
+    [Fact]
+    public async Task MargineEPoiShowLog_UnSoloBlame()
+    {
+        var file = WorkingFile("a\nb\nc\n");
+        var svn = new FakeSvnService { BlameXml = Xml.Trim() };
+        var blame = new Blame(svn);
+        var log = new LogStore(svn, new StubSettings(), blame: blame);
+
+        await blame.GetJsonAsync(file, CancellationToken.None);
+        await log.StartLineHistoryAsync(file, 2, 2, CancellationToken.None);
+
+        Assert.Equal(1, svn.BlameCalls);
+    }
+
+    [Fact]
+    public async Task ShowLog_SoloRigheNonCommittate_RispondeSubitoSenzaScaricareLaStoria()
+    {
+        var file = WorkingFile("a\nnuova\n");
+        // blame di una sola riga di BASE: la riga 2 non ha corrispondente, quindi e' locale
+        var svn = new FakeSvnService { BlameXml = "<blame><target><entry line-number=\"1\"><commit revision=\"2\"><author>a</author></commit></entry></target></blame>" };
+        var log = new LogStore(svn, new StubSettings());
+
+        await log.StartLineHistoryAsync(file, 2, 2, CancellationToken.None);
+
+        var s = (LogState)log.GetSnapshot();
+        Assert.Equal(0, svn.LogWithDiffCalls);
+        Assert.Equal(0, svn.LogCalls);
+        Assert.False(s.Loading);
+        Assert.Empty(s.Entries);
+        Assert.Contains("non sono ancora committate", s.Msg);
+    }
+
+    [Fact]
+    public async Task Origine_RigheDiverseDelloStessoMerge_UnSoloLogEUnDiffPerRevisione()
+    {
+        var file = WorkingFile("prima riga\nseconda riga\n");
+        var rel = "/trunk/" + Path.GetFileName(file);
+        SvnLogEntry E(long r, params SvnLogEntry[] children) => new(r, "u", DateTimeOffset.UnixEpoch, "m", [new SvnLogPath("M", rel)], children);
+        var svn = new FakeSvnService { LogResult = [E(10, E(8), E(9))] };
+        var origin = new LineOrigin(svn);
+
+        Assert.NotNull(await origin.ResolveAsync(file, 10, "prima riga", null, CancellationToken.None));
+        Assert.NotNull(await origin.ResolveAsync(file, 10, "seconda riga", null, CancellationToken.None));
+
+        Assert.Equal(1, svn.LogCalls);
+        Assert.Equal([8L, 9L, 10L], svn.DiffRevisions.Order());   // 10: nessuna unita ha il testo, si controlla il merge stesso
+    }
+
+    [Fact]
+    public async Task Origine_ErroreDiSvn_LoDiceENonRestaInCache()
+    {
+        var file = WorkingFile("una riga\n");
+        var rel = "/trunk/" + Path.GetFileName(file);
+        // come il parser vero: senza revisioni unite Children e' null
+        SvnLogEntry E(long r, params SvnLogEntry[] children) => new(r, "u", DateTimeOffset.UnixEpoch, "m", [new SvnLogPath("M", rel)], children.Length > 0 ? children : null);
+        var down = true;
+        var svn = new FakeSvnService
+        {
+            LogResult = [E(10, E(8))],
+            DiffHandler = (_, _) => down ? Task.FromException<string>(new InvalidOperationException("rete caduta"))
+                : Task.FromResult($"Index: {Path.GetFileName(file)}\n@@ -0,0 +1 @@\n+una riga\n"),
+        };
+        var origin = new LineOrigin(svn);
+
+        var first = await origin.ResolveAsync(file, 10, "una riga", null, CancellationToken.None);
+        down = false;
+        var second = await origin.ResolveAsync(file, 10, "una riga", null, CancellationToken.None);
+
+        Assert.Equal("rete caduta", first.Problem);
+        Assert.True(first.Merge);
+        Assert.Equal("", second.Problem);
+        Assert.Equal(8, second.Rev);
+        Assert.Equal(10, second.ViaRev);
+    }
+
+    [Fact]
+    public async Task ShowLog_ErroreDelBlame_SiVede_SenzaRipiegareSullaStoriaCompleta()
+    {
+        var file = WorkingFile("a\n");
+        var svn = new FakeSvnService { BlameHandler = _ => Task.FromException<string>(new InvalidOperationException("rete caduta")) };
+        var log = new LogStore(svn, new StubSettings());
+
+        await log.StartLineHistoryAsync(file, 1, 1, CancellationToken.None);
+
+        var s = (LogState)log.GetSnapshot();
+        Assert.True(s.Err);
+        Assert.False(s.Loading);
+        Assert.Contains("rete caduta", s.Msg);
+        Assert.Equal("quick", s.LineLog);   // resta il pulsante "Mostra tutta la storia"
+        Assert.Equal(0, svn.LogWithDiffCalls);
+    }
+
+    [Fact]
+    public async Task ShowLog_IgnoraIlFiltroDelLog()
+    {
+        var file = WorkingFile("a\n");
+        var svn = new FakeSvnService { BlameXml = Xml.Trim() };
+        var log = new LogStore(svn, new StubSettings());
+        await log.DispatchAsync("logFilter", JsonSerializer.SerializeToElement(new { author = "nessuno" }), CancellationToken.None);
+
+        await log.StartLineHistoryAsync(file, 1, 1, CancellationToken.None);
+
+        Assert.Equal([2L], svn.LastLogFilter!.Revisions!);
+        Assert.True(string.IsNullOrEmpty(svn.LastLogFilter.Author));
+    }
+
+    [Fact]
+    public async Task ShowLog_Annullato_DuranteIlBlame_NonCompareNulla()
+    {
+        var file = WorkingFile("a\n");
+        CancellationToken seen = default;
+        var svn = new FakeSvnService
+        {
+            BlameHandler = async ct => { seen = ct; await Task.Delay(Timeout.Infinite, ct); return ""; },
+        };
+        var log = new LogStore(svn, new StubSettings());
+
+        var run = log.StartLineHistoryAsync(file, 1, 1, CancellationToken.None);
+        for (var i = 0; i < 500 && !seen.CanBeCanceled; i++) await Task.Delay(10);
+        await log.DispatchAsync("logCancelLine", JsonSerializer.SerializeToElement(new { }), CancellationToken.None);
+        await run.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var s = (LogState)log.GetSnapshot();
+        Assert.True(seen.IsCancellationRequested);
+        Assert.False(s.Loading);
+        Assert.Empty(s.Entries);
+        Assert.Equal("Ricerca annullata.", s.Msg);
     }
 
     [Fact]

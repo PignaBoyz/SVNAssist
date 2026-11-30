@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SVNAssist.Services;
 
@@ -15,17 +17,30 @@ internal enum BranchRole
 internal sealed record BranchLink(string Path, BranchRole Role, int WorkItem = 0);
 
 /// <summary>
-/// File nascosto <c>.svnassist</c> nella radice del ramo, versionato: una riga per ramo, <c>percorso = valore</c>
+/// Un file nascosto e versionato per ramo nella radice del ramo (<see cref="FileNameFor"/>), con la riga <c>percorso = valore</c>
 /// (<c>81018</c> = work item, <c>rilascio</c> = ramo di rilascio, <c>nessuno</c>).
-/// Una riga per ramo perche' il file viaggia con copie e merge: il rientro di un ramo aggiunge la sua riga invece di sostituire
-/// quella del ramo di destinazione, e ogni ramo legge solo la riga del proprio percorso (le altre si ignorano).
+/// Un file per ramo perche' i file viaggiano con copie e merge: due rami non toccano mai lo stesso file (niente conflitti) e ogni ramo
+/// legge solo la riga del proprio percorso. Il file unico <c>.svnassist</c> della 0.8.0 si legge ancora come ripiego, non si scrive piu'.
 /// Non serve un commit apposta: il file cambiato entra nel primo commit dell'utente.
 /// </summary>
 internal static class BranchLinks
 {
-    internal const string FileName = ".svnassist";
+    /// <summary>File unico della 0.8.0: solo in lettura.</summary>
+    internal const string LegacyFileName = ".svnassist";
 
-    private const string Header = "# SVNAssist: ramo -> work item di Azure DevOps (numero), \"rilascio\" = ramo principale, \"nessuno\". Una riga per ramo.";
+    private const string Header = "# SVNAssist: ramo -> work item di Azure DevOps (numero), \"rilascio\" = ramo principale, \"nessuno\". Un file per ramo.";
+
+    /// <summary>
+    /// Nome del file del ramo: percorso leggibile (ripulito e accorciato) piu' un'impronta del percorso esatto, cosi' percorsi diversi
+    /// (anche solo per maiuscole o caratteri ripuliti) non finiscono sullo stesso file.
+    /// </summary>
+    internal static string FileNameFor(string branchPath)
+    {
+        var p = Norm(branchPath);
+        var slug = Regex.Replace(p.Trim('/'), "[^A-Za-z0-9._-]+", "_");
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(p)))[..12].ToLowerInvariant();
+        return $"{LegacyFileName}-{slug[..Math.Min(slug.Length, 60)]}-{hash}";
+    }
 
     /// <summary>Percorso del ramo nel repository da URL del ramo e radice del repository (decodificato, con <c>/</c> iniziale, senza <c>/</c> finale).</summary>
     internal static string PathOf(string branchUrl, string repoRoot)
@@ -72,31 +87,16 @@ internal static class BranchLinks
         return Parse(text).LastOrDefault(l => string.Equals(l.Path, p, StringComparison.Ordinal)) ?? new BranchLink(p, BranchRole.None);
     }
 
-    /// <summary>Testo del file con la riga del ramo aggiornata (le righe degli altri rami restano com'erano).</summary>
-    internal static string With(string? text, BranchLink link)
+    /// <summary>Contenuto del file di un ramo.</summary>
+    internal static string Text(BranchLink link)
     {
-        var p = Norm(link.Path);
         var value = link.Role switch
         {
             BranchRole.WorkItem => link.WorkItem.ToString(CultureInfo.InvariantCulture),
             BranchRole.Release => "rilascio",
             _ => "nessuno",
         };
-        var lines = (text ?? string.Empty).Replace("\r\n", "\n").Split('\n').Select(l => l.TrimEnd('\r')).ToList();
-        while (lines.Count > 0 && lines[^1].Length == 0)
-            lines.RemoveAt(lines.Count - 1);
-        if (lines.Count == 0)
-            lines.Add(Header);
-        var kept = lines.Where(l =>
-        {
-            var eq = l.LastIndexOf('=');
-            return l.TrimStart().StartsWith('#') || eq <= 0 || !string.Equals(Norm(l[..eq]), p, StringComparison.Ordinal);
-        }).ToList();
-        kept.Add($"{p} = {value}");
-        var sb = new StringBuilder();
-        foreach (var l in kept)
-            sb.Append(l).Append("\r\n");
-        return sb.ToString();
+        return $"{Header}\r\n{Norm(link.Path)} = {value}\r\n";
     }
 
     private static string Norm(string path)
@@ -105,23 +105,25 @@ internal static class BranchLinks
         return p.Length == 0 ? string.Empty : p.StartsWith('/') ? p : "/" + p;
     }
 
-    /// <summary>Legge il file della working copy (vuoto se non c'e').</summary>
-    internal static string Read(string workingCopyRoot)
+    /// <summary>Testo per <see cref="For"/>: prima il vecchio file, poi quello del ramo (l'ultima riga vince, anche "nessuno").</summary>
+    internal static string Read(string workingCopyRoot, string branchPath)
+        => ReadFile(System.IO.Path.Combine(workingCopyRoot, LegacyFileName)) + "\n" + ReadFile(System.IO.Path.Combine(workingCopyRoot, FileNameFor(branchPath)));
+
+    private static string ReadFile(string f)
     {
-        var f = System.IO.Path.Combine(workingCopyRoot, FileName);
         try { return File.Exists(f) ? File.ReadAllText(f) : string.Empty; }
         catch (IOException) { return string.Empty; }
         catch (UnauthorizedAccessException) { return string.Empty; }
     }
 
-    /// <summary>Scrive il file nella working copy e lo nasconde (Windows). true se il file e' nuovo (va aggiunto a svn).</summary>
-    internal static bool Write(string workingCopyRoot, string text)
+    /// <summary>Scrive il file del ramo nella working copy e lo nasconde (Windows). true se il file e' nuovo (va aggiunto a svn).</summary>
+    internal static bool Write(string workingCopyRoot, BranchLink link)
     {
-        var f = System.IO.Path.Combine(workingCopyRoot, FileName);
+        var f = System.IO.Path.Combine(workingCopyRoot, FileNameFor(link.Path));
         var isNew = !File.Exists(f);
         if (!isNew)
             File.SetAttributes(f, File.GetAttributes(f) & ~FileAttributes.Hidden & ~FileAttributes.ReadOnly);
-        File.WriteAllText(f, text, new UTF8Encoding(false));
+        File.WriteAllText(f, Text(link), new UTF8Encoding(false));
         if (OperatingSystem.IsWindows())
             File.SetAttributes(f, File.GetAttributes(f) | FileAttributes.Hidden);
         return isNew;

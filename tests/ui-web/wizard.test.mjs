@@ -54,6 +54,16 @@ test('passo 3: campo API key (password, mai in chiaro) e login GitHub', () => {
   assert.match(h, /id="wiz-ep"/);
 });
 
+test('passo 3: "Cancella chiave" solo con una chiave salvata, comando valido', () => {
+  assert.ok(!U.wizardHTML(W({ step: 3, provider: 'claude', auth: 'key', authOk: true })).includes('__clear__'));
+  const h = U.wizardHTML(W({ step: 3, provider: 'claude', auth: 'key', authOk: true, hasKey: true }));
+  const m = h.match(/data-cmd="wizardSetAuth" data-args="([^"]*)"/);
+  const args = JSON.parse(m[1].replace(/&quot;/g, '"'));
+  assert.deepEqual(args, { endpoint: '', key: '__clear__' });
+  assert.deepEqual(validate(contract('commands.schema.json'), { name: 'wizardSetAuth', args }), []);
+  assert.deepEqual(validate(contract('changes-state.schema.json').properties.wizard, W({ hasKey: true })), []);
+});
+
 test('passo 4: tendina modelli con il consigliato selezionato e Fine', () => {
   const h = U.wizardHTML(W({ step: 4, provider: 'claude', model: 'claude-sonnet-5-5', canNext: true, models: [{ value: 'claude-sonnet-5-5', label: 'Sonnet' }, { value: 'claude-haiku-5-5', label: 'Haiku' }] }));
   assert.match(h, /<option value="claude-sonnet-5-5" selected>/);

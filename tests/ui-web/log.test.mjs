@@ -193,3 +193,14 @@ test('Update a questa revisione: nel menu solo con updateScope e per le revision
   s.entries[0].depth = 1;
   assert.deepEqual(labels(U.logRowMenu(s, rev)), []);
 });
+
+test('storia delle righe: pulsante "Mostra tutta la storia" solo nella via veloce, niente filtro; schema ok', () => {
+  const s = Object.assign(fx(), { lineLog: 'quick', loading: false });
+  const h = U.logHTML.top(s);
+  assert.match(h, /data-cmd="logLineFull"/);
+  assert.doesNotMatch(h, /id="logfilter"/);
+  assert.doesNotMatch(U.logHTML.top(Object.assign(fx(), { lineLog: 'full' })), /logLineFull/);
+  assert.doesNotMatch(U.logHTML.top(Object.assign(fx(), { lineLog: 'quick', loading: true })), /logLineFull/);
+  valid({ name: 'logLineFull', args: {} });
+});
+

@@ -41,7 +41,7 @@ internal sealed record AzureDto(bool Ready, bool Busy, string Error, IReadOnlyLi
     bool LinkRev = true);
 
 /// <summary>
-/// Collegamento del ramo della working copy (file <c>.svnassist</c>). Role: none | workitem | release.
+/// Collegamento del ramo della working copy (vedi <see cref="BranchLinks"/>). Role: none | workitem | release.
 /// Closed = il work item e' gia' consegnato o chiuso (categoria Resolved/Completed); Pending = il file e' cambiato e entra nel prossimo commit.
 /// </summary>
 internal sealed record AzBranchDto(string Path, string Role, AzItemDto? Item, bool Closed, bool Pending);
@@ -70,7 +70,10 @@ internal sealed class AzureStore
     private readonly object _lock = new();
     private readonly Dictionary<int, (WorkItemInfo Item, DateTime At)> _cache = new();
     private static readonly TimeSpan CacheAge = TimeSpan.FromMinutes(3);
-    private (IReadOnlyList<WorkItemInfo> Items, DateTime At)? _mine;
+    private readonly Dictionary<int, DateTime> _notFound = new();   // id chiesti e non trovati: non si richiedono a ogni tasto
+    private static readonly TimeSpan FailureAge = TimeSpan.FromSeconds(60);
+    private (Task<IReadOnlyList<WorkItemInfo>> Task, DateTime At)? _mine;   // anche in corso o fallita: una richiesta sola
+    private int _commits;                // commit fatti: una ricerca partita prima non tocca il messaggio nuovo
 
     private bool _busy;
     private string _error = string.Empty;
@@ -79,6 +82,7 @@ internal sealed class AzureStore
     private IReadOnlyList<AzStateDto> _states = [];
     private readonly Dictionary<string, IReadOnlyList<WorkItemState>> _typeStates = new(StringComparer.OrdinalIgnoreCase);
     private string _targetState = string.Empty;
+    private int _statesId;               // il work item di _states e _targetState: lo stato scelto vale solo per lui
     private IReadOnlyList<int> _linkedIds = [];
     private bool _ready;
 
@@ -153,7 +157,7 @@ internal sealed class AzureStore
                     b.Role == BranchRole.WorkItem ? (_cache.TryGetValue(b.WorkItem, out var bc) ? Dto(bc.Item) : new AzItemDto(b.WorkItem, string.Empty, string.Empty, string.Empty, string.Empty)) : null,
                     _branchClosed, _branchPending);
             var pick = _ready && _pickOpen
-                ? new AzPickDto(_pickBusy, (_mine?.Items ?? []).Select(Dto).ToList(), _pickError)
+                ? new AzPickDto(_pickBusy, (_mine is { Task.IsCompletedSuccessfully: true } m ? m.Task.Result : []).Select(Dto).ToList(), _pickError)
                 : null;
             var close = _ready && _mergeClose is { } mc && _cache.TryGetValue(mc.Id, out var cc) ? new AzMergeCloseDto(Dto(cc.Item), mc.From, mc.Into) : null;
             return new AzureDto(_ready, _busy, _error, linked, _suggest, _states, _targetState, wiz, branch, pick, close, _linkRev ?? _linkDefault);
@@ -164,16 +168,16 @@ internal sealed class AzureStore
 
     // ── Commit ──────────────────────────────────────────────────────
 
-    /// <summary>Il messaggio di commit e' cambiato: aggiorna i work item collegati (dai link nel testo) e la tendina dopo #.</summary>
+    /// <summary>Il messaggio di commit e' cambiato: aggiorna i work item collegati (dalle intestazioni in cima) e la tendina dopo #.</summary>
     internal async Task OnMessageChangedAsync(string message, CancellationToken ct)
     {
-        var ids = WorkItemText.IdsIn(message);
+        var ids = WorkItemText.LinkedIds(message);
         bool changed;
         lock (_lock)
         {
             changed = !ids.SequenceEqual(_linkedIds);
             _linkedIds = ids;
-            if (ids.Count == 0) { _states = []; _targetState = string.Empty; }
+            if (!ids.Contains(_statesId)) { _states = []; _targetState = string.Empty; }
         }
 
         if (changed)
@@ -182,10 +186,12 @@ internal sealed class AzureStore
             return;
         if (WorkItemText.HashQuery(message) is { } q)
             await SuggestAsync(q.Query, ct);
-        else if (_suggest is not null)
+        else
         {
-            lock (_lock) _suggest = null;
-            Notify();
+            bool open;
+            lock (_lock) { open = _suggest is not null; DropSuggest(); }
+            if (open)
+                Notify();
         }
 
         if (changed && ids.Count > 0)
@@ -211,7 +217,8 @@ internal sealed class AzureStore
         var now = _now();
         List<int> missing;
         lock (_lock)
-            missing = ids.Where(i => !_cache.TryGetValue(i, out var c) || now - c.At > CacheAge).Distinct().ToList();
+            missing = ids.Where(i => (!_cache.TryGetValue(i, out var c) || now - c.At > CacheAge)
+                && !(_notFound.TryGetValue(i, out var at) && now - at <= CacheAge)).Distinct().ToList();
         if (missing.Count > 0)
         {
             var s = await SettingsAsync(ct);
@@ -219,8 +226,10 @@ internal sealed class AzureStore
                 return [];
             var fetched = await _client.GetAsync(s, missing, ct);
             lock (_lock)
-                foreach (var w in fetched)
-                    _cache[w.Id] = (w, now);
+            {
+                foreach (var i in missing) { _cache.Remove(i); _notFound[i] = now; }
+                foreach (var w in fetched) { _cache[w.Id] = (w, now); _notFound.Remove(w.Id); }
+            }
         }
 
         lock (_lock)
@@ -239,18 +248,7 @@ internal sealed class AzureStore
         {
             var s = await SettingsAsync(ct);
             if (!s.Ready) return;
-            var now = _now();
-            IReadOnlyList<WorkItemInfo> mine;
-            lock (_lock) mine = _mine is { } m && now - m.At < CacheAge ? m.Items : [];
-            if (mine.Count == 0)
-            {
-                mine = await _client.MineAsync(s, ct);
-                lock (_lock)
-                {
-                    _mine = (mine, now);
-                    foreach (var w in mine) _cache[w.Id] = (w, now);
-                }
-            }
+            var mine = await MineCachedAsync(ct);
 
             // l'inizio del numero oppure le parole scritte nel titolo (cosi' si trova il work item anche senza ricordare il numero)
             var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -277,11 +275,13 @@ internal sealed class AzureStore
 
     /// <summary>
     /// Casella "Work item" (Cerca) o scelta nella tendina: legge il work item e restituisce il messaggio con la sua intestazione
-    /// (togliendo l'eventuale "#cifre" in fondo); null se non trovato (errore nello stato).
+    /// (togliendo l'eventuale "#cifre" in fondo); null se non trovato (errore nello stato) o se intanto c'e' stato un commit.
     /// </summary>
-    internal async Task<string?> LinkAsync(int id, string message, CancellationToken ct)
+    /// <param name="current">Il messaggio com'e' a ricerca finita (si e' potuto scrivere intanto); senza, vale <paramref name="message"/>.</param>
+    internal async Task<string?> LinkAsync(int id, string message, CancellationToken ct, Func<string>? current = null)
     {
-        lock (_lock) { _busy = true; _error = string.Empty; }
+        int commits;
+        lock (_lock) { commits = _commits; _busy = true; _error = string.Empty; _notFound.Remove(id); }
         Notify();
         try
         {
@@ -292,12 +292,14 @@ internal sealed class AzureStore
                 return null;
             }
 
-            if (WorkItemText.HashQuery(message) is { } q)
-                message = message[..q.Start].TrimEnd();
-            var result = WorkItemText.WithHeader(message, item);
             await LoadStatesAsync(item, ct);
-            lock (_lock) _suggest = null;
-            return result;
+            lock (_lock)
+            {
+                if (commits != _commits) { _states = []; _targetState = string.Empty; return null; }
+                DropSuggest();
+            }
+
+            return WithItem(current?.Invoke() ?? message, item);
         }
         catch (AzureDevOpsException ex)
         {
@@ -309,6 +311,34 @@ internal sealed class AzureStore
             lock (_lock) _busy = false;
             Notify();
         }
+    }
+
+    private static string WithItem(string message, WorkItemInfo item)
+        => WorkItemText.WithHeader(WorkItemText.HashQuery(message) is { } q ? message[..q.Start].TrimEnd() : message, item);
+
+    /// <summary>Chiude la tendina; le ricerche ancora in corso non la riaprono. Solo dentro <c>lock (_lock)</c>.</summary>
+    private void DropSuggest()
+    {
+        _suggest = null;
+        _suggestGen++;
+    }
+
+    /// <summary>La prossima lettura del work item torna al server (stato fresco), tenendo intanto il dato per la UI.</summary>
+    private void Expire(int id)
+    {
+        lock (_lock)
+        {
+            _notFound.Remove(id);
+            if (_cache.TryGetValue(id, out var c))
+                _cache[id] = (c.Item, DateTime.MinValue);
+        }
+    }
+
+    /// <summary>Azione esplicita sull'accesso (procedura guidata, az login): token ed errori ricordati non valgono piu'.</summary>
+    private void ForgetAccess()
+    {
+        _tokens.Invalidate();
+        lock (_lock) { _notFound.Clear(); _mine = null; }
     }
 
     private async Task<IReadOnlyList<WorkItemState>> TypeStatesAsync(AzureSettings s, string type, CancellationToken ct)
@@ -338,7 +368,13 @@ internal sealed class AzureStore
             options.Add(new AzStateDto(st.Name, steps.Take(steps.Count - 1).ToList(), why is null, why is null ? string.Empty : Loc.T("{0} non permesso adesso: {1}", steps[0], why)));
         }
 
-        lock (_lock) _states = options;
+        lock (_lock)
+        {
+            if (_statesId != item.Id || !options.Any(o => o.Name == _targetState && o.Ok))
+                _targetState = string.Empty;
+            _statesId = item.Id;
+            _states = options;
+        }
     }
 
     /// <summary>"Collega la revisione al work item" per il prossimo commit (la casella accanto al work item).</summary>
@@ -393,7 +429,7 @@ internal sealed class AzureStore
 
     internal void CloseSuggest()
     {
-        lock (_lock) _suggest = null;
+        lock (_lock) DropSuggest();
         Notify();
     }
 
@@ -404,8 +440,9 @@ internal sealed class AzureStore
     }
 
     /// <summary>
-    /// Dopo un commit riuscito: per ogni work item del messaggio un link alla revisione (con ramo e ramo di origine nel commento),
-    /// lo stato scelto e, se attivo, un commento. Solo i work item scritti nel messaggio: un merge non aggiunge link alle revisioni che porta.
+    /// Dopo un commit riuscito: per ogni work item collegato un link alla revisione (con ramo e ramo di origine nel commento),
+    /// lo stato scelto (solo al work item per cui e' stato scelto) e, se attivo, un commento. Solo i work item delle intestazioni:
+    /// un merge non tocca quelli citati nei messaggi delle revisioni che porta.
     /// Restituisce un riepilogo (null se non c'era nulla da fare); gli errori finiscono nel riepilogo, il commit resta valido.
     /// </summary>
     internal async Task<string?> AfterCommitAsync(CommitInfo c, CancellationToken ct)
@@ -413,14 +450,16 @@ internal sealed class AzureStore
         var s = await SettingsAsync(ct);
         if (!s.Ready)
             return null;
-        var ids = WorkItemText.IdsIn(c.Message);
-        var target = c.TargetState;
+        var ids = WorkItemText.LinkedIds(c.Message);
         var done = new List<string>();
         var errors = new List<string>();
         var summary = WorkItemText.Summary(c.Message);
         var where = c.Origin.Length > 0 ? Loc.T("su {0} (da {1})", c.Branch, c.Origin) : Loc.T("su {0}", c.Branch);
         foreach (var id in ids)
         {
+            var target = id == c.TargetId ? c.TargetState : string.Empty;
+            if (!c.LinkRev && !s.Comment && target.Length == 0)
+                continue; // niente da fare su questo work item: non si dice "aggiornato"
             try
             {
                 if (c.LinkRev)
@@ -448,15 +487,17 @@ internal sealed class AzureStore
     /// <summary>Dati del commit per i link in Azure.</summary>
     /// <param name="RevisionUrl">URL https del ramo alla revisione (<c>...?p=N</c>): nel browser mostra la cartella com'era.</param>
     /// <param name="TargetState">"Stato dopo il commit" scelto (vuoto = invariato), preso con <see cref="TakeTargetState"/> prima di svuotare il messaggio.</param>
-    internal sealed record CommitInfo(long Revision, string Message, string Author, string Branch, string Origin, string RevisionUrl, string TargetState = "", bool LinkRev = true);
+    /// <param name="TargetId">Il work item a cui va <paramref name="TargetState"/>.</param>
+    internal sealed record CommitInfo(long Revision, string Message, string Author, string Branch, string Origin, string RevisionUrl, string TargetState = "", bool LinkRev = true, int TargetId = 0);
 
     /// <summary>Lo stato scelto per il commit appena fatto; la scelta si azzera (vale per un commit).</summary>
-    internal string TakeTargetState()
+    internal (int Id, string State) TakeTargetState()
     {
         lock (_lock)
         {
-            var t = _targetState;
+            var t = (_statesId, _targetState);
             _targetState = string.Empty;
+            _commits++;
             return t;
         }
     }
@@ -471,7 +512,7 @@ internal sealed class AzureStore
     /// <summary>Pagina di Azure DevOps dove si crea il token PAT (per la procedura guidata).</summary>
     internal static string PatPageUrl(string org) => AzureSettings.NormalizeOrg(org) is { Length: > 0 } o ? o + "/_usersSettings/tokens" : "https://dev.azure.com";
 
-    // ── Ramo collegato (.svnassist) ─────────────────────────────────
+    // ── Ramo collegato (.svnassist-*) ─────────────────────────────────
 
     /// <summary>Collegamento del ramo corrente (dopo ogni refresh): legge titolo e stato del work item e se e' gia' chiuso.</summary>
     internal async Task SetBranchAsync(BranchLink link, bool pending, CancellationToken ct)
@@ -494,10 +535,12 @@ internal sealed class AzureStore
 
     /// <summary>Lo stato del work item e' "consegnato" o chiuso (categoria Resolved o Completed, letta da Azure).</summary>
     private async Task<bool> IsDeliveredAsync(WorkItemInfo item, CancellationToken ct)
+        => await CategoryAsync(item, ct) is "Resolved" or "Completed";
+
+    private async Task<string?> CategoryAsync(WorkItemInfo item, CancellationToken ct)
     {
         var s = await SettingsAsync(ct);
-        var cat = (await TypeStatesAsync(s, item.Type, ct)).FirstOrDefault(x => string.Equals(x.Name, item.State, StringComparison.OrdinalIgnoreCase))?.Category;
-        return cat is "Resolved" or "Completed";
+        return (await TypeStatesAsync(s, item.Type, ct)).FirstOrDefault(x => string.Equals(x.Name, item.State, StringComparison.OrdinalIgnoreCase))?.Category;
     }
 
     /// <summary>Prima di un commit sul ramo: se la sua feature e' chiusa, il testo dell'avviso (null = niente da dire).</summary>
@@ -505,7 +548,7 @@ internal sealed class AzureStore
     {
         lock (_lock)
         {
-            if (!_ready || !_branchClosed || _branch is not { Role: BranchRole.WorkItem } b || WorkItemText.IdsIn(message).Contains(b.WorkItem))
+            if (!_ready || !_branchClosed || _branch is not { Role: BranchRole.WorkItem } b || WorkItemText.LinkedIds(message).Contains(b.WorkItem))
                 return null;
             var item = _cache.TryGetValue(b.WorkItem, out var c) ? c.Item : null;
             var name = item is null ? "#" + b.WorkItem : $"{item.Type} {item.Id} - {item.Title}";
@@ -516,7 +559,11 @@ internal sealed class AzureStore
     /// <summary>Apre il dialogo "Collega il ramo" e carica i miei work item aperti.</summary>
     internal async Task OpenPickAsync(CancellationToken ct)
     {
-        lock (_lock) { _pickOpen = true; _pickBusy = true; _pickError = string.Empty; }
+        lock (_lock)
+        {
+            _pickOpen = true; _pickBusy = true; _pickError = string.Empty;
+            if (_mine is { Task.IsFaulted: true }) _mine = null; // riaperto apposta: si riprova subito
+        }
         Notify();
         try { await MineCachedAsync(ct); }
         catch (AzureDevOpsException ex) { lock (_lock) _pickError = ex.Message; }
@@ -536,6 +583,7 @@ internal sealed class AzureStore
     /// <summary>Verifica che il work item esista prima di collegarci il ramo; null se no (errore nel dialogo).</summary>
     internal async Task<WorkItemInfo?> CheckPickAsync(int id, CancellationToken ct)
     {
+        lock (_lock) _notFound.Remove(id);
         try
         {
             if ((await GetItemsAsync([id], ct)).FirstOrDefault() is { } item)
@@ -547,31 +595,39 @@ internal sealed class AzureStore
         return null;
     }
 
+    /// <summary>I miei work item aperti: una richiesta sola anche con piu' attese; risultato (pure vuoto) o errore restano per un po'.</summary>
     private async Task<IReadOnlyList<WorkItemInfo>> MineCachedAsync(CancellationToken ct)
     {
-        var now = _now();
-        lock (_lock)
-            if (_mine is { } m && now - m.At < CacheAge)
-                return m.Items;
         var s = await SettingsAsync(ct);
         if (!s.Ready)
             return [];
-        var mine = await _client.MineAsync(s, ct);
+        Task<IReadOnlyList<WorkItemInfo>> task;
+        var now = _now();
         lock (_lock)
         {
-            _mine = (mine, now);
-            foreach (var w in mine) _cache[w.Id] = (w, now);
+            if (_mine is not { } m || m.Task.IsCanceled || (m.Task.IsCompleted && now - m.At >= (m.Task.IsFaulted ? FailureAge : CacheAge)))
+                _mine = (Task.Run(() => FetchMineAsync(s, now, ct), ct), now);
+            task = _mine.Value.Task;
         }
 
+        return await task.WaitAsync(ct);
+    }
+
+    private async Task<IReadOnlyList<WorkItemInfo>> FetchMineAsync(AzureSettings s, DateTime now, CancellationToken ct)
+    {
+        var mine = await _client.MineAsync(s, ct);
+        lock (_lock)
+            foreach (var w in mine) _cache[w.Id] = (w, now);
         return mine;
     }
 
-    /// <summary>Rientro completo di un ramo collegato: propone la chiusura (banner sopra il messaggio).</summary>
+    /// <summary>Rientro completo di un ramo collegato: propone la chiusura (banner sopra il messaggio), se c'e' ancora da chiudere.</summary>
     internal async Task ProposeMergeCloseAsync(int id, string from, string into, CancellationToken ct)
     {
         try
         {
-            if ((await GetItemsAsync([id], ct)).FirstOrDefault() is null)
+            Expire(id);
+            if ((await GetItemsAsync([id], ct)).FirstOrDefault() is not { } item || await CategoryAsync(item, ct) is "Completed" or "Removed")
                 return;
         }
         catch (AzureDevOpsException ex)
@@ -597,33 +653,44 @@ internal sealed class AzureStore
 
     /// <summary>
     /// "Prepara la chiusura": intestazione e link del work item nel messaggio e, come stato dopo il commit, il primo stato di consegna
-    /// permesso (categoria Resolved, altrimenti Completed). Restituisce il messaggio nuovo, null se non riuscito.
+    /// permesso (categoria Resolved, altrimenti Completed), solo in avanti: un work item gia' chiuso non si riapre.
+    /// Restituisce il messaggio nuovo, null se non riuscito.
     /// </summary>
-    internal async Task<string?> PrepareMergeCloseAsync(string message, CancellationToken ct)
+    internal async Task<string?> PrepareMergeCloseAsync(string message, CancellationToken ct, Func<string>? current = null)
     {
-        int id;
+        int id, commits;
         lock (_lock)
         {
             if (_mergeClose is not { } mc) return null;
             id = mc.Id;
+            commits = _commits;
         }
 
+        Expire(id);
         var text = await LinkAsync(id, message, ct);
         if (text is null)
             return null;
+        WorkItemInfo? item = null;
         try
         {
-            var item = (await GetItemsAsync([id], ct)).First();
+            item = (await GetItemsAsync([id], ct)).First();
             var s = await SettingsAsync(ct);
             var all = await TypeStatesAsync(s, item.Type, ct);
+            string[] ahead = await CategoryAsync(item, ct) switch
+            {
+                "Completed" or "Removed" => [],
+                "Resolved" => ["Completed"],
+                _ => ["Resolved", "Completed"],
+            };
             List<AzStateDto> options;
             lock (_lock) options = _states.ToList();
-            var pick = new[] { "Resolved", "Completed" }
+            var pick = ahead
                 .Select(cat => options.FirstOrDefault(o => o.Ok && all.Any(a => a.Name == o.Name && a.Category == cat)))
                 .FirstOrDefault(o => o is not null);
             lock (_lock)
             {
-                if (pick is not null) _targetState = pick.Name;
+                if (commits != _commits) return null;
+                if (pick is not null && _statesId == id) _targetState = pick.Name;
                 _linkRev = true;   // la chiusura porta anche il link alla revisione del merge (si puo' togliere con la casella)
                 _mergeClose = null;
             }
@@ -631,13 +698,15 @@ internal sealed class AzureStore
         catch (AzureDevOpsException ex) { BackendLog.Info("Azure: stato di consegna non scelto: " + ex.Message); }
 
         Notify();
-        return text;
+        // il messaggio si prende adesso: si e' potuto scrivere mentre si aspettava
+        return current is null || item is null ? text : WithItem(current(), item);
     }
 
     // ── Procedura guidata ───────────────────────────────────────────
 
     internal async Task OpenWizardAsync(CancellationToken ct)
     {
+        ForgetAccess();
         var s = await SettingsAsync(ct);
         lock (_lock) { _wizOpen = true; _wizSettings = s; _checks = []; _wizBusy = true; _wizFeedback = string.Empty; _orgs = []; _projects = []; _who = string.Empty; }
         Notify();
@@ -660,6 +729,7 @@ internal sealed class AzureStore
     /// <summary>"azDiscover": salva modo di accesso e organizzazione scritti, poi ricarica le tendine.</summary>
     internal async Task DiscoverFromUiAsync(string org, string auth, string clientId, string tenant, CancellationToken ct)
     {
+        ForgetAccess();
         await _settings.SetSettingAsync(SettingDefinitions.AzAuth, AzureSettings.AuthModes.Contains(auth) ? auth : "pat", ct);
         await _settings.SetSettingAsync(SettingDefinitions.AzOrg, AzureSettings.NormalizeOrg(org), ct);
         await _settings.SetSettingAsync(SettingDefinitions.AzClientId, (clientId ?? string.Empty).Trim(), ct);
@@ -788,6 +858,7 @@ internal sealed class AzureStore
     /// </summary>
     internal async Task CheckAsync(string org, string project, string? pat, string auth, string clientId, string tenant, CancellationToken ct)
     {
+        ForgetAccess(); // "Verifica" dopo az login: il token vecchio o l'errore ricordato non contano
         org = AzureSettings.NormalizeOrg(org);
         project = (project ?? string.Empty).Trim();
         auth = AzureSettings.AuthModes.Contains(auth) ? auth : "pat";
@@ -796,8 +867,8 @@ internal sealed class AzureStore
         await _settings.SetSettingAsync(SettingDefinitions.AzAuth, auth, ct);
         await _settings.SetSettingAsync(SettingDefinitions.AzClientId, (clientId ?? string.Empty).Trim(), ct);
         await _settings.SetSettingAsync(SettingDefinitions.AzTenant, (tenant ?? string.Empty).Trim(), ct);
-        if (!string.IsNullOrWhiteSpace(pat))
-            await _settings.SetSettingAsync(SettingDefinitions.AzPat, pat.Trim(), ct);
+        if (!string.IsNullOrWhiteSpace(pat)) // vuoto = tieni quello salvato; ClearKey = cancellalo
+            await _settings.SetSettingAsync(SettingDefinitions.AzPat, pat == WizardStore.ClearKey ? string.Empty : pat.Trim(), ct);
         await RunChecksAsync(ct);
     }
 
@@ -828,6 +899,7 @@ internal sealed class AzureStore
     /// <summary>Installa Azure CLI o fa "az login" in una console visibile (l'utente completa li', poi preme Verifica).</summary>
     internal void RunCli(string what)
     {
+        ForgetAccess();
         var ok = ConsoleLauncher.Launch(what == "install" ? ConsoleCommand.InstallAzureCli : ConsoleCommand.AzureLogin);
         lock (_lock)
             _wizFeedback = !ok ? Loc.T("Non riesco ad aprire la console.")

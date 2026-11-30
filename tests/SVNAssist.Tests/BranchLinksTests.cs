@@ -24,26 +24,25 @@ public class BranchLinksTests
     }
 
     [Fact]
-    public void With_SostituisceLaPropriaRigaETieneLeAltre()
+    public void FileNameFor_UnFilePerRamo_SenzaCollisioni()
     {
-        var text = BranchLinks.With(string.Empty, new BranchLink("/branches/core19", BranchRole.Release));
-        text = BranchLinks.With(text, new BranchLink("/branches/f1", BranchRole.WorkItem, 100));
-        text = BranchLinks.With(text, new BranchLink("/branches/f1", BranchRole.WorkItem, 200));
+        string[] paths = ["/branches/f1", "/branches/F1", "/branches_f1", "/branches/a b", "/branches/a_b", "/branches/" + new string('x', 300) + "1", "/branches/" + new string('x', 300) + "2"];
+        var names = paths.Select(BranchLinks.FileNameFor).ToList();
 
-        Assert.StartsWith("#", text);
-        Assert.Equal(BranchRole.Release, BranchLinks.For(text, "/branches/core19").Role);
-        Assert.Equal(200, BranchLinks.For(text, "/branches/f1").WorkItem);
-        Assert.Single(BranchLinks.Parse(text), l => l.Path == "/branches/f1");
+        Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count()); // Windows non distingue le maiuscole
+        Assert.All(names, n => Assert.Matches("^[.]svnassist-[A-Za-z0-9._-]{1,80}$", n));
+        Assert.Equal(names[0], BranchLinks.FileNameFor("branches/f1/"));
     }
 
     [Fact]
-    public void Merge_AggiungeRigheSenzaSostituire()
+    public void Text_SiRilegge_EDopoIlVecchioFileVinceAncheSeNessuno()
     {
-        // Rientro di f1 in core19: le due righe convivono, ognuno legge la sua.
-        var core19 = BranchLinks.With(string.Empty, new BranchLink("/branches/core19", BranchRole.Release));
-        var merged = core19 + "/branches/f1 = 81018\r\n";
+        const string legacy = "/branches/f1 = 81018\r\n";
 
-        Assert.Equal(BranchRole.Release, BranchLinks.For(merged, "/branches/core19").Role);
-        Assert.Equal(81018, BranchLinks.For(merged, "/branches/f1").WorkItem);
+        Assert.Equal(81018, BranchLinks.For(legacy + "\n", "/branches/f1").WorkItem);
+        var own = BranchLinks.Text(new BranchLink("/branches/f1", BranchRole.None));
+        Assert.StartsWith("#", own);
+        Assert.Equal(BranchRole.None, BranchLinks.For(legacy + "\n" + own, "/branches/f1").Role);
+        Assert.Equal(200, BranchLinks.For(legacy + "\n" + BranchLinks.Text(new BranchLink("/branches/f1", BranchRole.WorkItem, 200)), "/branches/f1").WorkItem);
     }
 }

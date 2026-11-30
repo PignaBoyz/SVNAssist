@@ -101,6 +101,51 @@ public class WizardStoreTests
         Assert.Equal([ConsoleCommand.InstallGitHubCli], launched);
     }
 
+    [Theory]
+    [InlineData("claude", SettingDefinitions.AnthropicApiKey)]
+    [InlineData("openai", SettingDefinitions.AiApiKey)]
+    [InlineData("gemini", SettingDefinitions.GeminiApiKey)]
+    public async Task Accesso_CancellaChiave_SvuotaSoloQuellaDelProvider(string provider, string setting)
+    {
+        var (wizard, settings, _, _) = Create();
+        await wizard.OpenAsync(false, Ct);
+        wizard.Pick(provider);
+        await wizard.NextAsync(Ct);
+        await wizard.NextAsync(Ct);
+        await wizard.SetAuthAsync(string.Empty, "sk-revocata", Ct);
+        Assert.True(wizard.GetSnapshot().HasKey);
+
+        settings.Saved.Clear();
+        await wizard.SetAuthAsync(string.Empty, WizardStore.ClearKey, Ct);
+
+        Assert.Equal(string.Empty, settings.Saved[setting]);
+        Assert.Single(settings.Saved);
+        Assert.False(wizard.GetSnapshot().HasKey);
+        Assert.False(wizard.GetSnapshot().AuthOk);
+    }
+
+    [Fact]
+    public async Task Ricontrollo_SaltatoMentreIlPrecedenteEInCorso()
+    {
+        var gate = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var settings = new StubSettings();
+        var probes = new PrerequisiteProbes { ResolveGitHubToken = _ => { calls++; return gate.Task; } };
+        var wizard = new WizardStore(new PrereqStore(new PrerequisitesService(settings, probes), new PrerequisiteActions()), settings);
+        await wizard.OpenAsync(false, Ct);
+        wizard.Pick("openai");
+
+        var first = wizard.RefreshAsync(Ct);
+        var second = wizard.RefreshAsync(Ct);
+        Assert.True(second.IsCompleted);
+
+        gate.SetResult(null);
+        await first;
+        Assert.Equal(1, calls);
+        await wizard.RefreshAsync(Ct);   // finito: se ne puo' fare un altro
+        Assert.Equal(2, calls);
+    }
+
     [Fact]
     public async Task Prerequisito_UsaLeAzioniDellaChecklist_EUnIdEstraneoVieneRifiutato()
     {

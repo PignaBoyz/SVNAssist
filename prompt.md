@@ -62,7 +62,7 @@ VECCHIO ELENCO 0.6.0 (storico) (proposte, stime indicative; l'utente sceglie i n
 3. Gemini come provider (endpoint OpenAI-compatibile generativelanguage.googleapis.com/v1beta/openai, API key, elenco /models) - 1 giorno.
 4. Pulsante di revert sulla riga nel diff come Git (margine dell'editor nel Host), tenendo il tasto destro "SVN: Revert Selected Changes" - 1-2 giorni, serve VS.
 5. Rinominare "Shelve" in "Stash" (testi it/en) - da decidere.
-6. Provare Visual Studio 2022. 7. Misurare i tempi del merge. 8. "Apri su..." nel menu del Log. 9. Aggiornare MessagePack (NU1902/NU1903).
+6. (superata: dalla 0.8.0 VS 2022 non è supportato) 7. Misurare i tempi del merge. 8. "Apri su..." nel menu del Log. 9. Aggiornare MessagePack (NU1902/NU1903).
 10. Caso "No changes" dopo un merge con conflitto, mai riprodotto.
 11. (da chiarire con l'utente, non e' in lista) AI che spiega le revisioni in arrivo con SVN Update o merge: chiede "ne riparliamo al momento".
 
@@ -82,7 +82,7 @@ RISCHI NOTI (da 0.2.0):
 - Mai visti in VS dall'utente: Commit All/Staged, Log come documento MDI, Update to revision con elenco, login SVN reale,
   dialogo installazione .NET 10, chiusura del backend insieme a VS.
 - Elenchi modelli con provider reali (Copilot, GitHub Models) non verificati.
-- Manifest dichiara VS [17.0,19.0) ma provato solo su VS 18.
+- Manifest VS [18.0,19.0): dalla 0.8.0 Visual Studio 2022 non è supportato.
 
 FINE SESSIONE: se i crediti stanno per finire, prima aggiorna HANDOFF.md e questo prompt.md, committa e pusha.
 ```

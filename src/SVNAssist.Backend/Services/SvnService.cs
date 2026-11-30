@@ -217,7 +217,8 @@ public class SvnService : ISvnService
 
         foreach (var folder in includeAllUnder ?? [])
         {
-            var statusXml = await RunSvnAsync(["status", "--xml", Peg(folder)], workingDirectory: null, ct);
+            // Solo per l'elenco: l'XML non va tra le righe della finestra di avanzamento.
+            var statusXml = await SvnProgress.RunAsync(_ => { }, () => RunSvnAsync(["status", "--xml", Peg(folder)], workingDirectory: null, ct));
             foreach (var entry in XDocument.Parse(statusXml).Descendants("entry"))
             {
                 var item = entry.Element("wc-status")?.Attribute("item")?.Value;

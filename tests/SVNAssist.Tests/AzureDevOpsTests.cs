@@ -18,6 +18,12 @@ internal sealed class FakeAzureHandler : HttpMessageHandler
         return this;
     }
 
+    internal FakeAzureHandler OnDynamic(HttpMethod method, string urlPart, Func<string> json)
+    {
+        _rules.Add((method, urlPart, () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json(), Encoding.UTF8, "application/json") }));
+        return this;
+    }
+
     internal FakeAzureHandler OnHtml(HttpMethod method, string urlPart)
     {
         _rules.Add((method, urlPart, () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>login</html>", Encoding.UTF8, "text/html") }));
@@ -135,7 +141,7 @@ public class AzureDevOpsTests
     {
         var h = new FakeAzureHandler()
             .On(HttpMethod.Get, "workitems/81018?$expand=relations", """
-                {"id":81018,"relations":[
+                {"id":81018,"rev":7,"relations":[
                   {"rel":"Hyperlink","url":"https://x/a","attributes":{"comment":"SVN r100 su core19 · andrea"}},
                   {"rel":"Hyperlink","url":"https://wiki","attributes":{"comment":"documentazione"}},
                   {"rel":"Hyperlink","url":"https://x/b","attributes":{"comment":"SVN r120 su core19 · andrea"}}]}
@@ -145,8 +151,21 @@ public class AzureDevOpsTests
         await new AzureDevOpsClient(new HttpClient(h)).AddLinkAsync(S, 81018, "https://svn/x?p=14121", "SVN r14121 su feature", Ct);
 
         var ops = JsonNode.Parse(h.Calls.Last().Body)!.AsArray();
-        Assert.Equal(["remove:/relations/2", "remove:/relations/0", "add:/relations/-"], ops.Select(o => o!["op"] + ":" + o["path"]));
-        Assert.Equal("SVN r14121 su feature", ops[2]!["value"]!["attributes"]!["comment"]!.GetValue<string>());
+        Assert.Equal(["test:/rev", "remove:/relations/2", "remove:/relations/0", "add:/relations/-"], ops.Select(o => o!["op"] + ":" + o["path"]));
+        Assert.Equal(7, ops[0]!["value"]!.GetValue<int>());
+        Assert.Equal("SVN r14121 su feature", ops[3]!["value"]!["attributes"]!["comment"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task AddLink_WorkItemCambiatoNelFrattempo_RileggeERiprovaUnaVolta()
+    {
+        var h = new FakeAzureHandler()
+            .On(HttpMethod.Get, "$expand=relations", """{"id":81018,"rev":7,"relations":[]}""")
+            .On(HttpMethod.Patch, "workitems/81018", """{"message":"rev"}""", HttpStatusCode.PreconditionFailed);
+
+        await Assert.ThrowsAsync<AzureDevOpsException>(() => new AzureDevOpsClient(new HttpClient(h)).AddLinkAsync(S, 81018, "u", "c", Ct));
+
+        Assert.Equal([HttpMethod.Get, HttpMethod.Patch, HttpMethod.Get, HttpMethod.Patch], h.Calls.Select(c => c.Method));
     }
 
     // ── Store ────────────────────────────────────────────────────────
@@ -161,6 +180,18 @@ public class AzureDevOpsTests
 
     private const string Batch = """{"value":[{"id":81018,"fields":{"System.WorkItemType":"Bug","System.Title":"Parametri AI","System.State":"New"}}]}""";
     private const string States = """{"value":[{"name":"New","category":"Proposed"},{"name":"Active","category":"InProgress"},{"name":"Resolved","category":"Resolved"},{"name":"Closed","category":"Completed"}]}""";
+
+    [Fact]
+    public async Task Verifica_ConTokenVuotoLoTiene_ConCancellaLoToglie()
+    {
+        var s = Ready();
+        var store = new AzureStore(s, new HttpClient(new FakeAzureHandler()));
+
+        await store.CheckAsync("https://dev.azure.com/azienda", "IDC", "", "pat", "", "", Ct);
+        Assert.Equal("pat", s.Saved[SettingDefinitions.AzPat]);
+        await store.CheckAsync("https://dev.azure.com/azienda", "IDC", WizardStore.ClearKey, "pat", "", "", Ct);
+        Assert.Equal(string.Empty, s.Saved[SettingDefinitions.AzPat]);
+    }
 
     [Fact]
     public async Task Link_MetteLIntestazione_EPreparaGliStatiConLaStrada()
@@ -206,13 +237,180 @@ public class AzureDevOpsTests
         var store = new AzureStore(Ready(), new HttpClient(h));
 
         var msg = WorkItemText.WithHeader("fix timeout", Bug);
-        var summary = await store.AfterCommitAsync(new AzureStore.CommitInfo(14121, msg, "andrea", "core19_feature", "core19", "https://svn/b?p=14121", "Resolved"), Ct);
+        var summary = await store.AfterCommitAsync(new AzureStore.CommitInfo(14121, msg, "andrea", "core19_feature", "core19", "https://svn/b?p=14121", "Resolved", TargetId: 81018), Ct);
 
         var patches = h.Calls.Where(c => c.Method == HttpMethod.Patch).Select(c => JsonNode.Parse(c.Body)!.AsArray()).ToList();
         Assert.Equal(3, patches.Count); // link, Active, Resolved
         Assert.Equal("SVN r14121 su core19_feature (da core19) · andrea · fix timeout", patches[0].Last()!["value"]!["attributes"]!["comment"]!.GetValue<string>());
         Assert.Equal(["Active", "Resolved"], patches.Skip(1).Select(p => p[0]!["value"]!.GetValue<string>()));
         Assert.Contains("#81018", summary);
+    }
+
+    [Fact]
+    public async Task SenzaCollegaLaRevisione_NessunaModificaAiCollegamenti()
+    {
+        var h = new FakeAzureHandler();
+        var store = new AzureStore(Ready(), new HttpClient(h));
+
+        var summary = await store.AfterCommitAsync(new AzureStore.CommitInfo(1, WorkItemText.WithHeader("x", Bug), "a", "b", "", "u", LinkRev: false), Ct);
+
+        Assert.Null(summary);
+        Assert.Empty(h.Calls);
+    }
+
+    [Fact]
+    public async Task MessaggioDiMerge_ILinkNelCorpoNonToccanoNessunWorkItem()
+    {
+        var task = Bug with { Id = 81020, Type = "Task", Url = WorkItemText.Url("azienda", "IDC", 81020) };
+        var msg = SVNAssist.Stores.MergeStore.MergeCommitMessage([5, 6],
+        [
+            new(5, "andrea", string.Empty, WorkItemText.WithHeader("a", Bug), []),
+            new(6, "andrea", string.Empty, WorkItemText.WithHeader("b", task), []),
+        ], "branches/x");
+        var h = new FakeAzureHandler();
+        var store = new AzureStore(Ready(), new HttpClient(h));
+
+        Assert.Equal(2, WorkItemText.IdsIn(msg).Count);
+        Assert.Empty(WorkItemText.LinkedIds(msg));
+        Assert.Empty(WorkItemText.LinkedIds("intro\n\n" + Bug.Url));
+        Assert.DoesNotContain(task.Id, WorkItemText.LinkedIds(WorkItemText.Header(Bug) + "\n\n" + task.Url));
+        Assert.Null(await store.AfterCommitAsync(new AzureStore.CommitInfo(7, msg, "a", "b", "", "u", "Closed", TargetId: 81018), Ct));
+        Assert.Empty(h.Calls);
+        // collegato a mano un work item gia' citato nel corpo: l'intestazione si aggiunge e vale solo quello
+        Assert.Equal([81018], WorkItemText.LinkedIds(WorkItemText.WithHeader(msg, Bug)));
+    }
+
+    [Fact]
+    public async Task StatoDopoIlCommit_SoloAlWorkItemPerCuiEScelto()
+    {
+        const string two = """
+            {"value":[{"id":81018,"fields":{"System.WorkItemType":"Bug","System.Title":"Uno","System.State":"New"}},
+                      {"id":81020,"fields":{"System.WorkItemType":"Task","System.Title":"Due","System.State":"New"}}]}
+            """;
+        var h = new FakeAzureHandler().On(HttpMethod.Post, "workitemsbatch", two).On(HttpMethod.Get, "/states", States)
+            .On(HttpMethod.Patch, "workitems/", "{}");
+        var store = new AzureStore(Ready(), new HttpClient(h));
+        await store.RefreshReadyAsync(Ct);
+        var msg = (await store.LinkAsync(81018, "x", Ct))!;
+        await store.OnMessageChangedAsync(msg, Ct);
+        store.SetTargetState("Closed");
+        msg = (await store.LinkAsync(81020, msg, Ct))!;
+        await store.OnMessageChangedAsync(msg, Ct);
+
+        Assert.Equal([81018, 81020], WorkItemText.LinkedIds(msg));
+        Assert.Equal(string.Empty, store.GetSnapshot().TargetState); // la tendina ora e' del secondo: la scelta del primo si azzera
+        store.SetTargetState("Closed");
+        var target = store.TakeTargetState();
+        h.Calls.Clear();
+        await store.AfterCommitAsync(new AzureStore.CommitInfo(1, msg, "a", "b", "", "u", target.State, LinkRev: false, target.Id), Ct);
+
+        var patched = h.Calls.Where(c => c.Method == HttpMethod.Patch).ToList();
+        Assert.NotEmpty(patched);
+        Assert.All(patched, c => Assert.Contains("workitems/81020?", c.Url));
+
+        // tolto dal messaggio il work item della scelta, la scelta sparisce
+        store.SetTargetState("Closed");
+        await store.OnMessageChangedAsync(WorkItemText.WithoutHeader(msg, 81020), Ct);
+        Assert.Equal(string.Empty, store.GetSnapshot().TargetState);
+        Assert.Empty(store.GetSnapshot().States);
+    }
+
+    [Fact]
+    public async Task AzureLentoORispostaNonValida_ErroreDiAzure_AnnulloDellUtenteResta()
+    {
+        var slow = new AzureDevOpsClient(new HttpClient(new HangingHandler()), timeout: TimeSpan.FromMilliseconds(50));
+        await Assert.ThrowsAsync<AzureDevOpsException>(() => slow.GetAsync(S, [1], Ct));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => slow.GetAsync(S, [1], new CancellationToken(true)));
+
+        var bad = new FakeAzureHandler().On(HttpMethod.Post, "workitemsbatch", "{non json");
+        await Assert.ThrowsAsync<AzureDevOpsException>(() => new AzureDevOpsClient(new HttpClient(bad)).GetAsync(S, [1], Ct));
+    }
+
+    private sealed class HangingHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException();
+        }
+    }
+
+    [Fact]
+    public async Task Tendina_ElencoVuotoENumeroInesistente_NonSiRichiedonoAOgniTasto()
+    {
+        var h = new FakeAzureHandler().On(HttpMethod.Post, "wiql", """{"workItems":[]}""").On(HttpMethod.Post, "workitemsbatch", """{"value":[]}""");
+        var store = new AzureStore(Ready(), new HttpClient(h));
+
+        await store.SuggestAsync("9999", Ct);
+        await store.SuggestAsync("9999", Ct);
+
+        Assert.Equal(2, h.Calls.Count); // una wiql e una lettura del 9999
+    }
+
+    [Fact]
+    public async Task Link_TestoScrittoIntanto_Resta_DopoUnCommitSiScarta()
+    {
+        var h = new FakeAzureHandler().On(HttpMethod.Post, "workitemsbatch", Batch).On(HttpMethod.Get, "/states", States)
+            .On(HttpMethod.Patch, "validateOnly=true", "{}");
+        var store = new AzureStore(Ready(), new HttpClient(h));
+        await store.RefreshReadyAsync(Ct);
+
+        Assert.EndsWith("\n\nfix e altro", await store.LinkAsync(81018, "fix", Ct, () => "fix e altro"));
+
+        var during = new AzureStore(Ready(), new HttpClient(h));
+        await during.RefreshReadyAsync(Ct);
+        during.Changed += () => { if (during.GetSnapshot().Busy) during.TakeTargetState(); }; // commit mentre si cerca
+        Assert.Null(await during.LinkAsync(81018, "x", Ct));
+        Assert.Empty(during.GetSnapshot().States);
+    }
+
+    [Theory]
+    [InlineData("Closed", false)]
+    [InlineData("Active", true)]
+    public async Task RientroDelRamo_NienteChiusuraPerUnWorkItemGiaChiuso(string state, bool proposed)
+    {
+        var h = new FakeAzureHandler().On(HttpMethod.Post, "workitemsbatch", Batch.Replace("\"New\"", $"\"{state}\"")).On(HttpMethod.Get, "/states", States);
+        var store = new AzureStore(Ready(), new HttpClient(h));
+        await store.RefreshReadyAsync(Ct);
+
+        await store.ProposeMergeCloseAsync(81018, "f", "trunk", Ct);
+
+        Assert.Equal(proposed, store.GetSnapshot().MergeClose is not null);
+    }
+
+    [Fact]
+    public async Task PreparaLaChiusura_ChiusoDopoLaProposta_NonSiRiapre()
+    {
+        var state = "Active";
+        var h = new FakeAzureHandler().OnDynamic(HttpMethod.Post, "workitemsbatch", () => Batch.Replace("\"New\"", $"\"{state}\""))
+            .On(HttpMethod.Get, "/states", States).On(HttpMethod.Patch, "validateOnly=true", "{}");
+        var store = new AzureStore(Ready(), new HttpClient(h));
+        await store.RefreshReadyAsync(Ct);
+        await store.ProposeMergeCloseAsync(81018, "f", "trunk", Ct);
+        state = "Closed";
+
+        Assert.NotNull(await store.PrepareMergeCloseAsync("merge", Ct));
+
+        Assert.Equal(string.Empty, store.GetSnapshot().TargetState);
+    }
+
+    [Fact]
+    public async Task Risposta401_InvalidaIlToken()
+    {
+        var tokens = new CountingTokens();
+        var h = new FakeAzureHandler().On(HttpMethod.Post, "workitemsbatch", "{}", HttpStatusCode.Unauthorized);
+
+        await Assert.ThrowsAsync<AzureDevOpsException>(() => new AzureDevOpsClient(new HttpClient(h), tokens).GetAsync(S, [1], Ct));
+
+        Assert.Equal(1, tokens.Invalidated);
+    }
+
+    private sealed class CountingTokens : IAzureTokens
+    {
+        internal int Invalidated;
+        public Task<System.Net.Http.Headers.AuthenticationHeaderValue> HeaderAsync(AzureSettings s, CancellationToken ct) => new PatTokens().HeaderAsync(s, ct);
+        public Task<string> SignInAsync(AzureSettings s, CancellationToken ct) => Task.FromResult(string.Empty);
+        public void Invalidate() => Invalidated++;
     }
 
     [Fact]
@@ -276,6 +474,70 @@ public class AzureAuthTests
     {
         Assert.Contains("Installa Azure CLI", AzureTokens.CliError("'az' is not recognized as an internal or external command"));
         Assert.Contains("az login", AzureTokens.CliError("ERROR: Please run 'az login' to setup account."));
+    }
+
+    private static readonly AzureSettings Cli = new(true, "https://dev.azure.com/a", "P", "", Auth: "cli");
+
+    [Fact]
+    public async Task CliToken_UnaSolaRichiesta_ErroreRicordatoUnMinuto_InvalidateLoDimentica()
+    {
+        var calls = 0;
+        var now = DateTimeOffset.UtcNow;
+        var reply = new TaskCompletionSource<(string, DateTimeOffset)>();
+        var tokens = new AzureTokens(cliToken: _ => { Interlocked.Increment(ref calls); return reply.Task; }, clock: () => now);
+
+        var a = tokens.HeaderAsync(Cli, CancellationToken.None);
+        var b = tokens.HeaderAsync(Cli, CancellationToken.None);
+        reply.SetException(new AzureDevOpsException(null, "no", "cli-login"));
+        await Assert.ThrowsAsync<AzureDevOpsException>(() => a);
+        await Assert.ThrowsAsync<AzureDevOpsException>(() => b);
+        await Assert.ThrowsAsync<AzureDevOpsException>(() => tokens.HeaderAsync(Cli, CancellationToken.None));
+        Assert.Equal(1, calls);
+
+        reply = new TaskCompletionSource<(string, DateTimeOffset)>();
+        reply.SetResult(("t", now.AddHours(1)));
+        now = now.AddSeconds(61);
+        Assert.Equal("t", (await tokens.HeaderAsync(Cli, CancellationToken.None)).Parameter);
+        await tokens.HeaderAsync(Cli, CancellationToken.None);
+        Assert.Equal(2, calls);
+        tokens.Invalidate();
+        await tokens.HeaderAsync(Cli, CancellationToken.None);
+        Assert.Equal(3, calls);
+    }
+
+    [Fact]
+    public async Task CliToken_SiAnnullaSoloQuandoNessunoAspettaPiu()
+    {
+        var shared = CancellationToken.None;
+        var started = new TaskCompletionSource();
+        var tokens = new AzureTokens(cliToken: async ct => { shared = ct; started.SetResult(); await Task.Delay(Timeout.Infinite, ct); return default; });
+        using var first = new CancellationTokenSource();
+        using var second = new CancellationTokenSource();
+        var a = tokens.HeaderAsync(Cli, first.Token);
+        var b = tokens.HeaderAsync(Cli, second.Token);
+        await started.Task;
+
+        first.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => a);
+        Assert.False(shared.IsCancellationRequested);
+        second.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => b);
+        Assert.True(shared.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task RunCli_TempoScaduto_ChiudeAncheIProcessiFigli()
+    {
+        var marker = "az-" + Guid.NewGuid().ToString("N");
+        // un cmd dentro un cmd, come az.cmd: se resta vivo scrive il file
+        var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/d /c cmd /d /c \"ping -n 4 127.0.0.1 >nul & echo x>{marker}\"")
+        { WorkingDirectory = Path.GetTempPath() };
+
+        var ex = await Assert.ThrowsAsync<AzureDevOpsException>(() => AzureTokens.RunCliAsync(psi, TimeSpan.FromMilliseconds(500), CancellationToken.None));
+        await Task.Delay(TimeSpan.FromSeconds(5));
+
+        Assert.NotEqual("cli-missing", ex.Code);
+        Assert.False(File.Exists(Path.Combine(Path.GetTempPath(), marker)));
     }
 
     [Theory]

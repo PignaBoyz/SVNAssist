@@ -56,15 +56,16 @@
     }).join('') + `</div>`;
     return h;
   }
-  // Esito: successo (verde), errore (rosso) o sola informazione. I successi spariscono dopo OK_TTL, gli errori restano finche' non sono sostituiti.
-  const statusKind = (m, err) => err ? 'err' : /(completat|aggiornat|annullat|aggiunt|eliminat|risolt|ignorat|salvat|completed|updated|cancel|added|deleted|resolved|ignore|saved)/i.test(m || '') ? 'ok' : '';
+  // Esito: successo (verde), errore (rosso) o sola informazione (anche gli avvisi). Spariscono dopo OK_TTL solo i successi senza pulsante.
+  const statusKind = (m, err) => err ? 'err' : /ATTENZIONE|WARNING|non è verificat|not verified/.test(m || '') ? '' : /(completat|aggiornat|aggiunt|eliminat|risolt|ignorat|salvat|completed|updated|added|deleted|resolved|ignore|saved)/i.test(m || '') ? 'ok' : '';
   const OK_TTL = 5000;
-  const statusKey = s => (s.status.seq || 0) + '|' + (s.status.msg || '');
+  // il pulsante fa parte della chiave: puo' arrivare dopo il messaggio, con lo stesso seq
+  const statusKey = s => (s.status.seq || 0) + '|' + (s.status.msg || '') + '|' + (s.status.action ? s.status.action.cmd : '');
   let goneKey = '', trackKey = '', trackTimer = 0;
   function trackStatus(s) {   // a ogni nuovo messaggio di successo parte il timer che lo nasconde
     const k = statusKey(s); if (k === trackKey) return;
     trackKey = k; clearTimeout(trackTimer);
-    if (statusKind(s.status.msg, s.status.err) === 'ok') trackTimer = setTimeout(() => { goneKey = k; render(); }, OK_TTL);
+    if (!s.status.action && statusKind(s.status.msg, s.status.err) === 'ok') trackTimer = setTimeout(() => { goneKey = k; render(); }, OK_TTL);
   }
   // Revisione della working copy: verde = e' l'ultima del ramo, arancio = il server ne ha una piu' recente (clic = SVN Update), neutro = non si sa (tooltip col perche')
   function revIndicator(s) {
@@ -179,7 +180,6 @@
       { label: 'SVN Switch…', cmd: 'switchOpen', hint: t('Porta la working copy su un altro branch o tag (svn switch)') },
       { label: 'SVN Branch/Tag…', cmd: 'branchTagOpen', args: { kind: 'branch' }, hint: t('Crea sul server un branch o un tag dalla working copy (svn copy)') },
       { label: 'SVN Merge…', cmd: 'mergeOpen', hint: t('Unisce nella working copy le modifiche di un altro branch (svn merge)'), disabled: !mergeOk() },
-      { label: t('SVN Merge parziale…'), cmd: 'mergeOpenPartial', hint: t('Unisce solo una cartella a scelta: il ramo di riferimento viene cercato con la stessa struttura, dopo un controllo di compatibilità'), disabled: !mergeOk() },
       { label: 'SVN Update to revision…', cmd: 'updateToRevision', hint: t('Aggiorna a una revisione precisa (svn update -r)') },
       { label: 'SVN Cleanup', cmd: 'cleanup', hint: t("Ripulisce la working copy da un'operazione interrotta (svn cleanup)") }, { sep: true },
       { header: true, label: t('Vista') },
@@ -363,8 +363,9 @@
     const root = document.querySelector('.app'); if (!root) return;
     root.classList.toggle('loading', !!st.loading);
     U.setHTML(root.querySelector('#hdr'), header(st));
+    const azOn = !!(st.azure && st.azure.ready); if (!azOn) tab = 'changes';   // la scheda Azure c'e' solo con l'integrazione attiva
     root.classList.toggle('tab-azure', tab === 'azure');
-    U.setHTML(root.querySelector('#tabs'), `<button type="button" role="tab" class="tab${tab === 'changes' ? ' on' : ''}" data-tab="changes" aria-selected="${tab === 'changes'}">${t('Changes')}</button><button type="button" role="tab" class="tab${tab === 'azure' ? ' on' : ''}" data-tab="azure" aria-selected="${tab === 'azure'}">${t('Azure')}</button>`);
+    U.setHTML(root.querySelector('#tabs'), `<button type="button" role="tab" class="tab${tab === 'changes' ? ' on' : ''}" data-tab="changes" aria-selected="${tab === 'changes'}">${t('Changes')}</button>${azOn ? `<button type="button" role="tab" class="tab${tab === 'azure' ? ' on' : ''}" data-tab="azure" aria-selected="${tab === 'azure'}">${t('Azure')}</button>` : ''}`);
     U.setHTML(root.querySelector('#azt'), tab === 'azure' ? U.azure.tabHTML(st.azure, st.workingCopy && st.workingCopy.branch) : '');
     U.setHTML(root.querySelector('#wcbox'), wcForm(st));
     U.setHTML(root.querySelector('#cbar'), commitBar(st));

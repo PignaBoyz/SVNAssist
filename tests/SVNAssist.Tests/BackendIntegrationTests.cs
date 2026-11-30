@@ -85,6 +85,50 @@ public sealed class BackendIntegrationTests : IDisposable
         return _server;
     }
 
+    /// <summary>Il token passato dal client JSON-RPC (stream in memoria) arriva fino alla chiamata svn del blame.</summary>
+    [Fact]
+    public async Task Blame_AnnullatoDalClientRpc_ArrivaASvn()
+    {
+        var seen = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var svn = new FakeSvnService
+        {
+            BlameHandler = async ct =>
+            {
+                ct.Register(() => cancelled.TrySetResult());
+                seen.TrySetResult(ct);
+                await Task.Delay(Timeout.Infinite, ct);
+                return "";
+            },
+        };
+        using var server = new BackendServer(_host, new BackendServices
+        {
+            Settings = new HostSettings(_host),
+            Svn = svn,
+            Ai = new FakeAiFactory(),
+            AiSetupPrompt = new NoopAiPrompt(),
+            Dialogs = new Hosting.HostDialogs(_host),
+            Probes = new PrerequisiteProbes { FindSvn = () => _svn },
+            PrerequisiteActions = new Stores.PrerequisiteActions(),
+            EnableWatcher = false,
+        });
+        var (a, b) = Nerdbank.Streams.FullDuplexStream.CreatePair();
+        using var serverRpc = new StreamJsonRpc.JsonRpc(a);
+        serverRpc.AddLocalRpcTarget<SVNAssist.Rpc.IBackend>(server, null);
+        serverRpc.StartListening();
+        using var clientRpc = new StreamJsonRpc.JsonRpc(b);
+        var client = clientRpc.Attach<SVNAssist.Rpc.IBackend>();
+        clientRpc.StartListening();
+
+        using var cts = new CancellationTokenSource();
+        var call = client.GetBlameAsync(Path.Combine(_wc, "f.txt"), cts.Token);
+        await seen.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        cts.Cancel();
+
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call.WaitAsync(TimeSpan.FromSeconds(10)));
+    }
+
     private static string Msg(object message) => JsonSerializer.Serialize(message);
 
     private async Task SendAsync(string view, object message) => await _server!.DispatchAsync(view, Msg(message));

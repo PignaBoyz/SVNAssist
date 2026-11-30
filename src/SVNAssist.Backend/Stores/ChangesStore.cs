@@ -430,24 +430,42 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
         string? reason = null;
         var eligible = 0;
         MergeOutput? preview = null;
-        try
+        bool ran = false, cancelled = false;
+        await RunExclusiveAsync(async () =>
         {
-            var local = (await _svnService.GetStatusAsync(folder, ct)).Count(x => x.Status is SvnStatusKind.Modified or SvnStatusKind.Added or SvnStatusKind.Deleted
-                or SvnStatusKind.Replaced or SvnStatusKind.Missing or SvnStatusKind.Conflicted or SvnStatusKind.Obstructed or SvnStatusKind.Incomplete);
-            if (local > 0)
-                reason = Loc.T("La cartella \"{0}\" ha {1} elementi con modifiche locali: per unire serve che sia pulita (così \"Annulla merge\" non tocca altro lavoro). Fai prima Commit oppure Revert.", sub, local);
-            else
+            ran = true;
+            var ot = Progress.Begin("check", Loc.T("Merge da {0}", source.Name), Loc.T("Controllo se la cartella \"{0}\" si può unire da {1}...", sub, source.Name), ct);
+            try
             {
-                eligible = (await _svnService.GetEligibleRevisionsAsync(folder, url, ct)).Count;
-                preview = await _svnService.MergeAsync(folder, url, null, dryRun: true, ct);
-            }
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
-        {
-            reason = ExplainSubtreeMergeError(ex.Message, sub, source.Name);
-        }
+                var local = (await _svnService.GetStatusAsync(folder, ot)).Count(x => x.Status is SvnStatusKind.Modified or SvnStatusKind.Added or SvnStatusKind.Deleted
+                    or SvnStatusKind.Replaced or SvnStatusKind.Missing or SvnStatusKind.Conflicted or SvnStatusKind.Obstructed or SvnStatusKind.Incomplete);
+                if (local > 0)
+                    reason = Loc.T("La cartella \"{0}\" ha {1} elementi con modifiche locali: per unire serve che sia pulita (così \"Annulla merge\" non tocca altro lavoro). Fai prima Commit oppure Revert.", sub, local);
+                else
+                {
+                    eligible = (await _svnService.GetEligibleRevisionsAsync(folder, url, ot)).Count;
+                    preview = await Streaming(() => _svnService.MergeAsync(folder, url, null, dryRun: true, ot));
+                }
 
-        if (ct.IsCancellationRequested)
+                ot.ThrowIfCancellationRequested();
+            }
+            catch (Exception) when (!ct.IsCancellationRequested && Progress.IsCancelling)
+            {
+                cancelled = true;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                reason = ExplainSubtreeMergeError(ex.Message, sub, source.Name);
+            }
+            finally
+            {
+                Progress.Close(); // prima del verdetto: e' un dialogo di VS
+            }
+        }, keepBackup: true);
+
+        if (cancelled)
+            SetStatus(Loc.T("Controllo della cartella annullato: la working copy non è stata toccata."));
+        if (!ran || cancelled || ct.IsCancellationRequested)
             return null;
         if (reason is not null)
         {
@@ -1020,20 +1038,6 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                 else
                     await Switch.OpenAsync(WorkingCopyPath, ct, mode: "merge");
                 break;
-            case "mergeOpenPartial":
-                if (string.IsNullOrWhiteSpace(WorkingCopyPath))
-                    SetStatus(Loc.T("Nessuna working copy configurata."));
-                else if (CurrentPendingMerge is not null)
-                    SetStatus(Loc.T("C'è un merge interrotto: continualo (\"Continua merge\"), annullalo o scartalo prima di iniziarne un altro."));
-                else if (await _host.PickFolderAsync(Loc.T("Scegli la cartella da unire (merge parziale)"), WorkingCopyPath) is { Length: > 0 } picked)
-                {
-                    if (!SetMergeScope(picked))
-                        SetStatus(Loc.T("La cartella scelta non è dentro la working copy: il merge di una cartella parte da una cartella della working copy."));
-                    else
-                        await Switch.OpenAsync(WorkingCopyPath, ct, mode: "merge");
-                }
-
-                break;
             case "mergeUndo":
                 await RunExclusiveAsync(() => UndoMergeCoreAsync(ct));
                 break;
@@ -1216,7 +1220,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                 {
                     var text = Args.Str(args, "text");
                     CommitMessage.SetTextQuietly(text);
-                    if (await Azure.PrepareMergeCloseAsync(text, ct) is { } closing)
+                    if (await Azure.PrepareMergeCloseAsync(text, ct, () => CommitMessage.Text) is { } closing)
                     {
                         CommitMessage.Text = closing;
                         await Azure.OnMessageChangedAsync(closing, ct);
@@ -1244,7 +1248,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                         throw new ArgumentException(Loc.T("Numero di work item non valido."));
                     var text = Args.Str(args, "text");
                     CommitMessage.SetTextQuietly(text);
-                    if (await Azure.LinkAsync((int)id, text, ct) is { } linked)
+                    if (await Azure.LinkAsync((int)id, text, ct, () => CommitMessage.Text) is { } linked)
                     {
                         CommitMessage.Text = linked;
                         await Azure.OnMessageChangedAsync(linked, ct);
@@ -1288,7 +1292,11 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                     var recent = RecentFor(repo);
                     var i = Args.Long(args, "i");
                     if (i >= 0 && i < recent.Count)
+                    {
                         CommitMessage.Text = recent[(int)i];
+                        await Azure.OnMessageChangedAsync(recent[(int)i], ct);
+                    }
+
                     break;
                 }
             case "genAi":
@@ -1514,8 +1522,8 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
         try
         {
             Interlocked.Exchange(ref _sccStarted, 1);
-            await InitializeAsync(ct);
-            await EnsureSccInitializedAsync(ct);
+            // In parallelo: i controlli dei prerequisiti (processi esterni, rete) non ritardano il primo svn status.
+            await Task.WhenAll(Task.Run(() => InitializeAsync(ct), ct), EnsureSccInitializedAsync(ct));
             // Il controllo delle nuove revisioni parte con la finestra (prima apertura) e non blocca il resto.
             if (EnableWatcher)
                 _ = Task.Run(() => HeadCheck.RunAsync(ct), ct);
@@ -2206,7 +2214,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
         if (addNew && all)
             selected = selected.Concat(NewFiles(allEntries)).ToList();
 
-        // Collegamento del ramo cambiato (.svnassist): entra nel primo commit, senza un commit apposta.
+        // Collegamento del ramo cambiato (solo il file del ramo corrente): entra nel primo commit, senza un commit apposta.
         if (selected.Count > 0 && BranchFileEntry() is { } branchFile && !selected.Any(e => string.Equals(e.FullPath, branchFile.FullPath, StringComparison.OrdinalIgnoreCase)))
             selected = selected.Append(branchFile).ToList();
 
@@ -2276,6 +2284,8 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
         }
 
         var toAddCount = 0;
+        bool sent = false, committed = false;
+        var ot = Progress.Begin("commit", "SVN Commit", Loc.T("Commit in corso..."), ct);
         try
         {
             SetStatus(Loc.T("Commit in corso..."));
@@ -2289,11 +2299,11 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             var toAdd = commitEntries.Where(e => e.Status == SvnStatusKind.Unversioned).Select(e => e.FullPath).ToList();
             toAddCount = toAdd.Count;
             if (toAdd.Count > 0)
-                await _svnService.AddAsync(toAdd, ct);
+                await _svnService.AddAsync(toAdd, ot);
 
             var toDelete = commitEntries.Where(e => e.Status == SvnStatusKind.Missing).Select(e => e.FullPath).ToList();
             if (toDelete.Count > 0)
-                await _svnService.DeleteAsync(toDelete, ct);
+                await _svnService.DeleteAsync(toDelete, ot);
 
             // Una cartella non versionata in Staged e' una riga sola ma contiene un albero: "svn add" lo aggiunge
             // tutto, quindi nel commit entra per intero (le sue sottovoci non sono elencate singolarmente).
@@ -2302,7 +2312,11 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
 
             var paths = commitEntries.Select(e => e.FullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var message = CommitMessage.Text.Trim();
-            var revision = await _svnService.CommitAsync(paths, message, ct, wholeFolders);
+            ot.ThrowIfCancellationRequested();
+            sent = true;
+            var revision = await Streaming(() => _svnService.CommitAsync(paths, message, ot, wholeFolders));
+            committed = true;
+            Progress.DisableCancel();
 
             // Anche senza avviso prima (server non raggiungibile, commit altrui negli ultimi secondi): se il ramo e' cambiato
             // tra la nostra revisione e il nostro commit, la working copy e' indietro.
@@ -2342,15 +2356,30 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             await RefreshAsync(ct, reloadBranch: true, done);
             if (behind)
                 SetUpdateHint(done);
+            Progress.Close(); // riuscito: l'esito sta nella barra di stato
             HeadCheck.Nudge();
-            if (revision is { } committed && !string.IsNullOrEmpty(branchUrl) && WorkItemText.IdsIn(message).Count > 0)
-                _ = Task.Run(() => UpdateAzureAsync(committed, message, branchUrl, azTarget, ct), CancellationToken.None); // non blocca: Azure lento o giu' non tocca il commit
+            if (revision is { } newRev && !string.IsNullOrEmpty(branchUrl) && WorkItemText.LinkedIds(message).Count > 0)
+                _ = Task.Run(() => UpdateAzureAsync(newRev, message, branchUrl, azTarget, azLinkRev, ct), CancellationToken.None); // non blocca: Azure lento o giu' non tocca il commit
+        }
+        catch (Exception) when (!ct.IsCancellationRequested && !committed && Progress.IsCancelling)
+        {
+            // Nessun cleanup automatico e messaggio conservato. A commit inviato non si sa se il server l'ha accettato.
+            var summary = (sent
+                ? Loc.T("Commit annullato: il commit potrebbe essere già sul server, controlla nel Log prima di rifarlo. Il messaggio è conservato. Se svn segnala la working copy bloccata, usa Cleanup.")
+                : Loc.T("Commit annullato prima dell'invio al server. Il messaggio è conservato. Se svn segnala la working copy bloccata, usa Cleanup."))
+                + (toAddCount > 0 ? " " + Loc.T("I file nuovi restano aggiunti (A): rifai il commit o annullali con Revert.") : string.Empty);
+            await RefreshAsync(ct, reloadBranch: false);
+            SetStatus(Loc.T("Errore: {0}", summary));
+            Progress.Done(false, summary, cancelled: true, actions: [new(Loc.T("Cleanup…"), "cleanup")]);
+            HeadCheck.Nudge();
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             // Add/delete gia' eseguiti prima del commit fallito (es. "fai prima Update"): la lista va riallineata.
             var note = toAddCount > 0 ? " " + Loc.T("I file nuovi restano aggiunti (A): rifai il commit o annullali con Revert.") : string.Empty;
+            Progress.DisableCancel();
             await RefreshAsync(ct, reloadBranch: false, Loc.T("Errore commit: {0}", ex.Message) + note);
+            Progress.Done(false, _statusMessage);
         }
     }
 
@@ -2358,7 +2387,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
     /// Dopo il commit, se il messaggio cita work item e l'integrazione e' attiva: link alla revisione con ramo, ramo di origine
     /// (da cui e' stato copiato) e autore; stato e commento se scelti. L'esito va nella barra di stato.
     /// </summary>
-    private async Task UpdateAzureAsync(long revision, string message, string branchUrl, string targetState, CancellationToken ct)
+    private async Task UpdateAzureAsync(long revision, string message, string branchUrl, (int Id, string State) target, bool linkRev, CancellationToken ct)
     {
         try
         {
@@ -2375,7 +2404,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             catch (Exception ex) when (!ct.IsCancellationRequested) { BackendLog.Info("Azure: ramo di origine non letto: " + ex.Message); }
             if (branch.Length == 0)
                 branch = branchUrl.TrimEnd('/').Split('/').Last();
-            var info = new AzureStore.CommitInfo(revision, message, author, branch, origin, $"{branchUrl}?p={revision.ToString(System.Globalization.CultureInfo.InvariantCulture)}", targetState);
+            var info = new AzureStore.CommitInfo(revision, message, author, branch, origin, $"{branchUrl}?p={revision.ToString(System.Globalization.CultureInfo.InvariantCulture)}", target.State, linkRev, target.Id);
             if (await Azure.AfterCommitAsync(info, ct) is { } summary)
                 SetStatus(summary);
         }
@@ -2439,7 +2468,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
         }
     }
 
-    private async Task UpdateCoreAsync(CancellationToken ct)
+    private async Task UpdateCoreAsync(CancellationToken ct, string origin = "changes")
     {
         var wc = WorkingCopyPath;
         if (string.IsNullOrWhiteSpace(wc))
@@ -2448,12 +2477,18 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             return;
         }
 
+        // Dal Log solo "Chiudi": gli altri comandi della finestra li capisce solo Changes.
+        List<ProgressActionDto> next = origin == "log" ? [] : [new(Loc.T("Riprova update"), "update"), new(Loc.T("Cleanup…"), "cleanup")];
+        var started = false;
         try
         {
             SetStatus(Loc.T("Update in corso..."));
-            var ot = Progress.Begin("update", "SVN Update", Loc.T("Update in corso..."), ct);
+            var ot = Progress.Begin("update", "SVN Update", Loc.T("Update in corso..."), ct, origin);
             await SetProgressTotalAsync(wc, null, null, Loc.T("Update in corso..."), ot);
+            ot.ThrowIfCancellationRequested();
+            started = true;
             var update = await Streaming(() => _svnService.UpdateAsync(wc, ot));
+            Progress.DisableCancel();
             var updated = update.Revision is { } rev ? Loc.T("Aggiornato alla revisione {0}", rev) : Loc.T("Update completato");
             await RefreshAsync(ct, reloadBranch: true, update.ConflictedPaths.Count > 0
                 ? Loc.T("{0}: {1} file in conflitto.", updated, update.ConflictedPaths.Count)
@@ -2461,15 +2496,27 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             Progress.Done(true, update.ConflictedPaths.Count > 0 ? Loc.T("{0}: completato con {1} conflitti.", updated, update.ConflictedPaths.Count) : $"{updated}.", update.ConflictedPaths.Count);
             await RevealConflictsAsync(update.ConflictedPaths.Count, ct);
         }
+        catch (Exception) when (!ct.IsCancellationRequested && !started && Progress.IsCancelling)
+        {
+            CancelledBeforeStart(Loc.T("Update annullato"), next.Take(1).ToList());
+        }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested && Progress.IsCancelling)
         {
-            await FinishCancelledAsync(wc, Loc.T("Update annullato"), [new(Loc.T("Riprova update"), "update"), new(Loc.T("Cleanup…"), "cleanup")], ct);
+            await FinishCancelledAsync(wc, Loc.T("Update annullato"), next, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             SetStatus(Loc.T("Errore update: {0}", ex.Message));
             Progress.Done(false, _statusMessage);
         }
+    }
+
+    /// <summary>"Annulla" mentre si calcolava il totale: svn non e' partito, quindi niente cleanup e niente avviso di working copy a meta'.</summary>
+    private void CancelledBeforeStart(string what, IReadOnlyList<ProgressActionDto> actions)
+    {
+        var summary = Loc.T("{0} prima di partire: svn non ha modificato la working copy.", what);
+        SetStatus(Loc.T("Errore: {0}", summary));
+        Progress.Done(false, summary, cancelled: true, actions: actions);
     }
 
     internal Task FinishMergeCancelledAsync(string wc, CancellationToken ct)
@@ -2540,19 +2587,22 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
 
     /// <summary>"Update a questa revisione" dal Log: stesso update (avanzamento, annulla, conflitti) della scelta revisione di Changes.</summary>
     internal Task UpdateToRevisionFromLogAsync(IReadOnlyList<string> targets, string revision, CancellationToken ct)
-        => RunExclusiveAsync(() => UpdateToRevisionCoreAsync(targets, revision, ct));
+        => RunExclusiveAsync(() => UpdateToRevisionCoreAsync(targets, revision, ct, "log"));
 
     /// <summary><c>svn update -r</c> sui percorsi scelti.</summary>
-    private async Task UpdateToRevisionCoreAsync(IReadOnlyList<string> targets, string revision, CancellationToken ct)
+    private async Task UpdateToRevisionCoreAsync(IReadOnlyList<string> targets, string revision, CancellationToken ct, string origin = "changes")
     {
+        var started = false;
         try
         {
             SetStatus(Loc.T("Update alla revisione {0} in corso...", revision));
-            var ot = Progress.Begin("update", Loc.T("Update alla revisione {0}", revision), Loc.T("Calcolo del totale..."), ct);
+            var ot = Progress.Begin("update", Loc.T("Update alla revisione {0}", revision), Loc.T("Calcolo del totale..."), ct, origin);
             int? total = 0;
             foreach (var target in targets)
                 total += await _svnService.CountChangesAsync(target, null, revision, ot); // un percorso senza stima: totale ignoto (null)
             Progress.SetTotal(total);
+            ot.ThrowIfCancellationRequested();
+            started = true;
             Progress.SetPhase(Loc.T("Update in corso..."));
             UpdateResult? last = null;
             var conflicts = 0;
@@ -2562,6 +2612,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                 conflicts += last.ConflictedPaths.Count;
             }
 
+            Progress.DisableCancel();
             var updated = last?.Revision is { } rev ? Loc.T("Aggiornato alla revisione {0}", rev) : Loc.T("Update completato");
             await RefreshAsync(ct, reloadBranch: true, conflicts > 0
                 ? Loc.T("{0}: {1} file in conflitto.", updated, conflicts)
@@ -2569,9 +2620,13 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             Progress.Done(true, conflicts > 0 ? Loc.T("{0}: completato con {1} conflitti.", updated, conflicts) : $"{updated}.", conflicts);
             await RevealConflictsAsync(conflicts, ct);
         }
+        catch (Exception) when (!ct.IsCancellationRequested && !started && Progress.IsCancelling)
+        {
+            CancelledBeforeStart(Loc.T("Update annullato"), []);
+        }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested && Progress.IsCancelling)
         {
-            await FinishCancelledAsync(WorkingCopyPath, Loc.T("Update annullato"), [new(Loc.T("Cleanup…"), "cleanup"), new(Loc.T("Lascia così"), "progressClose")], ct);
+            await FinishCancelledAsync(WorkingCopyPath, Loc.T("Update annullato"), origin == "log" ? [] : [new(Loc.T("Cleanup…"), "cleanup"), new(Loc.T("Lascia così"), "progressClose")], ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -2693,15 +2748,27 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
         await RunExclusiveAsync(async () =>
         {
             BranchTag.SetBusy(true);
+            var ot = Progress.Begin("copy", "SVN Branch/Tag", Loc.T("Creazione di {0} in corso...", plan.Name), ct);
             try
             {
                 SetStatus(Loc.T("Creazione di {0} in corso...", plan.Name));
-                await _svnService.CopyAsync(plan.Source, plan.DestUrl, message, plan.Rev, ct);
+                await Streaming(async () => { await _svnService.CopyAsync(plan.Source, plan.DestUrl, message, plan.Rev, ot); return true; });
+                ot.ThrowIfCancellationRequested(); // "Annulla" arrivato mentre svn finiva: comunque niente switch
                 created = true;
+                Progress.Close(); // prima dell'eventuale switch (o del suo avviso)
+            }
+            catch (Exception) when (!ct.IsCancellationRequested && Progress.IsCancelling)
+            {
+                var summary = Loc.T("Creazione di {0} annullata: la copia potrebbe essere già sul server, controlla nel Log prima di rifarla. Nessuno switch eseguito.", plan.Name);
+                BranchTag.Close();
+                Switch.InvalidateCache();
+                SetStatus(Loc.T("Errore: {0}", summary));
+                Progress.Done(false, summary, cancelled: true);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 BackendLog.Warn("svn copy fallito: " + ex.Message);
+                Progress.Close(); // l'errore resta nel dialogo, con i campi compilati
                 BranchTag.SetError(Loc.T("Errore svn copy: {0}", ex.Message));
             }
             finally
@@ -2755,6 +2822,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
         }
 
         var ot = Progress.Begin("switch", Loc.T("Switch a {0}", target.Name), Loc.T("Verifica working copy"), ct);
+        var started = false;
         try
         {
             if (resuming)
@@ -2766,6 +2834,8 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
 
             SetStatus(Loc.T("Switch a {0} in corso...", target.Name));
             await SetProgressTotalAsync(wc, target.Url, backToRevision?.ToString(System.Globalization.CultureInfo.InvariantCulture), Loc.T("Switch in corso..."), ot);
+            ot.ThrowIfCancellationRequested();
+            started = true;
             UpdateResult result;
             try
             {
@@ -2783,6 +2853,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                 result = await Streaming(() => _svnService.SwitchAsync(wc, target.Url, ot, backToRevision));
             }
 
+            Progress.DisableCancel();
             _pendingSwitch.Clear(wc);
             var done = result.Revision is { } rev ? Loc.T("Switch a {0} completato (revisione {1})", target.Name, rev) : Loc.T("Switch a {0} completato", target.Name);
             await RefreshAsync(ct, reloadBranch: true, (result.ConflictedPaths.Count > 0
@@ -2791,17 +2862,31 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             Progress.Done(true, result.ConflictedPaths.Count > 0 ? Loc.T("{0}: completato con {1} conflitti.", done, result.ConflictedPaths.Count) : $"{done}.", result.ConflictedPaths.Count);
             await RevealConflictsAsync(result.ConflictedPaths.Count, ct);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested && Progress.IsCancelling)
+        catch (Exception ex) when (!ct.IsCancellationRequested && Progress.IsCancelling && (ex is OperationCanceledException || !started))
         {
             // PendingSwitch resta: lo stato "Errore" qui sotto mostra "Completa switch" / "Torna a prima dello switch"; la finestra li ripete.
             List<ProgressActionDto> next = [new(Loc.T("Completa switch"), "switchResume")];
             if (_pendingSwitch.Get(wc) is { CanGoBack: true })
                 next.Add(new(Loc.T("Torna a prima dello switch"), "switchBack"));
-            await FinishCancelledAsync(wc, Loc.T("Switch a {0} annullato", target.Name), next, ct);
+            var what = Loc.T("Switch a {0} annullato", target.Name);
+            if (started)
+                await FinishCancelledAsync(wc, what, next, ct);
+            else
+            {
+                // Mai partito: la voce messa da questo giro si toglie; quella di uno switch interrotto prima resta.
+                if (!resuming && backToRevision is null)
+                {
+                    _pendingSwitch.Clear(wc);
+                    next = [];
+                }
+
+                CancelledBeforeStart(what, next);
+            }
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             BackendLog.Warn("Switch fallito: " + ex.Message);
+            Progress.DisableCancel();
             // Si rilegge il ramo vero (l'intestazione non deve restare sul vecchio) e si guarda se svn ha gia' toccato la working copy.
             await RefreshAsync(ct, reloadBranch: true);
             bool halfway;
@@ -2967,7 +3052,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
     }
 
     /// <summary>SVN Update della working copy (da un errore che lo suggerisce, es. revisioni miste).</summary>
-    internal Task UpdateNowAsync(CancellationToken ct) => RunExclusiveAsync(() => UpdateCoreAsync(ct));
+    internal Task UpdateNowAsync(CancellationToken ct, string origin = "changes") => RunExclusiveAsync(() => UpdateCoreAsync(ct, origin));
 
     /// <summary>SVN Cleanup della working copy (rimuove i lock lasciati da operazioni interrotte).</summary>
     private void OpenCleanupDialog()

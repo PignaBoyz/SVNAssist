@@ -41,7 +41,8 @@
       return `<p class="muted">${k === 'gemini' ? t('Incolla la API key di Google AI Studio (aistudio.google.com/apikey). Livello gratuito limitato, poi a consumo.') : k === 'key' ? t('Incolla la API key Anthropic (console.anthropic.com &gt; API keys). Uso a pagamento, a consumo.') : t('Con GitHub Models basta il login GitHub o un token; per altri endpoint (OpenAI, Azure, Ollama) inserisci endpoint e key.')}</p>` +
         row(w.authOk, k === 'gemini' ? t('API key Gemini') : k === 'key' ? t('API key Anthropic') : t('Chiave o token'), w.authDetail) +
         `<form id="wiz-form" class="wiz-form">${ep}${key}<div class="pb"><button type="submit" class="btn sm" title="${U.esc(t('Salva (cifrata) nelle impostazioni di Visual Studio'))}"><span>${t('Salva')}</span></button>` +
-        (k === 'openai' ? U.btn('btn sm', t('Accedi a GitHub'), null, 'wizardLogin', null, t('Apre il terminale per il login GitHub (gratis con GitHub Models)')) : '') + `</div></form><div class="muted small">${t('La chiave è salvata cifrata (DPAPI) nelle impostazioni di Visual Studio e non viene mai mostrata.')}</div>` + live(w);
+        (k === 'openai' ? U.btn('btn sm', t('Accedi a GitHub'), null, 'wizardLogin', null, t('Apre il terminale per il login GitHub (gratis con GitHub Models)')) : '') +
+        (w.hasKey ? U.btn('btn sm', t('Cancella chiave'), null, 'wizardSetAuth', { endpoint: '', key: '__clear__' }, t('Cancella la chiave salvata nelle impostazioni di Visual Studio')) : '') + `</div></form><div class="muted small">${t('La chiave è salvata cifrata (DPAPI) nelle impostazioni di Visual Studio e non viene mai mostrata.')}</div>` + live(w);
     },
     4: w => {
       const o = U.wizOther || (U.wizOther = { on: false, text: '' });   // "Altro..." scelto in questa sessione: lo tiene la UI (il backend riceve solo l'id scritto)

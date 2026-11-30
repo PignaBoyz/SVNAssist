@@ -33,7 +33,7 @@ con un'esperienza in stile *Git Changes*, più la generazione automatica dei com
 | Package VS | `src/SVNAssist.Host/SVNAssistPackage.cs`, `SVNAssist.vsct`, `Ids.cs` | Package in-proc, menu e comandi (anche Esplora soluzioni) |
 | Tool window | `src/SVNAssist.Host/ToolWindows.cs`, `WebViewHost.cs`, `ThemeBridge.cs` | Changes/Log in WebView2, colori VS → variabili CSS |
 | Ponte host | `src/SVNAssist.Host/HostService.cs`, `BackendProcess.cs`, `PromptDialog.cs` | Avvio backend, relay UI↔backend, dialoghi, diff nell'editor |
-| Impostazioni | `src/SVNAssist.Host/OptionsPage.cs` | Tools → Options → SVNAssist |
+| Impostazioni | `src/SVNAssist.Host/Options/` (Unified Settings), `OptionsPage.cs` (modello e salvataggio) | Tools → Options → SVNAssist |
 | Contratto | `src/Shared/RpcContract.cs` | `IBackend` / `IHost` (StreamJsonRpc) |
 | Backend | `src/SVNAssist.Backend/BackendServer.cs`, `Program.cs` | Server JSON-RPC su stdio |
 | SVN | `Services/SvnService.cs`, `ReloadableSvnService.cs`, `SvnLocator.cs` | Wrapper su `svn.exe` |
@@ -296,7 +296,7 @@ condividere il core o reimplementare.
 Come provare l'estensione end-to-end sulla tua macchina.
 
 ### Prerequisiti
-1. **Visual Studio 2022 o VS 18** con il workload di sviluppo estensioni (per provare il VSIX in istanza sperimentale).
+1. **Visual Studio 2026 (18.x)** con il workload di sviluppo estensioni (per provare il VSIX in istanza sperimentale).
 2. **.NET 10 SDK** (`dotnet --version` ≥ 10).
 3. **svn.exe** nel PATH — oppure lascia che l'estensione te lo proponga al primo avvio
    (`winget install --id Slik.Subversion -e`).

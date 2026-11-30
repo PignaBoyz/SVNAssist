@@ -122,14 +122,14 @@ internal sealed class BackendServer : IBackend, IDisposable
         };
         Changes.CommitMessage.ModelCatalog = _modelCatalog;
         Changes.CommitMessage.OpenAiWizard =ct => Changes.Wizard.OpenAsync(fromGenerate: true, ct);
-        Log = new LogStore(services.Svn, services.Settings, host, Changes.TempRoot, Changes);
+        _blame = new Blame(services.Svn);
+        _origin = new LineOrigin(services.Svn);
+        Log = new LogStore(services.Svn, services.Settings, host, Changes.TempRoot, Changes, _blame, _origin); // stesse cache del margine
         Changes.StartMerge = Log.StartMergeAsync;
         Changes.ContinueMerge = (origin, ct) => Log.Merge?.ResumeAsync(origin, ct) ?? Task.CompletedTask;
         if (services.EnableWatcher)
             Changes.PendingMerges = new PendingMerge(PendingMerge.DefaultFile); // come il watcher: spento nei test, che non devono scrivere in %LOCALAPPDATA%
         Changes.MergeUndone = ct => Log.Merge?.RefreshAsync(ct) ?? Task.CompletedTask;
-        _blame = new Blame(services.Svn);
-        _origin = new LineOrigin(services.Svn);
         _pathCommands = new PathCommands(services.Svn, host, () => Changes.RefreshAsync(_lifetime.Token), Changes.TempRoot,
             (targets, ct) => Changes.OpenRevisionPickerAsync(targets, ct), Log.StartLineHistoryAsync);
         _channels = new Dictionary<string, Channel>
@@ -326,20 +326,6 @@ internal sealed class BackendServer : IBackend, IDisposable
         return Task.CompletedTask;
     }
 
-    public async Task<string> ListAiModelsAsync(string provider, bool forceRefresh)
-    {
-        var list = await _modelCatalog.GetAsync(provider, forceRefresh, _lifetime.Token);
-        return JsonSerializer.Serialize(new
-        {
-            provider,
-            source = list.Source,
-            updated = list.UpdatedAt?.ToUniversalTime().ToString("o", System.Globalization.CultureInfo.InvariantCulture),
-            account = list.Account,
-            error = list.Error,
-            models = list.Models.Select(m => new { id = m.Id, label = m.Label, cost = m.Cost }),
-        });
-    }
-
     public async Task<Dictionary<string, string>> GetSccStatesAsync()
     {
         await Changes.EnsureSccStartedAsync(); // avvia solo il monitoraggio WC per i glifi, senza sondare AI o WebView
@@ -361,21 +347,30 @@ internal sealed class BackendServer : IBackend, IDisposable
     public Task OnMergeEditorClosedAsync(string filePath, int state)
         => Changes.OnMergeEditorClosedAsync(filePath, state, _lifetime.Token);
 
-    public Task<string> GetBlameAsync(string file) => _blame.GetJsonAsync(file, _lifetime.Token);
-
-    public Task<string> GetBlameMessageAsync(string file, long revision) => _blame.GetMessageAsync(file, revision, _lifetime.Token);
-
-    public async Task<string> GetBlameOriginAsync(string file, int line, long revision)
+    public async Task<string> GetBlameAsync(string file, CancellationToken ct)
     {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
+        return await _blame.GetJsonAsync(file, linked.Token);
+    }
+
+    public async Task<string> GetBlameMessageAsync(string file, long revision, CancellationToken ct)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
+        return await _blame.GetMessageAsync(file, revision, linked.Token);
+    }
+
+    public async Task<string> GetBlameOriginAsync(string file, int line, long revision, CancellationToken ct)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
         try
         {
-            var all = await System.IO.File.ReadAllLinesAsync(file, _lifetime.Token);
+            var all = await System.IO.File.ReadAllLinesAsync(file, linked.Token);
             if (line < 0 || line >= all.Length)
                 return string.Empty;
-            var o = await _origin.ResolveAsync(file, revision, all[line], null, _lifetime.Token);
-            return o is null ? string.Empty : System.Text.Json.JsonSerializer.Serialize(new { r = o.Rev, a = o.Author, d = o.Date?.ToString("yyyy-MM-dd") ?? string.Empty, m = o.Message, via = o.ViaRev, fm = o.FullMessage, b = o.Branch });
+            var o = await _origin.ResolveAsync(file, revision, all[line], null, linked.Token);
+            return System.Text.Json.JsonSerializer.Serialize(new { r = o.Rev, a = o.Author, d = o.Date?.ToString("yyyy-MM-dd") ?? string.Empty, m = o.Message, via = o.ViaRev, fm = o.FullMessage, b = o.Branch, mg = o.Merge, p = o.Problem });
         }
-        catch (Exception ex) when (!_lifetime.Token.IsCancellationRequested)
+        catch (Exception ex) when (!linked.IsCancellationRequested)
         {
             BackendLog.Info("Blame, origine riga: " + ex.Message.Split('\n')[0]);
             return string.Empty;

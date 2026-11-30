@@ -44,7 +44,7 @@
     const cur = b ? b.role : 'none', curId = b && b.item ? b.item.id : 0;
     const mine = (p.mine || []).map(wi => `<button type="button" class="az-opt${cur === 'workitem' && curId === wi.id ? ' sel' : ''}" data-az-bset="${wi.id}"><b>#${wi.id}</b><span class="muted">${esc(wi.type)} · ${esc(wi.state)}</span><span class="az-tt">${esc(wi.title)}</span></button>`).join('');
     return `<div class="wiz-scrim"><div class="wiz" role="dialog" aria-modal="true" aria-labelledby="azp-t"><div class="wiz-h"><h3 id="azp-t" tabindex="-1">${t('Collega il ramo')}</h3><span class="fill"></span>${U.btn('ib', '', 'x', 'azBranchClose', null, t('Chiudi (Esc)'))}</div><div class="wiz-b">` +
-      `<p class="muted">${esc(t('Ramo {0}. Il collegamento si salva nel file nascosto .svnassist ed entra nel tuo prossimo commit (nessun commit apposta).', b ? b.path : ''))}</p>` +
+      `<p class="muted">${esc(t('Ramo {0}. Il collegamento si salva in un file nascosto del ramo (.svnassist-…) ed entra nel tuo prossimo commit (nessun commit apposta).', b ? b.path : ''))}</p>` +
       `<label for="azp-id">${t('Work item (feature o bug)')}</label><div class="az-row"><input id="azp-id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="${esc(t('Numero'))}"><button type="button" class="btn sm primary" data-az-bnum ${p.busy ? 'disabled' : ''}>${t('Collega')}</button></div>` +
       (p.error ? `<div class="az-err" role="alert">${U.icon('warn')}<span>${esc(p.error)}</span></div>` : '') +
       `<label>${t('I tuoi work item aperti')}</label><div class="az-pick">${p.busy ? '<span class="spin"></span>' : mine || `<span class="muted small">${t('Nessuno assegnato a te.')}</span>`}</div>` +
@@ -55,11 +55,8 @@
 
   /** Tab "Azure": stato dell'integrazione, collegamento del ramo corrente (work item / ramo di rilascio / nessuno). */
   A.tabHTML = (az, branchName) => {
-    const on = !!(az && az.ready);
-    const conn = on
-      ? `<div class="az-card"><div class="az-ch"><span class="chip ok">${t('Attiva')}</span><b>${t('Azure DevOps')}</b><span class="fill"></span>${U.btn('btn sm', t('Configura…'), null, 'azWizardOpen', null, t('Organizzazione, progetto, accesso'))}</div></div>`
-      : `<div class="az-card"><div class="az-ch"><b>${t('Azure DevOps non collegato')}</b></div><p class="muted small">${t('Facoltativo: collega i commit e i rami ai work item. Senza, SVNAssist funziona come prima.')}</p><div class="pb">${U.btn('btn primary', t('Collega Azure DevOps…'), null, 'azWizardOpen', null, t('Procedura guidata automatica'))}</div></div>`;
-    if (!on) return conn;
+    if (!(az && az.ready)) return '';
+    const conn = `<div class="az-card"><div class="az-ch"><span class="chip ok">${t('Attiva')}</span><b>${t('Azure DevOps')}</b><span class="fill"></span>${U.btn('btn sm', t('Configura…'), null, 'azWizardOpen', null, t('Organizzazione, progetto, accesso'))}</div></div>`;
     const b = az.branch, it = b && b.item;
     const cur = !b ? '' : b.role === 'workitem' ? `${it ? esc((it.type ? it.type + ' ' : '#') + it.id + (it.title ? ' - ' + it.title : '')) : ''}${it && it.state ? ` <span class="muted">· ${esc(it.state)}</span>` : ''}` : b.role === 'release' ? esc(t('Ramo di rilascio')) : `<span class="muted">${esc(t('Non collegato'))}</span>`;
     const br = `<div class="az-card"><div class="az-ch"><b>${t('Ramo corrente')}</b></div><div class="small">${U.icon('branch')} <b>${esc(branchName || '—')}</b></div>` +
@@ -67,7 +64,7 @@
       `<div class="pb">${U.btn('btn primary', t('Collega a un work item…'), null, 'azBranchOpen', null, t('Scegli tra i tuoi work item o scrivi il numero'))}` +
       `${U.btn('btn' + (b && b.role === 'release' ? ' primary' : ''), t('Ramo di rilascio'), null, 'azBranchSet', { role: 'release', id: 0 }, t('Ramo principale (trunk, core19…): nessun work item; chi ci rientra completo propone di chiudere il suo'))}` +
       `${U.btn('btn ghost', t('Nessun collegamento'), null, 'azBranchSet', { role: 'none', id: 0 }, t('Il ramo non è collegato a nulla'))}</div>` +
-      `<p class="muted small">${t('Il collegamento è scritto nel file .svnassist e parte con il tuo prossimo commit.')}</p></div>`;
+      `<p class="muted small">${t('Il collegamento è scritto in un file nascosto del ramo (.svnassist-…) e parte con il tuo prossimo commit.')}</p></div>`;
     return A.mergeCloseHTML(az) + br + conn;
   };
 
@@ -124,7 +121,7 @@
         `<label for="az-ten">${t('Tenant (facoltativo)')}</label><input id="az-ten" type="text" spellcheck="false" autocomplete="off" placeholder="organizations" value="${esc(z.tenant)}">` +
         `<div class="pb"><button type="button" class="btn sm" data-az-signin ${z.busy ? 'disabled' : ''}>${t('Accedi')}</button></div>` : '') +
       (A.auth(z) === 'pat' ? `<label for="az-pat">${t('Token PAT personale')}</label><input id="az-pat" type="password" autocomplete="off" placeholder="${esc(z.hasPat ? t('Salvato (lascia vuoto per tenerlo)') : t('Incolla il token'))}">` +
-        `<div class="muted small">${t('Permesso: Work Items (Read & write). Salvato cifrato in Windows, mai in chiaro.')} <button type="button" class="lnk" data-az-patpage>${t('Crea un token in Azure DevOps')}</button></div>` : '') +
+        `<div class="muted small">${t('Permesso: Work Items (Read & write). Salvato cifrato in Windows, mai in chiaro.')} <button type="button" class="lnk" data-az-patpage>${t('Crea un token in Azure DevOps')}</button>${z.hasPat ? ` <button type="button" class="lnk" data-az-clearpat>${t('Cancella token')}</button>` : ''}</div>` : '') +
       (z.feedback ? `<div class="small fb" role="status">${esc(z.feedback)}</div>` : '') +
       (z.checks.length ? `<div class="az-checks">${z.checks.map(checkRow).join('')}</div>` : '') +
       `<div class="az-opts">${opt('azLinkOnCommit', z.linkOnCommit, t('Link sul work item dopo il commit'), t('Revisione, ramo e ramo di origine nel commento del link'))}${opt('azComment', z.comment, t('Commento nella discussione'), t('Manda una notifica a chi segue il work item'))}</div></div>` +
@@ -136,18 +133,29 @@
       `</div></div></div>`;
   };
 
+  /** Invio nella casella o nel messaggio: l'id da collegare (0 = niente). Con un numero scritto l'elenco puo' essere ancora quello
+      di prima: la voce evidenziata vale solo se concorda col numero (da 4 cifre in su: uguale, o scelta con le frecce). */
+  A.enterId = (list, sel, typed) => {
+    const wi = list && list.length ? list[Math.min(sel, list.length - 1)] : null;
+    if (!/^\d{1,9}$/.test(typed)) return wi ? wi.id : 0;
+    const id = wi ? String(wi.id) : '';
+    return id.startsWith(typed) && (typed.length < 4 || sel > 0 || id === typed) ? wi.id : +typed;
+  };
+
   /** Eventi della vista Changes. getState() = snapshot corrente; msg() = textarea del messaggio; flush() = manda subito il testo in attesa. */
   A.wire = (root, getState, msg, flush) => {
     const send = U.bridge.send;
-    const link = id => { flush(); A.sel = 0; send('azLink', { id: +id, text: msg().value }); };
+    let boxTimer = 0;
+    const link = id => { clearTimeout(boxTimer); flush(); A.sel = 0; send('azLink', { id: +id, text: msg().value }); };
     const find = () => { const i = root.querySelector('#az-id'); const v = i ? i.value.trim().replace(/^#/, '') : ''; if (/^\d{1,9}$/.test(v)) { i.value = ''; link(v); } };
     root.addEventListener('click', e => {
       if (e.target.closest('[data-az-find]')) { find(); return; }
       const u = e.target.closest('[data-az-unlink]'); if (u) { flush(); send('azUnlink', { id: +u.dataset.azUnlink, text: msg().value }); return; }
       const p = e.target.closest('[data-az-pick]'); if (p) { link(p.dataset.azPick); msg().focus(); return; }
-      if (e.target.closest('[data-az-check]')) {
+      const clear = !!e.target.closest('[data-az-clearpat]');
+      if (clear || e.target.closest('[data-az-check]')) {
         const v = id => (root.querySelector(id) || { value: '' }).value, z = (getState().azure || {}).wizard;
-        send('azCheck', { org: v('#az-org'), project: v('#az-proj'), pat: v('#az-pat'), auth: A.auth(z), clientId: z && A.auth(z) === 'sso' ? v('#az-cid') : (z ? z.clientId : ''), tenant: z && A.auth(z) === 'sso' ? v('#az-ten') : (z ? z.tenant : '') });
+        send('azCheck', { org: v('#az-org'), project: v('#az-proj'), pat: clear ? '__clear__' : v('#az-pat'), auth: A.auth(z), clientId: z && A.auth(z) === 'sso' ? v('#az-cid') : (z ? z.clientId : ''), tenant: z && A.auth(z) === 'sso' ? v('#az-ten') : (z ? z.tenant : '') });
         const pat = root.querySelector('#az-pat'); if (pat) pat.value = '';
         return;
       }
@@ -163,10 +171,13 @@
       const cp = e.target.closest('[data-az-copy]'); if (cp) { A.copy(cp.dataset.azCopy); U.toast && U.toast(t('Comando copiato')); return; }
       if (e.target.closest('[data-az-patpage]')) send('azOpenPatPage', { org: (root.querySelector('#az-org') || { value: '' }).value });
     });
-    let boxTimer = 0;
     const boxSuggest = () => { clearTimeout(boxTimer); boxTimer = setTimeout(() => { const i = root.querySelector('#az-id'); if (i) { A.sel = 0; send('azBoxSuggest', { query: i.value }); } }, 150); };
-    root.addEventListener('input', e => { if (e.target.id === 'az-id') boxSuggest(); });
-    root.addEventListener('focusin', e => { if (e.target.id === 'az-id') boxSuggest(); });
+    root.addEventListener('input', e => {
+      if (e.target.id === 'az-id') { A.sel = 0; boxSuggest(); }
+      // mentre si cerca il work item il testo parte subito: il backend mette l'intestazione sul testo di adesso
+      else if (e.target === msg() && ((getState() || {}).azure || {}).busy) { flush(); send('setCommitText', { text: e.target.value }); }
+    });
+    root.addEventListener('focusin', e => { if (e.target.id === 'az-id' && !A.refocus) boxSuggest(); });
     root.addEventListener('change', e => {
       if (e.target.id === 'az-state') send('azState', { state: e.target.value });
       else if (e.target.id === 'az-linkrev') send('azLinkRev', { on: e.target.checked });
@@ -176,8 +187,8 @@
     });
     root.addEventListener('keydown', e => {
       const sg0 = getState() && getState().azure, inBox = e.target.id === 'az-id';
-      if (inBox && e.key === 'Enter' && sg0 && sg0.suggest && sg0.suggest.length) { e.preventDefault(); link(sg0.suggest[Math.min(A.sel, sg0.suggest.length - 1)].id); const i = root.querySelector('#az-id'); if (i) i.value = ''; return; }
-      if (e.target.id === 'az-id' && e.key === 'Enter') { e.preventDefault(); find(); return; }
+      if (inBox && e.key === 'Enter') { e.preventDefault(); const id = A.enterId(sg0 && sg0.suggest, A.sel, e.target.value.trim().replace(/^#/, '')); if (id) { e.target.value = ''; link(id); } return; }
+      if (e.key === 'Escape') clearTimeout(boxTimer);   // la ricerca in attesa non riapre la tendina
       if (e.target.id === 'azp-id' && e.key === 'Enter') { e.preventDefault(); A.bnum(); return; }
       const az = getState() && getState().azure;
       if (az && az.pick && e.key === 'Escape') { e.preventDefault(); send('azBranchClose'); return; }
@@ -185,7 +196,7 @@
       if ((e.target !== msg() && !inBox) || !az || !az.suggest || !az.suggest.length) return;
       const n = az.suggest.length;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); A.sel = (Math.min(A.sel, n - 1) + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; A.render(root, az); }
-      else if (e.key === 'Enter' && !inBox && !e.ctrlKey && !e.metaKey) { e.preventDefault(); link(az.suggest[Math.min(A.sel, n - 1)].id); }
+      else if (e.key === 'Enter' && !inBox && !e.ctrlKey && !e.metaKey) { const m = /(?:^|\s)#(\d{1,9})$/.exec(msg().value); if (m) { e.preventDefault(); link(A.enterId(az.suggest, A.sel, m[1])); } }
       else if (e.key === 'Escape') { e.preventDefault(); A.sel = 0; send('azSuggestClose'); }
     }, true);
   };
@@ -216,13 +227,14 @@
       const nLinked = az && az.linked ? az.linked.length : 0, cleared = A.hadLinked > 0 && nLinked === 0;   // messaggio svuotato (commit fatto): la casella riparte vuota
       A.hadLinked = nLinked;
       const keep = row.querySelector('#az-id'), v = cleared ? '' : keep ? keep.value : '', had = keep && document.activeElement === keep;
-      if (U.setHTML(row, A.commitHTML(az))) { const n = row.querySelector('#az-id'); if (n) { n.value = v; if (had) n.focus(); } }
+      if (U.setHTML(row, A.commitHTML(az))) { const n = row.querySelector('#az-id'); if (n) { n.value = v; if (had) { A.refocus = true; n.focus(); A.refocus = false; } } }
     }
     if (sug) { if (!(az && az.suggest && az.suggest.length)) A.sel = 0; U.setHTML(sug, A.suggestHTML(az)); }
     if (wiz) {
-      const keep = {}; wiz.querySelectorAll('input[type=text]').forEach(i => { keep[i.id] = i.value; });
+      const typed = 'input[type=text],input[type=password]';   // anche il token incollato sopravvive al ridisegno
+      const keep = {}; wiz.querySelectorAll(typed).forEach(i => { keep[i.id] = i.value; });
       const was = !!wiz.__open, open = !!(az && az.wizard);
-      if (U.setHTML(wiz, A.wizardHTML(az)) && was) wiz.querySelectorAll('input[type=text]').forEach(i => { if (keep[i.id] != null) i.value = keep[i.id]; });
+      if (U.setHTML(wiz, A.wizardHTML(az)) && was) wiz.querySelectorAll(typed).forEach(i => { if (keep[i.id] != null) i.value = keep[i.id]; });
       if (open && !was) { A.authPick = null; U.setHTML(wiz, A.wizardHTML(az)); const h = wiz.querySelector('#az-org'); if (h) h.focus(); }
       wiz.__open = open;
     }

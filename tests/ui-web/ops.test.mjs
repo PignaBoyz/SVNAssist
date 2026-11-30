@@ -92,3 +92,22 @@ test('changes.js passa a ops.render il contenitore #ops preso dal documento, non
   assert.match(src, /U\.ops\.render\(document\.getElementById\(["']ops["']\)/);
   assert.doesNotMatch(src, /U\.ops\.render\(root\.querySelector/);
 });
+
+test('nuove righe di svn: la finestra non si ridisegna, cambiano solo righe e contatore', () => {
+  const doc = { activeElement: null };
+  const O = loadUi(['i18n', 'util', 'ops'], { document: doc }).ops;
+  const el = () => ({ innerHTML: '', scrollTop: 0, scrollHeight: 0, clientHeight: 0 });
+  const parts = { '#ops-phase': el(), '#ops-count': el(), '#ops-lines': el(), '#ops-out': el() };
+  let draws = 0, html = '';
+  const box = { contains: () => false, querySelector: s => parts[s] || null, set innerHTML(v) { draws++; html = v; } };
+  const p = prog({ cancellable: true });
+  O.render(box, { progress: p });
+  assert.equal(draws, 1);
+  O.render(box, { progress: { ...p, processed: 4, lines: [...p.lines, { k: 'A', t: 'A    d.cs' }] } });
+  assert.equal(draws, 1);
+  assert.match(parts['#ops-lines'].innerHTML, /d\.cs/);
+  assert.match(parts['#ops-count'].innerHTML, /4 elementi/);
+  O.render(box, { progress: { ...p, cancelling: true } });   // cambiano i pulsanti: finestra intera
+  assert.equal(draws, 2);
+  assert.match(html, /disabled/);
+});

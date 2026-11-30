@@ -74,7 +74,8 @@ In testo: **VS → Host (in-proc) → Backend (processo separato) → svn.exe**;
 - **Tool window Changes**: `ChangesToolWindow : WebToolWindow`, `VsDockStyle.Tabbed`, nel gruppo di Solution Explorer, lato sinistro.
 - **Log come documento**: `LogToolWindow`, `VsDockStyle.MDI`, `Transient = true`. È un'unica istanza nell'area editor
   (come i diff); il titolo è `Log: <percorso>`.
-- **Pagina Options**: `SvnAssistOptions : DialogPage` in Tools → Options → SVNAssist (pagina `General`). Le API key sono
+- **Opzioni**: Unified Settings in Tools → Options → SVNAssist (`Options/registration.json`, `UnifiedOptions`).
+  `SvnAssistOptions : DialogPage` è solo il modello in memoria e il salvataggio nel registro, senza pagina propria. Le API key sono
   cifrate con **DPAPI** (utente corrente) nelle impostazioni di VS.
 - **Provider SCC**: `SvnSccService` con `ProvideSourceControlProvider` e `ProvideService`. Serve solo i **glifi** di
   Solution Explorer (nessun comando); la mappa stato → glifo è in `src/Shared/SccGlyph.cs`.
@@ -83,7 +84,7 @@ In testo: **VS → Host (in-proc) → Backend (processo separato) → svn.exe**;
 - **Backend process**: `BackendProcess` avvia `SVNAssist.Backend.exe` dalla cartella `backend/` del VSIX, lo mette in un
   **Job Object** con `KILL_ON_JOB_CLOSE` (muore con VS) e lo riavvia in caso di crash (massimo 4 volte al minuto).
 - **Manifest**: `src/SVNAssist.Host/source.extension.vsixmanifest`. Identità `SVNAssist` `0.3.2`, editore `Andrea Pinelli`,
-  target `Microsoft.VisualStudio.Community/Pro/Enterprise` `[17.0,19.0)`, architettura `amd64`,
+  target `Microsoft.VisualStudio.Community/Pro/Enterprise` `[18.0,19.0)` (solo Visual Studio 2026), architettura `amd64`,
   prerequisito `Microsoft.VisualStudio.Component.CoreEditor`. La versione deve coincidere con `Directory.Build.props`
   (la build fallisce se no).
 - **Contenuto del VSIX**: `ui/` (= `src/SVNAssist.UI.Web` senza `contract/`) e `backend/` (publish del backend).
@@ -130,7 +131,7 @@ In testo: **VS → Host (in-proc) → Backend (processo separato) → svn.exe**;
   I log vanno in `%LOCALAPPDATA%\SVNAssist\logs\backend-aaaammgg.log`.
 - **Contratto** `src/Shared/RpcContract.cs` (compilato sia nell'host sia nel backend):
   - `IBackend`: `DispatchAsync(view, json)`, `SettingsChangedAsync`, `SolutionChangedAsync`, `ThemeChangedAsync(kind)`,
-    `RunPathCommandAsync(command, paths)`, `GetChangedBlocksAsync(file)`, `IdeActiveChangedAsync`, `GetSccStatesAsync`, `ListAiModelsAsync(provider, forceRefresh)` (JSON con i modelli del provider; l'host non lo usa ancora);
+    `RunPathCommandAsync(command, paths)`, `GetChangedBlocksAsync(file)`, `IdeActiveChangedAsync`, `GetSccStatesAsync`;
   - `IHost`: `PushAsync(view, json)`, `PromptAsync`, `PromptTextAsync`, `PromptCredentialsAsync`, `GetSettingsAsync`,
     `SetSettingAsync`, `OpenDiffAsync`, `ShowFolderDiffAsync`, `OpenFileAsync`, `ShowLogAsync`, `ShowLogWindowAsync`,
     `ShowChangesWindowAsync`, `OpenSettingsAsync`, `OpenUrlAsync` (solo `https`), `RunInTerminalAsync`,
@@ -279,7 +280,7 @@ node tools/build-demo.mjs                                                       
 | npm | nessuna | UI / test | nessun `package.json`; `node --test` integrato |
 
 Runtime richiesti: **.NET 10 Runtime** (per il backend), **svn.exe** (SlikSVN o TortoiseSVN), **WebView2 Runtime** Evergreen,
-**Visual Studio 2022/2026** (manifest `[17.0,19.0)`, collaudato solo su VS 18), **Node.js** per i test UI (versione non fissata).
+**Visual Studio 2026 (18.x)** (manifest `[18.0,19.0)`), **Node.js** per i test UI (versione non fissata).
 
 ---
 
@@ -290,5 +291,5 @@ Runtime richiesti: **.NET 10 Runtime** (per il backend), **svn.exe** (SlikSVN o 
 - **Versione di Node.js**: la CI non installa Node esplicitamente (usa quello del runner); nessuna versione minima dichiarata.
 - **Versione di svn**: il codice richiede svn ≥ 1.10 per `--password-from-stdin` (con fallback), ma nessuna versione minima è fissata; la CI installa SlikSVN senza versione.
 - **Documenti storici**: `docs/webview2-plan.md` cita file che non esistono più (`sim.js`, `tour.js`, `src/SVNAssist/`); `prompt.md` riporta 500 test xUnit e 60 test UI a v0.2.0, numeri non aggiornati.
-- **Nome del pacchetto VS**: il manifest dichiara `Microsoft.VisualStudio.Community/Pro/Enterprise` `[17.0,19.0)`, ma il collaudo è avvenuto solo su VS 18.
+- **Nome del pacchetto VS**: il manifest dichiara `Microsoft.VisualStudio.Community/Pro/Enterprise` `[18.0,19.0)`: dalla 0.8.0 Visual Studio 2022 non è supportato.
 - **Non verificato**: non ho eseguito build né test; la descrizione è ricavata dai file.

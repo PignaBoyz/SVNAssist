@@ -26,7 +26,7 @@ Architettura: host VS net472 in-process (`SVNAssist.Host`: comandi, menu, opzion
 | Info | `svn info` usato per branch e root (header "/ (radice)" se manca trunk/branches) | Modello F-INFO completo non fatto |
 | AI | Procedura guidata, 4 provider, **AI-SEL** (diff dei soli Staged, D3), regole di commit copilot-instructions, limiti diff (`DiffLimiter`) | Limiti per provider (D16), modelli fissi |
 | Sicurezza | `--non-interactive` e timeout (D8), `LC_ALL=C`, **D17 DPAPI** per le API key, `SensitiveFiles` | — |
-| Piattaforma | Temi, IT/EN a caldo, controllo .NET 10 e proposta di installazione, release GitHub Actions | VS 2022 non provata; nessun VS Code |
+| Piattaforma | Temi, IT/EN a caldo, controllo .NET 10 e proposta di installazione, release GitHub Actions | Solo VS 2026 (dalla 0.8.0 VS 2022 non è supportato); nessun VS Code |
 | Test | xUnit (unit + integrazione `file://`), test UI web (`tests/ui-web`); collaudo F5 con `docs/verifica/0.2.0/checklist-F5.md` | Menu/WebView2 solo via F5 manuale |
 
 ---
@@ -364,7 +364,7 @@ Ordine consigliato: F-INFO e versione, switch, branch/tag, poi merge (eligible, 
 | 5 | Blame / Annotate (F-BLAME) | 12 | Funzione molto richiesta, rischio basso, solo `svn blame --xml` |
 | 6 | AI: spiega questa revisione | 6 | Riusa il Log: ottimo valore per il costo |
 | 7 | AI: cosa sta per arrivare (+ indicatore "n in arrivo") | 10 | Previene conflitti prima dell'Update; richiede `status -u` |
-| 8 | Verifica su VS 2022 | 8 | Dichiarata ma mai provata: allarga gli utenti |
+| 8 | Verifica su VS 2022 | 8 | Superata: dalla 0.8.0 VS 2022 non è supportato |
 | 9 | AI: review pre-commit | 6 | Valore alto ma da fare con consenso esplicito (invia diff) |
 | 10 | Changelist (F-CL) | 8 | Utile su commit separati, poi serve UI nell'albero |
 | 11 | Autocompletamento messaggi | 6 (solo recenti) / 14 | UX limitata Prima solo i messaggi recenti |

@@ -85,38 +85,13 @@ namespace SVNAssist.Host
     }
 
     /// <summary>
-    /// Tools > Options > SVNAssist. Stesse impostazioni (e default) di SettingsService/SettingDefinitions della 0.1.0,
+    /// Modello in memoria delle impostazioni (la pagina e' quella di Unified Settings, vedi UnifiedOptions). Stesse impostazioni (e default) di SettingsService/SettingDefinitions della 0.1.0,
     /// piu' windowTheme. VS le salva da solo nel registro (DialogPage).
     /// </summary>
     [Guid(Ids.OptionsPageGuid)]
-    public sealed class SvnAssistOptions : UIElementDialogPage
+    public sealed class SvnAssistOptions : DialogPage
     {
-        private WebViewHost _child;
-
-        // La pagina mostra la UI web moderna (vista "settings"), non la griglia delle proprieta': le proprieta' restano il modello dei dati (registro).
-        protected override System.Windows.UIElement Child => _child ?? (_child = new WebViewHost("settings", SVNAssistPackage.Instance.Host));
-
-        protected override void OnActivate(CancelEventArgs e)
-        {
-            base.OnActivate(e);
-            SVNAssistPackage.Instance?.Host?.PushSettingsState(); // valori aggiornati a ogni apertura (il menu Lingua o la procedura guidata possono averli cambiati)
-        }
-
-        protected override void OnClosed(EventArgs e)
-        {
-            // Chiudendo Tools > Options rilasciamo subito il processo WebView2 della pagina Settings.
-            _child?.DisposeHost();
-            _child = null;
-            base.OnClosed(e);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) { _child?.DisposeHost(); _child = null; }
-            base.Dispose(disposing);
-        }
-
-        /// <summary>Dopo una modifica dalla pagina web: stessa notifica di OK in Options.</summary>
+        /// <summary>Avvisa l'host che le impostazioni sono cambiate.</summary>
         internal static void RaiseChanged() => Changed?.Invoke();
 
         internal const string GitHubModelsEndpoint = "https://models.github.ai/inference/chat/completions";
@@ -293,14 +268,8 @@ namespace SVNAssist.Host
             catch { return ""; } // altro utente/macchina: la chiave va reinserita
         }
 
-        /// <summary>Notifica "impostazioni cambiate" (dopo OK in Options o SetSetting).</summary>
+        /// <summary>Notifica "impostazioni cambiate" (RaiseChanged).</summary>
         internal static event Action Changed;
-
-        protected override void OnApply(PageApplyEventArgs e)
-        {
-            base.OnApply(e);
-            if (e.ApplyBehavior == ApplyKind.Apply) Changed?.Invoke();
-        }
 
         /// <summary>Valori correnti come chiave -> stringa; i valori fuori lista ricadono sul default.</summary>
         internal Dictionary<string, string> ToDictionary()

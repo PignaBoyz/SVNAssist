@@ -18,7 +18,7 @@ internal sealed partial class ChangesStore
     private List<ShelveInfo> _shelves = [];
 
     /// <summary>Un'altra operazione e' partita (o la finestra si chiude): il backup offerto non serve piu' e si elimina.</summary>
-    private void DiscardBackup() => PatchBackup.Delete(Interlocked.Exchange(ref _restoreBackup, null));
+    internal void DiscardBackup() => PatchBackup.Delete(Interlocked.Exchange(ref _restoreBackup, null));
 
     /// <summary>
     /// Salva <c>svn diff</c> di <paramref name="paths"/> prima di un revert. Se non c'e' spazio o la scrittura fallisce chiede

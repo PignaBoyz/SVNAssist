@@ -22,7 +22,13 @@ const PAIRS = [
   ['chip-ok-fg', ['chip-ok-bg']], ['chip-fail-fg', ['chip-fail-bg']], ['chip-run-fg', ['chip-run-bg']], ['warn-fg', ['warn-bg']],
 ];
 
-test('tre temi definiti', () => assert.deepEqual(Object.keys(themes).sort(), ['blue', 'dark', 'light']));
+test('panel.css usa solo variabili definite', () => {
+  const panel = readFileSync(new URL('../../src/SVNAssist.UI.Web/css/panel.css', import.meta.url), 'utf8');
+  const defined = new Set([...(css + panel).matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1]).concat('--sbw'));   // --sbw lo imposta changes.js
+  assert.deepEqual([...panel.matchAll(/var\((--[\w-]+)/g)].map(m => m[1]).filter(v => !defined.has(v)), []);
+});
+
+test('tre temi definiti',() => assert.deepEqual(Object.keys(themes).sort(), ['blue', 'dark', 'light']));
 for (const [name, t] of Object.entries(themes)) {
   test(`contrasto AA tema ${name}`, () => {
     const bad = [];

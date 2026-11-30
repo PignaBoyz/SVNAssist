@@ -23,6 +23,7 @@ internal sealed class LogStore : ViewStore
     private static readonly Regex RepositoryUrl = new(@"^(https?|svn|svn\+ssh|file)://", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private readonly ISvnService _svnService;
+    private readonly Blame _blame;
     private readonly LineOrigin _origin;
     private readonly ISvnAssistSettings _settings;
     private readonly object _lock = new();
@@ -41,6 +42,7 @@ internal sealed class LogStore : ViewStore
     private bool _initialized;
     private readonly object _lineLock = new();
     private CancellationTokenSource? _lineCts;
+    private CancellationTokenSource? _loadCts; // caricamento in corso (e i suoi badge): sotto _lineLock
     private volatile bool _lineStarting;   // Show Log delle righe in corso: l'auto-rilevamento della working copy non deve sostituirlo col log intero
     private string? _solutionRoot;
     private LogFilterDto _filterText = new("", "", "", "", "");
@@ -71,14 +73,22 @@ internal sealed class LogStore : ViewStore
     /// "Show Log righe selezionate": <paramref name="File"/> = file aperto, <paramref name="Root"/> = radice della working copy
     /// (il <c>svn log -g</c> va chiesto li': sul singolo file svn non sempre espande i merge), <paramref name="RelPath"/> = file
     /// relativo alla radice con '/' (per tenere, dentro un merge, solo le revisioni che toccano quel file).
+    /// <paramref name="Chain"/> (via veloce) = revisioni unite che hanno scritto le righe: sotto i merge resta solo la catena fino a loro.
+    /// <paramref name="Note"/> = messaggio della via veloce (con <paramref name="Warn"/> origine non trovata); <paramref name="Select"/> = revisione da aprire.
     /// </summary>
     private sealed record LineScope(string File, string Root, string RelPath, int From, int To, IReadOnlyList<long> Revisions, int LocalOnly,
-        IReadOnlyDictionary<long, IReadOnlyList<int>>? Lines = null, IReadOnlyList<string>? Texts = null);
+        IReadOnlyDictionary<long, IReadOnlyList<int>>? Lines = null, IReadOnlyList<string>? Texts = null,
+        IReadOnlySet<long>? Chain = null, string? Note = null, bool Warn = false, long Select = 0);
+    // Ultimo Show Log delle righe richiesto: resta anche se annullato o fallito, per "Mostra tutta la storia".
+    private (string File, int From, int To, bool Fast)? _lineRequest;
+    private CancellationTokenSource? _diffCts; // diff della selezione in corso: sotto _lineLock
     private readonly DiffOpener? _diffs;
 
     /// <param name="host">Serve ad aprire i diff nell'editor di VS; senza host (test) i comandi di diff falliscono con un messaggio.</param>
     /// <param name="changes">Serve alla modalita' merge (working copy, messaggio di commit, "Annulla merge"); senza, il Log non ha il merge.</param>
-    public LogStore(ISvnService svnService, ISvnAssistSettings settings, IHost? host = null, string? tempRoot = null, ChangesStore? changes = null)
+    /// <param name="blame">Con <paramref name="origin"/>: le istanze del margine dell'editor, per non rifare lo stesso blame.</param>
+    public LogStore(ISvnService svnService, ISvnAssistSettings settings, IHost? host = null, string? tempRoot = null, ChangesStore? changes = null,
+        Blame? blame = null, LineOrigin? origin = null)
     {
         _changes = changes;
         if (changes is not null)
@@ -89,7 +99,8 @@ internal sealed class LogStore : ViewStore
         }
 
         _svnService = svnService;
-        _origin = new LineOrigin(svnService);
+        _blame = blame ?? new Blame(svnService);
+        _origin = origin ?? new LineOrigin(svnService);
         _settings = settings;
         _host = host;
         if (host is not null)
@@ -119,7 +130,8 @@ internal sealed class LogStore : ViewStore
         }
 
         lock (_lock)
-            return new LogState(_path, _msgInitial ? Loc.T("Inserisci il percorso della working copy e premi Carica log.") : _msg, _err, _loading, _canMore, _sel, _entries, _diff, _filterText, FilesDto(), null, _stopOnCopy, _includeMerged, _changes?.Progress.GetSnapshot(), _affectedBase, _current, _logTheme, _updateScope);
+            return new LogState(_path, _msgInitial ? Loc.T("Inserisci il percorso della working copy e premi Carica log.") : _msg, _err, _loading, _canMore, _sel, _entries, _diff, _filterText, FilesDto(), null, _stopOnCopy, _includeMerged, _changes?.Progress.GetSnapshot(), _affectedBase, _current, _logTheme, _updateScope,
+                _lineRequest is { } q && string.Equals(q.File, _path, StringComparison.OrdinalIgnoreCase) ? (q.Fast ? "quick" : "full") : null);
     }
 
     private LogFilesDto? FilesDto() => _filesKind is null
@@ -212,9 +224,22 @@ internal sealed class LogStore : ViewStore
                 break;
             case "logCancelLine":
                 lock (_lineLock)
+                {
                     _lineCts?.Cancel();
+                    CancelLoad();
+                    _diffCts?.Cancel();
+                }
+
                 Set(Loc.T("Ricerca annullata."), err: false);
                 break;
+            case "logLineFull":
+                {
+                    (string File, int From, int To, bool Fast) q;
+                    lock (_lock)
+                        q = _lineRequest ?? throw new ArgumentException(Loc.T("Intervallo di righe non valido."));
+                    await StartLineHistoryAsync(q.File, q.From, q.To, ct, fast: false);
+                    break;
+                }
             case "opCancel":
                 _changes?.Progress.Cancel();
                 break;
@@ -355,6 +380,7 @@ internal sealed class LogStore : ViewStore
         {
             _path = workingCopy;
             _line = null;
+            _lineRequest = null;
         }
         Merge.Begin(workingCopy, source);
         if (_host is not null)
@@ -411,11 +437,14 @@ internal sealed class LogStore : ViewStore
             path = full;
         }
 
+        lock (_lineLock)
+            _lineCts?.Cancel(); // un percorso scritto a mano sostituisce anche la ricerca delle righe in corso
         Merge?.Close();
         lock (_lock)
         {
             _path = path;
             _line = null;
+            _lineRequest = null;
         }
         await LoadAsync(PageSize, ct);
     }
@@ -427,7 +456,7 @@ internal sealed class LogStore : ViewStore
     /// </summary>
     internal Task StartLineHistoryAsync(string file, int from, int to, CancellationToken ct) => StartLineHistoryAsync(file, from, to, ct, fast: true);
 
-    /// <param name="fast">true = via veloce (blame: solo la revisione che ha scritto le righe); false = tutta la storia delle righe, merge compresi.</param>
+    /// <param name="fast">true = via veloce (blame: la revisione che ha scritto le righe e, se e' un merge, la catena fino a quella vera); false = tutta la storia delle righe, merge compresi.</param>
     internal async Task StartLineHistoryAsync(string file, int from, int to, CancellationToken ct, bool fast)
     {
         // un nuovo Show Log annulla quello ancora in corso (altro file o altra riga): niente ricerche vecchie che macinano
@@ -435,6 +464,8 @@ internal sealed class LogStore : ViewStore
         lock (_lineLock)
         {
             _lineCts?.Cancel();
+            CancelLoad();
+            _diffCts?.Cancel();
             mine = _lineCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         }
 
@@ -460,6 +491,7 @@ internal sealed class LogStore : ViewStore
         {
             _path = file;
             _line = null;
+            _lineRequest = (file, from, to, fast);
             _current = null;
             _entries = [];
             _sel = null;
@@ -470,118 +502,147 @@ internal sealed class LogStore : ViewStore
         CloseFiles();
         if (_host is not null)
             await _host.ShowLogWindowAsync(LineTitle(file, from, to));
-        Set(Loc.T("Ricerca delle revisioni che hanno toccato le righe {0}...", LineRange(from, to)), err: false, loading: true);
+        Set(Loc.T("Ricerca delle revisioni che hanno toccato le righe {0}...", LineRange(from, to)), err: false, loading: true, ct);
         try
         {
-            // Via veloce: il blame dice subito quale revisione ha scritto la riga; si legge solo quella (non tutta la storia).
-            Set(Loc.T("Passo 1 di 2: chi ha scritto queste righe (blame)…"), err: false, loading: true);
-            var quick = fast ? await FastLineAsync(file, rel, from, to, ct) : null;
-            if (quick is not null)
+            if (fast)
             {
+                // Via veloce: il blame dice quale revisione ha scritto le righe; si segue solo quella (non tutta la storia).
+                Set(Loc.T("Passo 1 di 2: chi ha scritto queste righe (blame)…"), err: false, loading: true, ct);
+                var quick = await FastLineAsync(file, root, rel, from, to, ct);
                 lock (_lock)
                 {
                     if (!string.Equals(_path, file, StringComparison.OrdinalIgnoreCase))
                         return;
-                    _line = new LineScope(file, root, rel, from, to, quick.Value.Result.Revisions, quick.Value.Result.LocalOnly, quick.Value.Result.Lines, LineTexts(file, from, to));
+                    _line = quick;
                 }
-
-                await LoadAsync(PageSize, ct);
-                long? one;
-                lock (_lock)
-                    one = _entries.Any(e => e.Rev == quick.Value.Select) ? quick.Value.Select : _entries.FirstOrDefault(e => e.Depth == 0) is { } t ? t.Rev : null;
-                if (one is { } r1)
-                    await SelectAsync(r1, ct);
-                return;
             }
-
-            Set(Loc.T("Passo 1 di 3: leggo le modifiche locali del file…"), err: false, loading: true);
-            var localDiff = await _svnService.GetFileDiffAsync(file, ct);
-            Set(Loc.T("Passo 2 di 3: leggo la storia del file con i diff (è il passo lungo)…"), err: false, loading: true);
-            var history = LineHistory.ParseLogDiff(await _svnService.GetLogWithDiffAsync(file, ct));
-            Set(Loc.T("Passo 3 di 3: cerco le revisioni che hanno toccato le righe {0}…", LineRange(from, to)), err: false, loading: true);
-            var result = LineHistory.Trace(localDiff, history, from, to);
-            lock (_lock)
+            else
             {
-                if (!string.Equals(_path, file, StringComparison.OrdinalIgnoreCase))
-                    return; // nel frattempo l'utente ha caricato un altro log
-                _line = new LineScope(file, root, rel, from, to, result.Revisions, result.LocalOnly, result.Lines, LineTexts(file, from, to));
+                Set(Loc.T("Passo 1 di 3: leggo le modifiche locali del file…"), err: false, loading: true, ct);
+                var localDiff = await _svnService.GetFileDiffAsync(file, ct);
+                Set(Loc.T("Passo 2 di 3: leggo la storia del file con i diff (è il passo lungo)…"), err: false, loading: true, ct);
+                var history = LineHistory.ParseLogDiff(await _svnService.GetLogWithDiffAsync(file, ct));
+                Set(Loc.T("Passo 3 di 3: cerco le revisioni che hanno toccato le righe {0}…", LineRange(from, to)), err: false, loading: true, ct);
+                var result = LineHistory.Trace(localDiff, history, from, to);
+                lock (_lock)
+                {
+                    if (!string.Equals(_path, file, StringComparison.OrdinalIgnoreCase))
+                        return; // nel frattempo l'utente ha caricato un altro log
+                    _line = new LineScope(file, root, rel, from, to, result.Revisions, result.LocalOnly, result.Lines, LineTexts(file, from, to));
+                }
             }
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            Set(Loc.T("Errore: {0}", ex.Message), err: true);
+            Set(Loc.T("Errore: {0}", ex.Message), err: true);   // niente ripiego sulla ricerca completa: la lancia l'utente
             return;
         }
 
-        await LoadAsync(PageSize, ct);
+        if (!await LoadAsync(PageSize, ct))
+            return;
 
-        // Si apre gia' sulla modifica piu' recente di quelle righe, con il diff ridotto ai blocchi che le toccano.
-        long? first;
+        // Si apre sulla revisione che ha scritto le righe (via veloce) o sulla modifica piu' recente, col diff ridotto a quei blocchi.
+        long? first = null;
+        LineScope? shown;
         lock (_lock)
-            first = _line is not null && _entries.FirstOrDefault(e => e.Depth == 0) is { } top ? top.Rev : null;
-        if (first is { } rev)
-            await SelectAsync(rev, ct);
+        {
+            shown = _line;
+            if (shown is not null)
+                first = _entries.Any(e => e.Rev == shown.Select) ? shown.Select : _entries.FirstOrDefault(e => e.Depth == 0)?.Rev;
+        }
+
+        if (first is not { } rev)
+            return;
+        await SelectAsync(rev, ct);
+        // il messaggio sulla catena dei merge resta visibile dopo "diff caricato"
+        bool current;
+        lock (_lock)
+            current = ReferenceEquals(_line, shown) && _sel == rev && !_err;
+        if (current && shown!.Note is { } note)
+            Set(note, err: shown.Warn, guard: ct);
     }
 
     /// <summary>
-    /// Via veloce dello Show Log delle righe: <c>svn blame</c> (un solo giro) trova la revisione piu' recente che ha scritto le righe,
-    /// poi si legge il diff di quella revisione e si individua il blocco. null = non applicabile (righe non committate, blame fallito,
-    /// file con storia particolare): si torna alla ricerca su tutta la storia.
+    /// Via veloce dello Show Log delle righe: <c>svn blame</c> (un solo giro) trova la revisione piu' recente che ha scritto le righe;
+    /// se e' un merge <see cref="LineOrigin"/> scende a catena fino a chi le ha scritte. Gli errori di svn arrivano al chiamante.
     /// </summary>
-    private async Task<(LineHistory.Result Result, long Select)?> FastLineAsync(string file, string rel, int from, int to, CancellationToken ct)
+    private async Task<LineScope> FastLineAsync(string file, string root, string rel, int from, int to, CancellationToken ct)
     {
-        try
-        {
-            var working = await System.IO.File.ReadAllLinesAsync(file, ct);
-            if (LineHint.Take(file, from) is { } hint && from == to)
-            {
-                // Origine gia' nota dal blame del margine: si va dritti al diff di quella revisione.
-                Set(Loc.T("Leggo la revisione r{0}…", hint.OrigRev), err: false, loading: true);
-                var hd = hint.ViaRev > 0
-                    ? LineHistory.OnlyFile(await _svnService.GetDiffAsync(await RepoRootAsync(file, ct), hint.OrigRev, ct), rel)
-                    : LineHistory.ParseLogDiff(await _svnService.GetLogWithDiffAsync(file, hint.OrigRev, ct)).FirstOrDefault(d => d.Revision == hint.OrigRev).Diff ?? string.Empty;
-                var ht = Enumerable.Range(from, 1).Where(l => l >= 1 && l <= working.Length).Select(l => working[l - 1]).ToList();
-                return (new LineHistory.Result([hint.ViaRev > 0 ? hint.ViaRev : hint.OrigRev], 0, new Dictionary<long, IReadOnlyList<int>> { [hint.OrigRev] = LineHistory.MatchAdded(hd, ht) }), hint.OrigRev);
-            }
+        var working = await System.IO.File.ReadAllLinesAsync(file, ct);
+        var baseLines = await _blame.BaseLinesAsync(file, ct);
+        var mapped = Blame.Map(baseLines, await _svnService.GetFileDiffAsync(file, ct), working.Length);
+        var range = Enumerable.Range(from, Math.Max(0, to - from + 1)).Where(l => l >= 1 && l <= mapped.Length).ToList();
+        var committed = range.Where(l => mapped[l - 1] is { Rev: > 0 }).ToList();
+        var local = range.Count - committed.Count;
+        if (committed.Count == 0)   // solo righe non committate: non hanno storia, inutile scaricare quella del file
+            return new LineScope(file, root, rel, from, to, [], local);
 
-            var baseLines = Blame.Parse(await _svnService.GetBlameXmlAsync(file, ct));
-            if (baseLines.Length == 0)
-                return null;
-            var mapped = Blame.Map(baseLines, await _svnService.GetFileDiffAsync(file, ct), working.Length);
-            var range = Enumerable.Range(from, Math.Max(0, to - from + 1)).Where(l => l >= 1 && l <= mapped.Length).Select(l => mapped[l - 1]).ToList();
-            var committed = range.Where(x => x is { Rev: > 0 }).Select(x => x!.Value).ToList();
-            if (committed.Count == 0)
-                return null;
-            var pick = committed.OrderByDescending(x => x.Rev).First();
-            long orig = pick.Rev, outer = pick.Rev;
-            var texts = Enumerable.Range(from, Math.Max(0, to - from + 1)).Where(l => l >= 1 && l <= working.Length).Select(l => working[l - 1]).ToList();
-            // La riga e' arrivata per merge? Il blame normale dice solo il merge: l'origine vera si cerca solo per questa riga.
-            var pickLine = Enumerable.Range(from, Math.Max(0, to - from + 1)).FirstOrDefault(l => l >= 1 && l <= mapped.Length && mapped[l - 1] is { } m && m.Rev == pick.Rev);
-            if (pickLine >= 1 && pickLine <= working.Length)
-            {
-                Set(Loc.T("Cerco chi ha scritto davvero la riga…"), err: false, loading: true);
-                var o = await _origin.ResolveAsync(file, pick.Rev, working[pickLine - 1],
-                    (d, n) => Set(Loc.T("Cerco chi ha scritto davvero la riga: {0} di {1}…", d, n), err: false, loading: true), ct);
-                if (o is { ViaRev: > 0 })
-                {
-                    orig = o.Rev;
-                    pick = pick with { Rev = o.Rev, ViaRev = pick.Rev };
-                }
-            }
+        var last = committed.Max(l => mapped[l - 1]!.Value.Rev);
+        var pickedLines = committed.Where(l => mapped[l - 1]!.Value.Rev == last).ToList();
+        var picked = pickedLines.Select(l => working[l - 1]).ToList();
+        // le righe troppo corte ("}") non si riconoscono nei diff: si usano solo se non c'e' altro
+        var search = picked.Where(t => t.Trim().Length > 2).Distinct().ToList();
+        if (search.Count == 0)
+            search.Add(picked[0]);
 
-            string diff;
-            if (pick.ViaRev > 0)   // scritta su un altro ramo: il diff dell'origine si chiede alla radice del repository
-                diff = LineHistory.OnlyFile(await _svnService.GetDiffAsync(await RepoRootAsync(file, ct), orig, ct), rel);
-            else
-                diff = LineHistory.ParseLogDiff(await _svnService.GetLogWithDiffAsync(file, orig, ct)).FirstOrDefault(d => d.Revision == orig).Diff ?? string.Empty;
-            var hit = LineHistory.MatchAdded(diff, texts);
-            return (new LineHistory.Result([outer], range.Count - committed.Count, new Dictionary<long, IReadOnlyList<int>> { [orig] = hit }), orig);
-        }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
+        Set(Loc.T("Cerco chi ha scritto davvero la riga…"), err: false, loading: true, ct);
+        var origins = new List<LineOrigin.Origin>();
+        var originOf = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var text in search)
         {
-            BackendLog.Info("Log righe: via veloce non riuscita, storia completa: " + ex.Message.Split('\n')[0]);
-            return null;
+            var o = await _origin.ResolveAsync(file, last, text,
+                (d, n) => Set(Loc.T("Cerco chi ha scritto davvero la riga: {0} di {1}…", d, n), err: false, loading: true, ct), ct);
+            origins.Add(o);
+            originOf[text] = o.Rev;
+            if (o.Problem.Length > 0)
+                break;   // non si ripete l'attesa riga per riga
         }
+
+        var problem = origins.FirstOrDefault(o => o.Problem.Length > 0);
+        // il messaggio nomina solo le righe di cui si parla, non tutta la selezione
+        static string Named(List<int> n) => n[^1] - n[0] == n.Count - 1 ? LineRange(n[0], n[^1]) : string.Join(", ", n.Take(10)) + (n.Count > 10 ? "…" : "");
+        var notes = new List<string>();
+        if (problem is not null)
+            notes.Add(problem.Merge
+                ? Loc.T("ATTENZIONE: r{0} è un merge e non sono risalito a chi ha scritto le righe {1} ({2}): il merge mostrato non è l'origine.", problem.Rev, Named(pickedLines), problem.Problem)
+                : Loc.T("ATTENZIONE: non so se r{0} è un merge o chi ha scritto le righe {1} ({2}).", problem.Rev, Named(pickedLines), problem.Problem));
+        else
+            foreach (var o in origins.DistinctBy(x => x.Rev))
+            {
+                var lines = Named(!o.Merge && o.ViaRev == 0 ? pickedLines : pickedLines.Where(l => originOf.GetValueOrDefault(working[l - 1]) == o.Rev).ToList());
+                notes.Add(o.Merge
+                    ? Loc.T("Righe {0}: scritte nel merge r{1} stesso (per esempio risolvendo un conflitto), non in una revisione unita.", lines, o.Rev)
+                    : o.ViaRev > 0
+                        ? Loc.T("Righe {0}: scritte in r{1}, arrivate qui con il merge r{2}.", lines, o.Rev, last)
+                        : Loc.T("Righe {0}: scritte in r{1} (non è un merge).", lines, o.Rev));
+            }
+        if (committed.Any(l => mapped[l - 1]!.Value.Rev != last))
+            notes.Add(Loc.T("Le altre righe selezionate sono di revisioni più vecchie, non mostrate."));
+        if (local > 0)
+            notes.Add(Loc.T(" ({0} righe non ancora committate)", local).Trim());
+        notes.Add(Loc.T("Non è tutta la storia."));
+
+        var found = problem is null ? origins : [];
+        return new LineScope(file, root, rel, from, to, [last], local,
+            Texts: picked.Where(t => t.Trim().Length > 2).ToList(),
+            Chain: found.Where(o => o.ViaRev > 0).Select(o => o.Rev).ToHashSet(),
+            Note: string.Join(" ", notes), Warn: problem is not null,
+            Select: found.Count > 0 ? found.Max(o => o.Rev) : last);
+    }
+
+    /// <summary>Sotto i merge solo la catena che porta alle revisioni di <paramref name="chain"/>.</summary>
+    private static List<SvnLogEntry> OnlyChain(IReadOnlyList<SvnLogEntry>? kids, IReadOnlySet<long> chain)
+    {
+        var kept = new List<SvnLogEntry>();
+        foreach (var k in kids ?? [])
+        {
+            var sub = OnlyChain(k.Children, chain);
+            if (sub.Count > 0 || chain.Contains(k.Revision))
+                kept.Add(k with { Children = sub });
+        }
+
+        return kept;
     }
 
     /// <summary>Testo delle righe seguite (file di lavoro): serve a ritrovare il punto nel diff delle revisioni portate dai merge.</summary>
@@ -667,7 +728,7 @@ internal sealed class LogStore : ViewStore
                 finally
                 {
                     gate.Release();
-                    Set(Loc.T("Controllo le revisioni unite: {0} di {1}…", Interlocked.Increment(ref done), revs.Count), err: false, loading: true);
+                    Set(Loc.T("Controllo le revisioni unite: {0} di {1}…", Interlocked.Increment(ref done), revs.Count), err: false, loading: true, ct);
                 }
             }));
             IReadOnlyList<SvnLogEntry> Prune(IReadOnlyList<SvnLogEntry>? kids)
@@ -709,10 +770,13 @@ internal sealed class LogStore : ViewStore
         return kept;
     }
 
-    private void Set(string msg, bool err, bool loading = false)
+    /// <param name="guard">Se annullato il messaggio si scarta: un avanzamento in ritardo non riaccende "in caricamento".</param>
+    private void Set(string msg, bool err, bool loading = false, CancellationToken guard = default)
     {
         lock (_lock)
         {
+            if (guard.IsCancellationRequested)
+                return;
             _msg = msg;
             _msgInitial = false;
             _err = err;
@@ -722,9 +786,28 @@ internal sealed class LogStore : ViewStore
         NotifyChanged();
     }
 
-    /// <summary>Carica le prime <paramref name="limit"/> revisioni (<c>svn log --xml -v -l</c>).</summary>
-    private async Task LoadAsync(int limit, CancellationToken ct)
+    /// <summary>Annulla il caricamento in corso (si chiama tenendo <c>_lineLock</c>).</summary>
+    private void CancelLoad()
     {
+        var old = _loadCts;
+        _loadCts = null;
+        old?.Cancel();
+        old?.Dispose();
+    }
+
+    /// <summary>Carica le prime <paramref name="limit"/> revisioni (<c>svn log --xml -v -l</c>); un nuovo caricamento annulla il precedente.</summary>
+    /// <returns>false = annullato dall'utente o superato da un caricamento piu' recente.</returns>
+    private async Task<bool> LoadAsync(int limit, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested(); // una ricerca gia' annullata non deve annullare il caricamento che l'ha sostituita
+        CancellationToken token;
+        lock (_lineLock)
+        {
+            CancelLoad();
+            _loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            token = _loadCts.Token;
+        }
+
         string path;
         LineScope? line;
         lock (_lock)
@@ -735,8 +818,8 @@ internal sealed class LogStore : ViewStore
 
         if (string.IsNullOrWhiteSpace(path))
         {
-            Set(Loc.T("Inserisci il percorso della working copy."), err: false);
-            return;
+            Set(Loc.T("Inserisci il percorso della working copy."), err: false, guard: token);
+            return true;
         }
 
         if (line is { Revisions.Count: 0 })
@@ -749,45 +832,51 @@ internal sealed class LogStore : ViewStore
                 _current = null;
             }
 
-            Set(line.LocalOnly > 0 ? Loc.T("Le righe selezionate non sono ancora committate: non hanno storia.") : Loc.T("Nessuna revisione trovata."), err: false);
-            return;
+            Set(line.LocalOnly > 0 ? Loc.T("Le righe selezionate non sono ancora committate: non hanno storia.") : Loc.T("Nessuna revisione trovata."), err: false, guard: token);
+            return true;
         }
 
-        await _loadGate.WaitAsync(ct);
+        var held = false;
         try
         {
-            Set(Loc.T("Caricamento log..."), err: false, loading: true);
+            await _loadGate.WaitAsync(token);
+            held = true;
+            Set(Loc.T("Caricamento log..."), err: false, loading: true, token);
             IReadOnlyList<SvnLogEntry> entries;
             if (line is not null)
             {
                 limit = Math.Max(limit, line.Revisions.Count);
-                var lineFilter = _filter with { StopOnCopy = false, IncludeMerged = true, Revisions = line.Revisions };
+                // il filtro scelto per il log normale non vale qui: nasconderebbe le revisioni delle righe
+                var lineFilter = new SvnLogFilter(IncludeMerged: true, Revisions: line.Revisions);
                 try
                 {
                     var withKids = _includeMerged;   // "Includi revisioni unite": spento = solo le revisioni del ramo, senza quelle portate dai merge
-                    entries = (await _svnService.GetLogAsync(line.Root, limit, lineFilter, ct))
+                    entries = (await _svnService.GetLogAsync(line.Root, limit, lineFilter, token))
                         .Select(e => e with { Children = withKids ? KeepTouching(e.Children, line.RelPath) : [] }).ToList();
                 }
                 catch (InvalidOperationException ex)
                 {
                     // Il file e' arrivato da un'altra cartella (spostamento): la radice non ha quelle revisioni, si chiede il log al file.
                     BackendLog.Info("Log righe: -g sulla radice non riuscito, log del solo file: " + ex.Message);
-                    entries = await _svnService.GetLogAsync(line.File, limit, lineFilter with { IncludeMerged = false }, ct);
+                    entries = await _svnService.GetLogAsync(line.File, limit, lineFilter with { IncludeMerged = false }, token);
                 }
             }
             else
-                entries = await _svnService.GetLogAsync(path, limit, _filter with { StopOnCopy = _stopOnCopy, IncludeMerged = _includeMerged }, ct);
+                entries = await _svnService.GetLogAsync(path, limit, _filter with { StopOnCopy = _stopOnCopy, IncludeMerged = _includeMerged }, token);
 
-            if (line is { Texts.Count: > 0 } && _includeMerged)
-                entries = await PruneByLineAsync(entries, line, path, ct);
+            if (line is { Chain: { } chain })
+                entries = entries.Select(e => e with { Children = OnlyChain(e.Children, chain) }).ToList();   // catena gia' trovata: nessun altro diff
+            else if (line is { Texts.Count: > 0 } && _includeMerged)
+                entries = await PruneByLineAsync(entries, line, path, token);
 
             var dtos = entries.SelectMany(e => Flatten(e, 0)).ToList();
-            await EnsureAffectedBaseAsync(path, ct);
-            var current = CurrentRevision(entries, await WorkingRevisionAsync(path, ct));
+            await EnsureAffectedBaseAsync(path, token);
+            var current = CurrentRevision(entries, await WorkingRevisionAsync(path, token));
             var updateScope = UpdateScope(path);
 
             lock (_lock)
             {
+                token.ThrowIfCancellationRequested();
                 _limit = limit;
                 _entries = dtos;
                 _current = current;
@@ -802,21 +891,31 @@ internal sealed class LogStore : ViewStore
                 }
             }
 
-            await AddWorkItemsAsync(ct);
-            if (line is not null)
+            if (line is { Note: { } note } && dtos.Count > 0)
+                Set(note, err: line.Warn, guard: token);
+            else if (line is not null)
                 Set(dtos.Count == 0 ? Loc.T("Nessuna revisione trovata.")
                     : Loc.T("{0} revisioni hanno toccato le righe {1}{2}.", entries.Count, LineRange(line.From, line.To),
-                        line.LocalOnly > 0 ? Loc.T(" ({0} righe non ancora committate)", line.LocalOnly) : ""), err: false);
+                        line.LocalOnly > 0 ? Loc.T(" ({0} righe non ancora committate)", line.LocalOnly) : ""), err: false, guard: token);
             else
-                Set(dtos.Count == 0 ? Loc.T("Nessuna revisione trovata.") : Loc.T("{0} revisioni caricate{1}.", dtos.Count, _filter.IsEmpty ? "" : Loc.T(" (filtro attivo)")), err: false);
+                Set(dtos.Count == 0 ? Loc.T("Nessuna revisione trovata.") : Loc.T("{0} revisioni caricate{1}.", dtos.Count, _filter.IsEmpty ? "" : Loc.T(" (filtro attivo)")), err: false, guard: token);
+
+            _ = AddWorkItemsAsync(token); // in secondo piano: il Log si vede subito, i badge Azure arrivano dopo
+            return true;
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
+        catch (Exception) when (token.IsCancellationRequested && !ct.IsCancellationRequested)
         {
-            Set(Loc.T("Errore: {0}", ex.Message), err: true);
+            return false;
+        }
+        catch (Exception ex) when (!token.IsCancellationRequested)
+        {
+            Set(Loc.T("Errore: {0}", ex.Message), err: true, guard: token);
+            return true;
         }
         finally
         {
-            _loadGate.Release();
+            if (held)
+                _loadGate.Release();
         }
     }
 
@@ -946,11 +1045,15 @@ internal sealed class LogStore : ViewStore
             }).ToList();
             lock (_lock)
             {
-                if (_entries.Count == entries.Count && _entries.Select(e => e.Rev).SequenceEqual(entries.Select(e => e.Rev)))
-                    _entries = decorated;
+                // un caricamento piu' recente ha annullato questo token: i badge vecchi si scartano
+                if (ct.IsCancellationRequested || !_entries.Select(e => e.Rev).SequenceEqual(entries.Select(e => e.Rev)))
+                    return;
+                _entries = decorated;
             }
+
+            NotifyChanged();
         }
-        catch (Exception ex) when (!ct.IsCancellationRequested)
+        catch (Exception ex)
         {
             BackendLog.Info("Log: work item Azure non letti: " + ex.Message);
         }
@@ -1259,6 +1362,26 @@ internal sealed class LogStore : ViewStore
     /// <summary>Carica il diff della revisione scelta (deve essere una di quelle caricate).</summary>
     private async Task SelectAsync(long revision, CancellationToken ct)
     {
+        // scegliere un'altra revisione annulla il diff precedente: niente messaggi o "caricamento" in ritardo
+        CancellationTokenSource mine;
+        lock (_lineLock)
+        {
+            _diffCts?.Cancel();
+            mine = _diffCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        }
+
+        try { await SelectCoreAsync(revision, mine.Token); }
+        catch (OperationCanceledException) when (mine.IsCancellationRequested && !ct.IsCancellationRequested) { /* superato */ }
+        finally
+        {
+            lock (_lineLock)
+                if (ReferenceEquals(_diffCts, mine)) _diffCts = null;
+            mine.Dispose();
+        }
+    }
+
+    private async Task SelectCoreAsync(long revision, CancellationToken ct)
+    {
         string path;
         bool merged;
         lock (_lock)
@@ -1272,7 +1395,7 @@ internal sealed class LogStore : ViewStore
             _diff = Loc.T("Caricamento diff...");
         }
 
-        Set(Loc.T("Caricamento diff per revisione {0}...", revision), err: false, loading: true);
+        Set(Loc.T("Caricamento diff per revisione {0}...", revision), err: false, loading: true, ct);
         try
         {
             // una revisione entrata per merge sta su un altro ramo: il diff -c si chiede alla radice del repository
@@ -1284,24 +1407,21 @@ internal sealed class LogStore : ViewStore
             {
                 // Storia delle righe: solo il file e, per le revisioni del ramo, solo i blocchi che toccano le righe seguite.
                 if (merged)
-                {
                     diff = LineHistory.OnlyFile(diff, line.RelPath);
-                    if (line.Lines?.TryGetValue(revision, out var mt) == true)
-                        diff = LineHistory.FocusDiff(diff, mt);
-                    else if (line.Texts is { Count: > 0 } texts && LineHistory.MatchAdded(diff, texts) is { Count: > 0 } hit)
-                        diff = LineHistory.FocusDiff(diff, hit);   // revisione portata da un merge: si cerca nel suo diff il punto delle righe
-                }
-                else if (line.Lines?.TryGetValue(revision, out var touched) == true)
+                if (line.Lines?.TryGetValue(revision, out var touched) == true)
                     diff = LineHistory.FocusDiff(diff, touched);
+                else if (line.Texts is { Count: > 0 } texts && LineHistory.MatchAdded(diff, texts) is { Count: > 0 } hit)
+                    diff = LineHistory.FocusDiff(diff, hit);   // senza numeri di riga (via veloce, merge): si cerca nel diff il punto delle righe
             }
 
+            ct.ThrowIfCancellationRequested();
             lock (_lock)
             {
                 if (_sel == revision)
                     _diff = string.IsNullOrWhiteSpace(diff) ? Loc.T("(nessuna differenza testuale per questa revisione)") : diff;
             }
 
-            Set(Loc.T("Diff revisione {0} caricato.", revision), err: false);
+            Set(Loc.T("Diff revisione {0} caricato.", revision), err: false, guard: ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

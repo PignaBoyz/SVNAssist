@@ -13,12 +13,12 @@ internal sealed record MergeStepDto(string Label, int First, int Last, int Done,
 internal sealed record ProgressActionDto(string Label, string Cmd);
 
 /// <summary>
-/// Finestra di avanzamento modale (Switch, Merge, Update, Cleanup). <c>Total</c> manca: svn non lo dice, la UI mostra una barra
+/// Finestra di avanzamento modale (Switch, Merge, Update, Cleanup, Commit, Branch/Tag, controlli prima di un merge). <c>Total</c> manca: svn non lo dice, la UI mostra una barra
 /// indeterminata e il contatore <c>Processed</c>. Resta aperta a fine operazione (<c>Running</c> falso) con il riepilogo.
 /// </summary>
 /// <param name="Origin">Vista che ha avviato l'operazione (<c>changes</c> | <c>log</c>): solo li' la finestra completa (barra, righe, Annulla); nell'altra una striscia non bloccante.</param>
-/// <param name="Op"><c>switch</c> | <c>merge</c> | <c>update</c> | <c>cleanup</c>.</param>
-/// <param name="Cancellable">Mostra "Annulla": solo switch, merge e update, e solo mentre gira (il cleanup interrotto peggiora la working copy).</param>
+/// <param name="Op"><c>switch</c> | <c>merge</c> | <c>update</c> | <c>cleanup</c> | <c>commit</c> | <c>copy</c> | <c>check</c> (anteprima, preparazione merge, controllo cartella).</param>
+/// <param name="Cancellable">Mostra "Annulla": tutte tranne il cleanup, e solo mentre svn gira (il cleanup interrotto peggiora la working copy).</param>
 /// <param name="Cancelling">Annullamento richiesto, svn in chiusura: il pulsante si disabilita.</param>
 /// <param name="Cancelled">Fine per annullamento dell'utente (<c>Ok</c> falso); <c>Actions</c> sono i passi proposti.</param>
 /// <param name="Omitted">Righe piu' vecchie non piu' in <c>Lines</c> (si tengono le ultime <see cref="OperationProgress.MaxLines"/>).</param>
@@ -49,7 +49,7 @@ internal sealed partial class OperationProgress
     private int? _total;
     private string _origin = "changes";
     private MergeStepDto? _step;
-    private bool _soft;
+    private bool _soft, _sealed;
 
     public event Action? Changed;
 
@@ -63,7 +63,7 @@ internal sealed partial class OperationProgress
         lock (_lock)
         {
             _origin = origin;
-            (_step, _soft, _softRequested) = (null, softCancel, false);
+            (_step, _soft, _softRequested, _sealed) = (null, softCancel, false, false);
             (_open, _running, _ok, _op, _title, _phase, _summary) = (true, true, false, op, title, phase, string.Empty);
             (_processed, _conflictCount, _omitted, _total) = (0, 0, 0, null);
             (_cancelling, _cancelled, _actions, _warnings) = (false, false, null, false);
@@ -78,7 +78,15 @@ internal sealed partial class OperationProgress
         return token;
     }
 
-    private static bool IsCancellableOp(string op) => op is "switch" or "merge" or "update";
+    private static bool IsCancellableOp(string op) => op is "switch" or "merge" or "update" or "commit" or "copy" or "check";
+
+    /// <summary>svn ha finito e resta solo la rilettura dello stato: non c'e' piu' nulla da annullare (un "Annulla" arrivato tardi si ignora).</summary>
+    internal void DisableCancel()
+    {
+        lock (_lock)
+            (_sealed, _cancelling, _softRequested) = (true, false, false);
+        Changed?.Invoke();
+    }
 
     /// <summary>"Annulla": ferma svn (il runner termina il processo con l'albero). Ignorato se non cancellabile o gia' richiesto.</summary>
     internal bool Cancel()
@@ -86,7 +94,7 @@ internal sealed partial class OperationProgress
         CancellationTokenSource? hardLater = null;
         lock (_lock)
         {
-            if (!_running || _cancelling || !IsCancellableOp(_op) || _cts is null)
+            if (!_running || _sealed || _cancelling || !IsCancellableOp(_op) || _cts is null)
                 return false;
             _cancelling = true;
             if (_soft)
@@ -226,7 +234,7 @@ internal sealed partial class OperationProgress
     internal void Close()
     {
         lock (_lock)
-            _open = false;
+            (_open, _running, _cancelling) = (false, false, false);
         Changed?.Invoke();
     }
 
@@ -241,7 +249,7 @@ internal sealed partial class OperationProgress
         lock (_lock)
             return !_open ? null
                 : new ProgressDto(_op, _title, _phase, _running, _ok, _processed, _conflictCount, _omitted, _lines.ToList(), _summary, _conflicts.Count > 0 ? _conflicts.ToList() : null,
-                    _running && IsCancellableOp(_op), _cancelling, _cancelled, _actions, _warnings, _total, _origin, _step);
+                    _running && !_sealed && IsCancellableOp(_op), _cancelling, _cancelled, _actions, _warnings, _total, _origin, _step);
     }
 
     /// <summary>

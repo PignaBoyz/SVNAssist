@@ -2569,7 +2569,7 @@
     },
     {
       "title": "wizardSetAuth",
-      "description": "Salva endpoint e/o chiave API (vuoto = non cambiare).",
+      "description": "Salva endpoint e/o chiave API (vuoto = non cambiare; key __clear__ = cancella la chiave salvata).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -3177,7 +3177,7 @@
             },
             "pat": {
               "type": "string",
-              "description": "Vuoto = tiene quello salvato."
+              "description": "Vuoto = tiene quello salvato; __clear__ = lo cancella."
             },
             "auth": {
               "enum": [
@@ -3351,27 +3351,6 @@
       }
     },
     {
-      "title": "mergeOpenPartial",
-      "description": "Merge parziale: il backend chiede all'host la cartella da unire e poi apre la scelta del ramo come per il merge di una cartella.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "name",
-        "args"
-      ],
-      "properties": {
-        "name": {
-          "const": "mergeOpenPartial"
-        },
-        "args": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [],
-          "properties": {}
-        }
-      }
-    },
-    {
       "title": "mergePickFolder",
       "description": "Dal selettore del merge: il backend chiede all'host la cartella da unire (merge parziale).",
       "type": "object",
@@ -3452,6 +3431,27 @@
       "properties": {
         "name": {
           "const": "logCancelLine"
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {}
+        }
+      }
+    },
+    {
+      "title": "logLineFull",
+      "description": "Mostra tutta la storia delle righe dell'ultimo Show Log delle righe (puo' durare minuti; si annulla con logCancelLine).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "args"
+      ],
+      "properties": {
+        "name": {
+          "const": "logLineFull"
         },
         "args": {
           "type": "object",
@@ -3675,7 +3675,7 @@
     },
     {
       "title": "azBranchSet",
-      "description": "Collega il ramo (scrive .svnassist, nessun commit): workitem con id, release, none (id 0).",
+      "description": "Collega il ramo (scrive il file .svnassist-* del ramo, nessun commit): workitem con id, release, none (id 0).",
       "type": "object",
       "additionalProperties": false,
       "required": [

@@ -109,10 +109,10 @@ Stato e logica nel backend (`WizardStore`); la UI mostra `wizard` e invia solo q
 | `wizardOpenPrereq` | – | apre la procedura sui prerequisiti mancanti (svn, provider AI); la riga `ai` porta alla procedura AI |
 | `wizardPick` | `provider`: `copilot|claudecode|claude|openai|gemini` | sceglie il provider (passo 1) |
 | `wizardNext` / `wizardBack` / `wizardCancel` | – | avanti (solo se il passo e' completo, ricontrolla prima) / indietro / chiude |
-| `wizardRecheck` | – | rilegge prerequisiti e accesso (la UI lo manda da sola ogni 4 s mentre manca qualcosa e al ritorno del focus) |
+| `wizardRecheck` | – | rilegge prerequisiti e accesso (la UI lo manda da sola ogni 4 s mentre manca qualcosa e al ritorno del focus); ignorato se un controllo e' gia' in corso |
 | `wizardRun` | `id`, `primary` | azione di un prerequisito del passo 2 (stesse azioni della checklist) |
 | `wizardLogin` | – | login nel terminale (`gh auth login --web`, o Claude Code; se manca gh lo installa) |
-| `wizardSetAuth` | `endpoint`, `key` | salva la chiave (Claude API / OpenAI-compatibile) e l'endpoint (https, o http su localhost); vuoto = non cambiare. La chiave non torna mai nello snapshot |
+| `wizardSetAuth` | `endpoint`, `key` | salva la chiave (Claude API / OpenAI-compatibile) e l'endpoint (https, o http su localhost); vuoto = non cambiare; `key: "__clear__"` = cancella la chiave salvata del provider scelto (pulsante "Cancella chiave", visibile se `wizard.hasKey`). La chiave non torna mai nello snapshot |
 | `wizardFinish` | `model` | salva `aiProvider` + modello con le chiavi di Tools > Options e chiude; se la procedura veniva da "Genera con AI", genera. `model` e' qualsiasi id valido (lettere, cifre, `. _ : / @ + -`, niente spazi): dall'elenco del provider o scritto in "Altro..." |
 | `wizardModelsRefresh` | – | passo Modello: richiede di nuovo l'elenco dei modelli al provider ignorando la copia salvata (pulsante "Aggiorna elenco"); ignorato fuori dal passo 4 |
 | `wizardOpenAuth` | – | dopo un errore AI di accesso (sessione scaduta, chiave non valida): apre la procedura sul passo Accesso del provider; Copilot e Claude Code aprono subito il login nel terminale. E' il comando di `commit.aiAction` per gli errori di autenticazione |
@@ -223,7 +223,7 @@ status      {msg, err, seq?, action?{label, cmd:"cleanup"|"update"|"switchResume
 prereq      {open, summary, ai, feedback, items[{id, group, title, ok, detail, instructions, primary, secondary}]}
 loading     bool
 wizard      {open, mode: ai|prereq, step 1-4, fromGenerate, provider, busy, feedback, providers[{id,title,cost}], items[prereq item],
-             auth: ""|github|claudecode|key|openai|gemini, authOk, authDetail, endpoint, models[{value,label,cost?}], model, canNext,
+             auth: ""|github|claudecode|key|openai|gemini, authOk, hasKey? (chiave salvata, cancellabile), authDetail, endpoint, models[{value,label,cost?}], model, canNext,
              modelsLoading?, modelsUpdated?, modelsNote?, modelsError?, modelsAccount?, modelsSource?: ""|live|cache|unlinked, modelSaved?}
              // passo 4: models viene dal provider (Copilot: SDK `ListModelsAsync`, con `cost` = moltiplicatore di richieste premium dichiarato, vuoto se non lo dice; Claude API: GET /v1/models;
              // GitHub Models: GET models.github.ai/catalog/models; OpenAI-compatibile e Gemini: GET {base}/models, per Gemini senza chiave nessun elenco = "Non collegato" e tolto il prefisso `models/`). Cache di 24 ore (1 ora alla riapertura del passo), forzabile.
@@ -361,9 +361,9 @@ Integrazione spenta finche' l'utente non la configura con la procedura guidata (
 | `azUnlink` | `id, text` | toglie l'intestazione |
 | `azState` | `state` (vuoto = invariato) | stato dopo il commit (solo uno permesso) |
 | `azBoxSuggest` | `query` | tendina dei work item mentre si scrive nella casella Work item (inizio del numero o parole del titolo; vuoto = i miei aperti) |
+| `logLineFull` | — | storia delle righe: dalla via veloce (`lineLog` = `quick`) passa a tutta la storia (lenta, annullabile) |
 | `logCancelLine` | — | annulla la ricerca in corso dello Show Log di una riga (il backend interrompe svn) |
 | `azLinkRev` | `on` | collega (o no) la revisione del prossimo commit ai work item del messaggio; di partenza vale l'opzione |
-| `mergeOpenPartial` | — | "SVN Merge parziale…" (menu ⋯ di Changes): il backend chiede all'host la cartella (`PickFolderAsync`) e prosegue come `mergeOpen` con `path` = la cartella scelta |
 | `mergePickFolder` | — | nel selettore di `mergeOpen`: l'host chiede la cartella (`PickFolderAsync`), il backend la imposta come ambito del merge (`switchPicker.mergeFolder`) |
 | `mergeAllFolders` | — | torna al merge dell'intera working copy |
 | `azSuggestClose` | — | chiude la tendina dopo `#` |

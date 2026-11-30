@@ -130,4 +130,65 @@ public class LogStoreTests
         await Assert.ThrowsAsync<ArgumentException>(() => Cmd(store, "logSelect", new { rev = "3" }));
         Assert.Equal(3, Snap(store).Sel);
     }
+
+    [Fact]
+    public async Task LogSelect_UnAltraRevisione_AnnullaIlDiffPrecedente()
+    {
+        CancellationToken old = default;
+        var svn = new FakeSvnService
+        {
+            LogEntryCount = 5,
+            DiffHandler = async (rev, ct) =>
+            {
+                if (rev == 2) { old = ct; await Task.Delay(Timeout.Infinite, ct); }
+                return "diff " + rev;
+            },
+        };
+        var store = new LogStore(svn, new StubSettings());
+        await store.ApplyAutoDetectedWorkingCopyAsync(Wc, Ct);
+
+        var first = Cmd(store, "logSelect", new { rev = 2 });
+        await Cmd(store, "logSelect", new { rev = 3 });
+        await first.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.True(old.IsCancellationRequested);
+        Assert.Equal("diff 3", Snap(store).Diff);
+        Assert.False(Snap(store).Loading);
+        Assert.False(Snap(store).Err);
+        Assert.Contains("3", Snap(store).Msg);
+    }
+
+    [Fact]
+    public async Task AnnullaRicerca_FermaAncheIlCaricamento_EIRisultatiInRitardoNonCompaiono()
+    {
+        var late = new TaskCompletionSource();
+        var store = new LogStore(new FakeSvnService { LogEntryCount = 5, LogGate = late.Task }, new StubSettings());
+        var load = store.ApplyAutoDetectedWorkingCopyAsync(Wc, Ct);
+        Assert.True(Snap(store).Loading);
+
+        await Cmd(store, "logCancelLine");
+        late.SetResult();
+        await load;
+
+        Assert.False(Snap(store).Loading);
+        Assert.Empty(Snap(store).Entries);
+        Assert.Equal("Ricerca annullata.", Snap(store).Msg);
+    }
+
+    [Fact]
+    public async Task UnNuovoCaricamento_SostituisceQuelloInCorso()
+    {
+        var late = new TaskCompletionSource();
+        var svn = new FakeSvnService { LogEntryCount = 100, LogGate = late.Task };
+        var store = new LogStore(svn, new StubSettings());
+        var first = store.ApplyAutoDetectedWorkingCopyAsync(Wc, Ct);
+
+        svn.LogGate = null;
+        var second = Cmd(store, "logMore");
+        late.SetResult();
+        await Task.WhenAll(first, second);
+
+        Assert.False(Snap(store).Loading);
+        Assert.Equal(100, Snap(store).Entries.Count);
+    }
 }

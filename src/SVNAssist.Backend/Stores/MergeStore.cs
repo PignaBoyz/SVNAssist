@@ -231,7 +231,7 @@ internal sealed class MergeStore
     {
         if (!Active)
             return;
-        await _changes.UpdateNowAsync(ct);
+        await _changes.UpdateNowAsync(ct, "log");
         lock (_lock)
             _error = string.Empty;
         await RefreshAsync(ct);
@@ -523,43 +523,65 @@ internal sealed class MergeStore
             return;
         try
         {
-            var sw = Stopwatch.StartNew();
-            var times = new ConcurrentDictionary<string, long>();
-            // L'anteprima non modifica nulla: lo stato (solo per aggiornare l'avviso) si legge in parallelo al dry-run.
-            var blocked = Timed(times, "status", () => CheckBlockedAsync(ct));
-            var merge = Timed(times, "dry-run", () => _svn.MergeAsync(wc, source.Url, revs, dryRun: true, ct));
-            // Per revisione: i file di ogni revisione (svn log -v, in cache) piu' il dry-run complessivo per i conflitti. Un dry-run per revisione
-            // sarebbe N visite della working copy (e non prevederebbe comunque i conflitti tra revisioni successive).
-            var shown = (revs ?? Entries.Select(e => e.Rev).Order().ToArray()).Take(MergeFiles.MaxRevisionsInPreview).ToList();
-            var paths = Timed(times, "files", async () => { await EnsurePathsAsync(shown, ct); return 0; });
-            MergeOutput output;
-            string? incomplete = null;
-            try
+            var ran = false;
+            // Esclusiva: la finestra di avanzamento e' una sola, l'anteprima non deve sostituire quella di un'operazione in corso.
+            await _changes.RunExclusiveAsync(async () =>
             {
-                await Task.WhenAll(blocked, merge, paths);
-                output = await merge;
-            }
-            catch (Exception ex) when (!ct.IsCancellationRequested && SvnErrors.IsMergeStoppedByConflict(ex.Message))
-            {
-                // Il dry-run applica una revisione alla volta senza vedere le precedenti e si ferma al primo conflitto: i file di ogni revisione (log -v) si mostrano lo stesso.
-                try { await Task.WhenAll(blocked, paths); } catch (Exception) { /* l'errore che conta e' il conflitto */ }
-                output = new MergeOutput([], 0, 0);
-                incomplete = SvnErrors.ConflictingRevision(ex.Message) is { } r
-                    ? Loc.T("Anteprima incompleta: il dry-run si è fermato alla revisione r{0}, che va in conflitto, e le successive non sono state simulate. I file di ogni revisione sono elencati qui sotto, ma i conflitti previsti arrivano solo fino a lì.", r)
-                    : Loc.T("Anteprima incompleta: il dry-run si è fermato alla prima revisione in conflitto e le successive non sono state simulate. I file di ogni revisione sono elencati qui sotto, ma i conflitti previsti arrivano solo fino a lì.");
-            }
+                ran = true;
+                var pt = _changes.Progress.Begin("check", Loc.T("Anteprima del merge da {0}", source.Name), Loc.T("Simulazione del merge..."), ct, origin: "log");
+                try
+                {
+                    var sw = Stopwatch.StartNew();
+                    var times = new ConcurrentDictionary<string, long>();
+                    // L'anteprima non modifica nulla: lo stato (solo per aggiornare l'avviso) si legge in parallelo al dry-run.
+                    var blocked = Timed(times, "status", () => CheckBlockedAsync(pt));
+                    var merge = Timed(times, "dry-run", () => SvnProgress.RunAsync(_changes.Progress.Line, () => _svn.MergeAsync(wc, source.Url, revs, dryRun: true, pt)));
+                    // Per revisione: i file di ogni revisione (svn log -v, in cache) piu' il dry-run complessivo per i conflitti. Un dry-run per revisione
+                    // sarebbe N visite della working copy (e non prevederebbe comunque i conflitti tra revisioni successive).
+                    var shown = (revs ?? Entries.Select(e => e.Rev).Order().ToArray()).Take(MergeFiles.MaxRevisionsInPreview).ToList();
+                    var paths = Timed(times, "files", async () => { await EnsurePathsAsync(shown, pt); return 0; });
+                    MergeOutput output;
+                    string? incomplete = null;
+                    try
+                    {
+                        await Task.WhenAll(blocked, merge, paths);
+                        output = await merge;
+                    }
+                    catch (Exception ex) when (!ct.IsCancellationRequested && SvnErrors.IsMergeStoppedByConflict(ex.Message))
+                    {
+                        // Il dry-run applica una revisione alla volta senza vedere le precedenti e si ferma al primo conflitto: i file di ogni revisione (log -v) si mostrano lo stesso.
+                        try { await Task.WhenAll(blocked, paths); } catch (Exception) { /* l'errore che conta e' il conflitto */ }
+                        pt.ThrowIfCancellationRequested();
+                        output = new MergeOutput([], 0, 0);
+                        incomplete = SvnErrors.ConflictingRevision(ex.Message) is { } r
+                            ? Loc.T("Anteprima incompleta: il dry-run si è fermato alla revisione r{0}, che va in conflitto, e le successive non sono state simulate. I file di ogni revisione sono elencati qui sotto, ma i conflitti previsti arrivano solo fino a lì.", r)
+                            : Loc.T("Anteprima incompleta: il dry-run si è fermato alla prima revisione in conflitto e le successive non sono state simulate. I file di ogni revisione sono elencati qui sotto, ma i conflitti previsti arrivano solo fino a lì.");
+                    }
 
-            var total = revs?.Length ?? Entries.Count;
-            var result = ToResult("preview", revs is null ? AllLabel() : RevsLabel(revs), output) with { ByRev = ByRevision(shown, output), ByRevMore = Math.Max(0, total - shown.Count) };
-            lock (_lock)
-            {
-                _result = result;
-                if (incomplete is not null)
-                    _error = incomplete;
-            }
+                    pt.ThrowIfCancellationRequested();
+                    var total = revs?.Length ?? Entries.Count;
+                    var result = ToResult("preview", revs is null ? AllLabel() : RevsLabel(revs), output) with { ByRev = ByRevision(shown, output), ByRevMore = Math.Max(0, total - shown.Count) };
+                    lock (_lock)
+                    {
+                        _result = result;
+                        if (incomplete is not null)
+                            _error = incomplete;
+                    }
 
-            Say(Loc.T("Anteprima completata."));
-            BackendLog.Info($"merge preview: {Format(times)}, totale {sw.ElapsedMilliseconds} ms, {output.Items.Count} file");
+                    Say(Loc.T("Anteprima completata."));
+                    BackendLog.Info($"merge preview: {Format(times)}, totale {sw.ElapsedMilliseconds} ms, {output.Items.Count} file");
+                }
+                catch (Exception) when (!ct.IsCancellationRequested && _changes.Progress.IsCancelling)
+                {
+                    Say(Loc.T("Anteprima annullata."));
+                }
+                finally
+                {
+                    _changes.Progress.Close();
+                }
+            }, keepBackup: true);
+            if (!ran)
+                Say(Loc.T("Operazione in corso..."));
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -609,67 +631,87 @@ internal sealed class MergeStore
 
             var total = Stopwatch.StartNew();
             var times = new ConcurrentDictionary<string, long>();
-            // Il merge richiede una working copy senza elementi che svn non ripristina: lo si ricontrolla sempre, e' cambiata dall'ultima volta.
-            if (await Timed(times, "status", () => CheckBlockedAsync(ct)))
-                return;
-
             PreMergeSnapshot? snapshot = null;
             await _changes.RunExclusiveAsync(async () =>
             {
-                // Modifiche pendenti: avviso con i file in comune (dry-run) e copia di sicurezza PRIMA di toccare qualcosa; senza copia il merge non parte.
-                List<SvnFileStatus> dirty;
-                lock (_lock)
-                    dirty = _pending.ToList();
-                if (dirty.Count > 0)
+                // Preparazione (solo letture e copia di sicurezza): annullabile, la working copy non viene toccata.
+                var pt = _changes.Progress.Begin("check", Loc.T("Merge da {0}", source.Name), Loc.T("Controllo della working copy..."), ct, origin: "log");
+                SvnInfo? info;
+                try
                 {
-                    // I file in comune: dal dry-run. Un E155015 qui NON e' un merge fermato (non e' stato toccato nulla: il dry-run applica una revisione alla volta
-                    // senza vedere le precedenti): i file in comune si ricavano allora dal log. Mai verso i gestori del merge vero.
-                    List<string> overlap;
-                    var known = true;
-                    try
+                    // Il merge richiede una working copy senza elementi che svn non ripristina: lo si ricontrolla sempre, e' cambiata dall'ultima volta.
+                    if (await Timed(times, "status", () => CheckBlockedAsync(pt)))
+                        return;
+
+                    // Modifiche pendenti: avviso con i file in comune (dry-run) e copia di sicurezza PRIMA di toccare qualcosa; senza copia il merge non parte.
+                    List<SvnFileStatus> dirty;
+                    lock (_lock)
+                        dirty = _pending.ToList();
+                    if (dirty.Count > 0)
                     {
-                        var dry = await Timed(times, "dry-run", () => _svn.MergeAsync(wc, source.Url, all ? null : revs, dryRun: true, ct));
-                        overlap = Overlap(dirty, dry);
-                    }
-                    catch (Exception ex) when (!ct.IsCancellationRequested && SvnErrors.IsMergeStoppedByConflict(ex.Message))
-                    {
-                        BackendLog.Info("merge: il dry-run dei file in comune si e' fermato su un conflitto, si usa il log: " + ex.Message.Split('\n')[0]);
-                        try { overlap = await OverlapFromLogAsync(dirty, all ? null : revs, ct); }
-                        catch (Exception ex2) when (!ct.IsCancellationRequested)
+                        // I file in comune: dal dry-run. Un E155015 qui NON e' un merge fermato (non e' stato toccato nulla: il dry-run applica una revisione alla volta
+                        // senza vedere le precedenti): i file in comune si ricavano allora dal log. Mai verso i gestori del merge vero.
+                        List<string> overlap;
+                        var known = true;
+                        try
                         {
-                            BackendLog.Warn("merge: file in comune non prevedibili: " + ex2.Message);
-                            (overlap, known) = ([], false);
+                            var dry = await Timed(times, "dry-run", () => SvnProgress.RunAsync(_changes.Progress.Line, () => _svn.MergeAsync(wc, source.Url, all ? null : revs, dryRun: true, pt)));
+                            overlap = Overlap(dirty, dry);
+                        }
+                        catch (Exception ex) when (!pt.IsCancellationRequested && SvnErrors.IsMergeStoppedByConflict(ex.Message))
+                        {
+                            BackendLog.Info("merge: il dry-run dei file in comune si e' fermato su un conflitto, si usa il log: " + ex.Message.Split('\n')[0]);
+                            try { overlap = await OverlapFromLogAsync(dirty, all ? null : revs, pt); }
+                            catch (Exception ex2) when (!pt.IsCancellationRequested)
+                            {
+                                BackendLog.Warn("merge: file in comune non prevedibili: " + ex2.Message);
+                                (overlap, known) = ([], false);
+                            }
+                        }
+
+                        pt.ThrowIfCancellationRequested();
+                        if (!await _changes.ConfirmAsync(PendingMergeText(dirty.Count, overlap, known), ct))
+                        {
+                            Say(Loc.T("Merge non eseguito: le modifiche pendenti non sono state toccate."));
+                            return;
+                        }
+
+                        try { snapshot = await Timed(times, "backup", () => PreMergeSnapshot.CaptureAsync(_svn, wc, dirty, null, pt)); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        {
+                            BackendLog.Warn("Backup delle modifiche pendenti prima del merge: " + ex.Message);
+                            lock (_lock)
+                                _error = ex is PatchBackup.NoSpaceException ns
+                                    ? Loc.T("Non c'è abbastanza spazio per la copia di sicurezza delle modifiche pendenti (servono {0}, liberi {1}): il merge non è partito e non è stato toccato nulla.",
+                                        PatchBackup.FormatBytes(ns.Needed), PatchBackup.FormatBytes(ns.Free))
+                                    : Loc.T("Copia di sicurezza delle modifiche pendenti non riuscita ({0}): il merge non è partito e non è stato toccato nulla.", ex.Message);
+                            Changed?.Invoke();
+                            return;
                         }
                     }
 
-                    if (!await _changes.ConfirmAsync(PendingMergeText(dirty.Count, overlap, known), ct))
-                    {
-                        Say(Loc.T("Merge non eseguito: le modifiche pendenti non sono state toccate."));
-                        return;
-                    }
-
-                    try { snapshot = await Timed(times, "backup", () => PreMergeSnapshot.CaptureAsync(_svn, wc, dirty, null, ct)); }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                    {
-                        BackendLog.Warn("Backup delle modifiche pendenti prima del merge: " + ex.Message);
-                        lock (_lock)
-                            _error = ex is PatchBackup.NoSpaceException ns
-                                ? Loc.T("Non c'è abbastanza spazio per la copia di sicurezza delle modifiche pendenti (servono {0}, liberi {1}): il merge non è partito e non è stato toccato nulla.",
-                                    PatchBackup.FormatBytes(ns.Needed), PatchBackup.FormatBytes(ns.Free))
-                                : Loc.T("Copia di sicurezza delle modifiche pendenti non riuscita ({0}): il merge non è partito e non è stato toccato nulla.", ex.Message);
-                        Changed?.Invoke();
-                        return;
-                    }
+                    info = await TryInfoAsync(wc, pt);
+                    pt.ThrowIfCancellationRequested();
+                }
+                catch (Exception) when (!ct.IsCancellationRequested && _changes.Progress.IsCancelling)
+                {
+                    snapshot?.Delete();
+                    Say(Loc.T("Merge annullato durante la preparazione: la working copy non è stata toccata."));
+                    return;
+                }
+                finally
+                {
+                    _changes.Progress.Close();
                 }
 
+                _changes.DiscardBackup(); // il merge parte davvero: il "Ripristina modifiche" dell'ultimo revert non vale piu'
                 // Sempre, anche senza modifiche pendenti (null): una copia di una working copy precedente non deve mai servire a questo annullamento.
                 _changes.SetPreMerge(snapshot);
-                var info = await TryInfoAsync(wc, ct);
                 var state = new PendingMerge.Entry(source.Name, source.Url, source.Path, wc, _changes.MergeSubPath, info?.Url, info?.Revision,
                     revs.ToList(), [], PendingMerge.Running, DateTime.Now, DateTime.Now, Backup: snapshot?.Dir);
                 _changes.PendingMerges.Set(_changes.WorkingCopyPath, state);
                 await ExecuteAsync(source, state, snapshot, resumed: false, origin: "log", times, ct);
-            });
+            }, keepBackup: true); // una preparazione annullata o rifiutata non toglie nulla
 
             BackendLog.Info($"merge run: {Format(times)}, totale {total.ElapsedMilliseconds} ms");
         }
@@ -898,6 +940,7 @@ internal sealed class MergeStore
             return;
         }
 
+        _changes.Progress.DisableCancel(); // svn ha finito: restano solo le riletture
         var summary = ToResult("merge", label, result.Output);
         lock (_lock)
             _result = summary;

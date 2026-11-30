@@ -561,6 +561,10 @@
         "authOk": {
           "type": "boolean"
         },
+        "hasKey": {
+          "type": "boolean",
+          "description": "Il provider scelto ha una chiave salvata nelle impostazioni (si puo' cancellare)."
+        },
         "authDetail": {
           "type": "string"
         },
@@ -984,7 +988,10 @@
             "switch",
             "merge",
             "update",
-            "cleanup"
+            "cleanup",
+            "commit",
+            "copy",
+            "check"
           ]
         },
         "title": {
@@ -1050,7 +1057,7 @@
         },
         "cancellable": {
           "type": "boolean",
-          "description": "Mostra Annulla (opCancel): switch, merge, update mentre girano; mai per il cleanup."
+          "description": "Mostra Annulla (opCancel): tutte tranne il cleanup, mentre svn gira."
         },
         "warnings": {
           "type": "boolean",
@@ -1719,7 +1726,7 @@
             "closed",
             "pending"
           ],
-          "description": "Collegamento del ramo (file .svnassist).",
+          "description": "Collegamento del ramo (file .svnassist-* del ramo).",
           "properties": {
             "path": {
               "type": "string"

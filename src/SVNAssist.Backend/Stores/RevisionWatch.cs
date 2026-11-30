@@ -114,7 +114,6 @@ internal sealed class HeadWatcher
         {
             var head = await _fetch(ct);
             Set(head, null);
-            _last = _now();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -130,6 +129,7 @@ internal sealed class HeadWatcher
             Volatile.Write(ref _checking, 0);
         }
 
+        _last = _now(); // anche se fallito: offline, il ritorno su VS non ritenta prima dell'intervallo
         _changed();
         return true;
     }

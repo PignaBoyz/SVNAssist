@@ -173,6 +173,32 @@ public class MergeTests
         public void Dispose() => Changes.Dispose();
     }
 
+    [Theory]
+    [InlineData("mergePreview", false)]
+    [InlineData("mergeAll", true)]
+    public async Task AnteprimaEPreparazione_SiAnnullano(string cmd, bool dirty)
+    {
+        using var f = new Fixture();
+        await f.OpenMergeAsync();
+        if (dirty)
+            f.Svn.Statuses.Add(new SvnFileStatus(@"C:\wc\a.txt", SvnStatusKind.Modified, IsTreeConflict: false));
+        f.Svn.HangDryRun = true;
+        var run = f.LogCmd(cmd);
+        for (var i = 0; i < 200 && f.Svn.Merges.Count == 0; i++)
+            await Task.Delay(10);
+        Assert.True(f.LogSnap.Progress!.Cancellable);
+        Assert.Equal("log", f.LogSnap.Progress.Origin);
+
+        await f.LogCmd("opCancel");
+        await run;
+
+        Assert.Null(f.LogSnap.Progress);
+        Assert.False(f.Merge.Busy);
+        Assert.Null(f.Merge.Result);
+        Assert.Empty(f.Merge.Error);
+        Assert.DoesNotContain(f.Svn.Merges, m => !m.DryRun);
+    }
+
     [Fact]
     public async Task Selettore_ModoMerge_EscludeIlRamoCorrente_OkApreIlLogInModalitaMerge()
     {

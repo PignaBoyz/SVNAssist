@@ -28,6 +28,13 @@ test('dialogo: destinazione dal layout, OK spento senza nome, working copy solo 
   assert.match(U.ops.branchTagHTML(bt({ error: 'esiste già <b>' })), /rp-err[^]*esiste già &lt;b&gt;/);
 });
 
+test('durante la creazione X e Annulla sono disabilitati', () => {
+  const off = b => (U.ops.branchTagHTML(b).match(/<button[^>]*data-cmd="branchTagCancel"[^>]*disabled/g) || []).length;
+  U.ops.btReset(bt());
+  assert.equal(off(bt()), 0);
+  assert.equal(off(bt({ busy: true })), 2);
+});
+
 test('messaggio precompilato e argomenti inviati; "wc" senza modifiche locali ricade su head', () => {
   U.ops.btReset(bt());
   assert.equal(U.ops.btMsg(bt()), 'Crea branch … da trunk');

@@ -80,10 +80,18 @@ namespace SVNAssist.Host
         private int _secs;                                   // secondi del calcolo appena finito (mostrato in verde per qualche istante)
         private bool _justDone;
         private System.Windows.Threading.DispatcherTimer _tick;
+        private System.Threading.CancellationTokenSource _cts;        // blame in corso e richieste che ne dipendono: annullato da Spegni, Dispose e nuovo Load
+        private bool _reload;                                          // salvato durante il calcolo: a calcolo finito si rifa'
+        private int _originLine = -1;                                  // riga di cui si aspetta o si cerca l'origine (-1 = nessuna)
+        private ITextSnapshot _disk;                                   // testo uguale al file su disco (aperto, salvato, ricaricato)
+        private ITextSnapshot _blamed;                                 // testo su disco quando e' partito il blame: le righe di _lines sono sue
+        private System.Windows.Threading.DispatcherTimer _originTimer;
+        private System.Threading.CancellationTokenSource _originCts;
 
         public BlameMargin(IWpfTextView view, ITextDocument doc)
         {
             _view = view; _doc = doc;
+            _disk = doc.IsDirty ? null : doc.TextBuffer.CurrentSnapshot;
             _text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 520 };
             _btn = new Button
             {
@@ -104,6 +112,7 @@ namespace SVNAssist.Host
             Child = _btn;
             _view.Caret.PositionChanged += OnCaret;
             _doc.FileActionOccurred += OnFileAction;
+            _view.Properties[typeof(BlameMargin)] = this;   // per il comando "SVN: Who Changed This Line"
             Render();
         }
 
@@ -123,16 +132,46 @@ namespace SVNAssist.Host
 
         private void Toggle()
         {
+            // margine nato su un documento gia' modificato: senza salvare non si sa quali righe ha il file su disco (_on ancora false: nessun Load doppio)
+            if (!_on && _disk == null) { try { _doc.Save(); } catch (Exception) { } }
             _on = !_on;
             if (_on) Load();
-            else { _revs = null; _lines = null; _messages.Clear(); _origins.Clear(); _loading = false; _justDone = false; StopTick(); }
+            else { Cancel(); _revs = null; _lines = null; _messages.Clear(); _origins.Clear(); _loading = false; _justDone = false; StopTick(); }
             Render();
+        }
+
+        /// <summary>Accende il blame (se e' gia' acceso non fa nulla).</summary>
+        internal void TurnOn() { if (!_on) Toggle(); }
+
+        /// <summary>Ferma tutto quello che il margine ha chiesto al backend (svn compreso).</summary>
+        private void Cancel()
+        {
+            CancelOrigin();
+            var blame = _cts;
+            _cts = null;   // prima si toglie, poi si annulla: chi si risveglia si vede superato
+            blame?.Cancel();
+            _reload = false;
+        }
+
+        private void CancelOrigin()
+        {
+            _originTimer?.Stop();
+            _originTimer = null;
+            var origin = _originCts;
+            _originCts = null;
+            origin?.Cancel();
+            _originLine = -1;
         }
 
         private void Load()
         {
             var pkg = SVNAssistPackage.Instance;
             if (pkg?.Host == null) return;
+            Cancel();
+            _blamed = _disk ?? _doc.TextBuffer.CurrentSnapshot;   // shortcut: se il salvataggio fallisce le righe possono essere sfalsate
+            var cts = _cts = new System.Threading.CancellationTokenSource();
+            var token = cts.Token;
+            _messages.Clear();   // le richieste annullate qui sopra si rifanno (il backend le ha in cache)
             _loading = true; _justDone = false; _t0 = DateTime.UtcNow;
             StartTick();
             Render();
@@ -140,10 +179,11 @@ namespace SVNAssist.Host
             pkg.JoinableTaskFactory.RunAsync(async () =>
             {
                 string raw;
-                try { raw = await pkg.Host.GetBlameAsync(file); }
+                try { raw = await pkg.Host.GetBlameAsync(file, token); }
                 catch (Exception ex) { raw = new JObject { ["error"] = ex.Message }.ToString(); }
                 await pkg.JoinableTaskFactory.SwitchToMainThreadAsync();
-                if (_disposed || !_on) return;
+                if (_disposed || cts != _cts) return;   // spento, chiuso o superato da un calcolo piu' recente
+                if (_reload) { Load(); return; }       // il file e' cambiato nel frattempo: il risultato e' vecchio
                 _loading = false;
                 StopTick();
                 var o = JObject.Parse(raw);
@@ -172,8 +212,12 @@ namespace SVNAssist.Host
 
         private void OnFileAction(object sender, TextDocumentFileActionEventArgs e)
         {
-            // salvato: le righe del file su disco sono cambiate; il blame della BASE resta in cache nel backend, si rifa' solo la mappatura
-            if (_on && (e.FileActionType & FileActionTypes.ContentSavedToDisk) != 0) Load();
+            // salvato o ricaricato (update, revert): le righe del file su disco sono cambiate; il blame della BASE resta in cache nel backend, si rifa' la mappatura
+            if ((e.FileActionType & (FileActionTypes.ContentSavedToDisk | FileActionTypes.ContentLoadedFromDisk)) == 0) return;
+            _disk = _doc.TextBuffer.CurrentSnapshot;
+            if (!_on) return;
+            if (_loading) _reload = true;   // niente secondo calcolo in parallelo
+            else Load();
         }
 
         /// <summary>Riga del cursore (0-based) nel documento.</summary>
@@ -181,6 +225,18 @@ namespace SVNAssist.Host
         {
             var p = _view.Caret.Position.Point.GetPoint(_doc.TextBuffer, PositionAffinity.Successor);
             return p.HasValue ? p.Value.GetContainingLine().LineNumber : -1;
+        }
+
+        /// <summary>La riga del cursore nel testo su cui e' calcolato il blame (0-based); -1 = riga nuova o modificata e non salvata.</summary>
+        private int BlamedLine(int caretLine)
+        {
+            var now = _doc.TextBuffer.CurrentSnapshot;
+            if (_blamed == null || caretLine < 0 || caretLine >= now.LineCount) return -1;
+            if (_blamed.Version == now.Version) return caretLine;
+            // shortcut: una riga nuova identica alla vicina passa per quella; serve un confronto col diff se capita davvero
+            var line = now.GetLineFromLineNumber(caretLine);
+            var old = line.Start.TranslateTo(_blamed, PointTrackingMode.Negative).GetContainingLine();
+            return old.GetText() == line.GetText() ? old.LineNumber : -1;
         }
 
         private void Render()
@@ -198,13 +254,16 @@ namespace SVNAssist.Host
             }
             else if (_lines != null)
             {
-                var line = CaretLine();
-                if (line == _lastLine && !_justDone) return;
-                _lastLine = line;
+                var caret = CaretLine();
+                var line = BlamedLine(caret);   // riga del file su disco: con modifiche non salvate non e' quella del cursore
+                if (_originLine >= 0 && _originLine != line) CancelOrigin();   // il cursore e' andato altrove
+                var key = line >= 0 ? line : -2 - caret;
+                if (key == _lastLine && !_justDone) return;
+                _lastLine = key;
                 var i = line >= 0 && line < _lines.Length ? _lines[line] : -1;
                 if (i < 0 || _revs == null || i >= _revs.Count)
                 {
-                    _text.Text = Loc.T("Riga {0}: modifica locale non committata", line + 1);
+                    _text.Text = line < 0 ? Loc.T("Riga {0}: modifica non salvata", caret + 1) : Loc.T("Riga {0}: modifica locale non committata", caret + 1);
                     _btn.ToolTip = Loc.T("Clic per spegnere il blame. Tasto destro: Show Log della riga.");
                 }
                 else
@@ -214,18 +273,24 @@ namespace SVNAssist.Host
                     var head = string.Format("r{0} · {1} · {2}", rev, (string)r["a"], (string)r["d"]);
                     _text.Text = _messages.TryGetValue(rev, out var m) && m.Length > 0 ? head + " · " + m : head;
                     if (_justDone) _text.Text = Loc.T("Blame pronto ({0} s)", _secs) + " · " + _text.Text;
-                    _btn.ToolTip = Loc.T("Riga {0}: ultima modifica in r{1}. Clic per spegnere il blame. Tasto destro: Show Log della riga.", line + 1, rev);
+                    _btn.ToolTip = Loc.T("Riga {0}: ultima modifica in r{1}. Clic per spegnere il blame. Tasto destro: Show Log della riga.", caret + 1, rev);
                     if (!_messages.ContainsKey(rev)) FetchMessage(rev);
                     // Arrivata per merge? Si mostra chi l'ha scritta davvero (cercato solo per questa riga, poi in cache).
                     if (_origins.TryGetValue(line, out var org))
                     {
-                        if (org != null)
+                        var problem = org == null ? "" : (string)org["p"] ?? "";
+                        if (problem.Length > 0)
+                        {   // non si presenta il merge come autore: si dice che l'origine manca
+                            _text.Text = head + " · " + Loc.T("origine non trovata (merge?)");
+                            _btn.ToolTip = Loc.T("Origine non determinata: {0}", problem) + "\n\n" + Loc.T("Clic per spegnere il blame. Tasto destro: Show Log della riga.");
+                        }
+                        else if (org != null)
                         {
                             var om = (string)org["m"] ?? "";
                             var br = (string)org["b"] ?? "";
                             var brShort = br.Length > 0 ? br.Substring(br.LastIndexOf('/') + 1) : "";
                             var via = (long)org["via"];
-                            _text.Text = string.Format("r{0} · {1} · {2}", (long)org["r"], (string)org["a"], (string)org["d"]) + (brShort.Length > 0 ? " · " + brShort : "") + (om.Length > 0 ? " · " + om : "");
+                            _text.Text = string.Format("r{0} · {1} · {2}", (long)org["r"], (string)org["a"], (string)org["d"]) + ((bool?)org["mg"] == true ? " · " + Loc.T("scritta nel merge") : "") + (brShort.Length > 0 ? " · " + brShort : "") + (om.Length > 0 ? " · " + om : "");
                             var tip = string.Format("r{0} · {1} · {2}", (long)org["r"], (string)org["a"], (string)org["d"]);
                             if (br.Length > 0) tip += "\n" + Loc.T("Ramo: {0}", br);
                             if (via > 0) tip += "\n" + Loc.T("Arrivata con il merge r{0}", via);
@@ -234,25 +299,38 @@ namespace SVNAssist.Host
                             _btn.ToolTip = tip + "\n\n" + Loc.T("Clic per spegnere il blame. Tasto destro: Show Log della riga.");
                         }
                     }
-                    else FetchOrigin(line, rev);
+                    else ScheduleOrigin(line, rev);
                 }
             }
             UpdateLook();
             UpdateInline();
         }
 
+        /// <summary>L'origine si cerca solo se il cursore resta sulla riga: scorrere non lancia una ricerca per ogni riga.</summary>
+        private void ScheduleOrigin(int line, long rev)
+        {
+            if (_originLine == line) return;   // gia' in attesa o in corso
+            CancelOrigin();
+            _originLine = line;
+            var timer = _originTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            timer.Tick += (s, e) => { timer.Stop(); if (timer == _originTimer) FetchOrigin(line, rev); };
+            timer.Start();
+        }
+
         private void FetchOrigin(int line, long rev)
         {
             var pkg = SVNAssistPackage.Instance;
-            if (pkg?.Host == null) return;
-            _origins[line] = null; // una richiesta per riga
+            if (pkg?.Host == null || _disposed || _cts == null) return;
+            var cts = _originCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+            var token = cts.Token;
             var file = _doc.FilePath;
             pkg.JoinableTaskFactory.RunAsync(async () =>
             {
                 string raw;
-                try { raw = await pkg.Host.GetBlameOriginAsync(file, line, rev); } catch (Exception) { raw = string.Empty; }
+                try { raw = await pkg.Host.GetBlameOriginAsync(file, line, rev, token); } catch (Exception) { raw = string.Empty; }
                 await pkg.JoinableTaskFactory.SwitchToMainThreadAsync();
-                if (_disposed || !_on) return;
+                if (_disposed || cts != _originCts) return;   // annullata: la riga resta da cercare
+                _originCts = null; _originLine = -1;
                 _origins[line] = string.IsNullOrWhiteSpace(raw) ? null : JObject.Parse(raw);
                 _lastLine = -1;
                 Render();
@@ -262,15 +340,17 @@ namespace SVNAssist.Host
         private void FetchMessage(long rev)
         {
             var pkg = SVNAssistPackage.Instance;
-            if (pkg?.Host == null) return;
+            var cts = _cts;
+            if (pkg?.Host == null || cts == null) return;
+            var token = cts.Token;
             _messages[rev] = string.Empty; // una richiesta per revisione
             var file = _doc.FilePath;
             pkg.JoinableTaskFactory.RunAsync(async () =>
             {
                 string msg;
-                try { msg = await pkg.Host.GetBlameMessageAsync(file, rev); } catch (Exception) { msg = string.Empty; }
+                try { msg = await pkg.Host.GetBlameMessageAsync(file, rev, token); } catch (Exception) { msg = string.Empty; }
                 await pkg.JoinableTaskFactory.SwitchToMainThreadAsync();
-                if (_disposed || !_on) return;
+                if (_disposed || cts != _cts) return;
                 _messages[rev] = msg ?? string.Empty;
                 _lastLine = -1;
                 Render();
@@ -330,13 +410,17 @@ namespace SVNAssist.Host
         private void ShowLineLog()
         {
             var pkg = SVNAssistPackage.Instance;
+            if (pkg?.Host == null) return;
+            // le righe si calcolano dal file su disco: si salva prima, come il comando dell'editor
+            if (_doc.IsDirty)
+            {
+                try { _doc.Save(); }
+                catch (Exception ex) { _text.Text = ex.Message; return; }
+            }
             var line = CaretLine() + 1;
-            if (pkg?.Host == null || line < 1) return;
+            if (line < 1) return;
             var file = _doc.FilePath;
-            // se l'origine vera e' gia' nota (mostrata nel margine) la si passa: il Log va dritto a quel commit
             var range = line + "-" + line;
-            if (_origins.TryGetValue(line - 1, out var org) && org != null)
-                range += "@" + (long)org["r"] + "," + (long)org["via"];
             pkg.JoinableTaskFactory.RunAsync(() => pkg.Host.RunPathCommandAsync("linelog", new[] { file, range })).FileAndForget("SVNAssist/BlameMargin/LineLog");
         }
 
@@ -350,7 +434,9 @@ namespace SVNAssist.Host
         {
             if (_disposed) return;
             _disposed = true;
+            Cancel();
             StopTick();
+            _view.Properties.RemoveProperty(typeof(BlameMargin));
             _view.Caret.PositionChanged -= OnCaret;
             _doc.FileActionOccurred -= OnFileAction;
         }

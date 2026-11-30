@@ -5,8 +5,8 @@ using System.Xml.Linq;
 namespace SVNAssist.Services;
 
 /// <summary>
-/// "Chi ha toccato la riga" nell'editor: <c>svn blame --xml</c> del file, una volta, poi in cache finche' la revisione della
-/// working copy del file non cambia (update/commit). Le righe del file di lavoro si riportano sulla BASE con il diff locale:
+/// "Chi ha toccato la riga" nell'editor: <c>svn blame --xml</c> del file, una volta, poi in cache finche' il file non cambia
+/// nel repository (o lo si porta su un altro URL). Le righe del file di lavoro si riportano sulla BASE con il diff locale:
 /// quelle aggiunte o modificate e non committate non hanno autore (revisione 0).
 /// Lo usa l'host solo quando l'utente lo accende: nessun lavoro in background.
 /// </summary>
@@ -17,7 +17,7 @@ internal sealed class Blame
 
     private readonly ISvnService _svn;
     private readonly object _lock = new();
-    private readonly Dictionary<string, (long Rev, Line[] Lines)> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (long Rev, Line[] Lines)> _cache = new(StringComparer.Ordinal); // chiave = URL (distingue le maiuscole)
     private readonly Dictionary<(string File, long Rev), string> _messages = new();
     private const int MaxFiles = 16; // file con blame in cache: oltre, si svuota (memoria contenuta)
 
@@ -68,21 +68,7 @@ internal sealed class Blame
     {
         try
         {
-            var info = await _svn.GetInfoAsync(file, ct);
-            Line[] baseLines;
-            lock (_lock)
-                baseLines = _cache.TryGetValue(file, out var c) && c.Rev == info.Revision ? c.Lines : [];
-            if (baseLines.Length == 0)
-            {
-                baseLines = Parse(await _svn.GetBlameXmlAsync(file, ct));
-                lock (_lock)
-                {
-                    if (_cache.Count >= MaxFiles)
-                        _cache.Clear();
-                    _cache[file] = (info.Revision, baseLines);
-                }
-            }
-
+            var baseLines = await BaseLinesAsync(file, ct);
             var working = await File.ReadAllLinesAsync(file, ct);
             var mapped = Map(baseLines, await _svn.GetFileDiffAsync(file, ct), working.Length);
             return ToJson(mapped);
@@ -92,6 +78,29 @@ internal sealed class Blame
             BackendLog.Info("Blame: " + ex.Message);
             return JsonSerializer.Serialize(new { error = ex.Message });
         }
+    }
+
+    /// <summary>
+    /// Blame della BASE del file, in cache per URL + ultima revisione in cui il file e' cambiato: un update che non lo tocca non la
+    /// invalida, uno switch su un altro ramo si'. La usano il margine dell'editor e lo Show Log delle righe.
+    /// shortcut: due richieste contemporanee dello stesso file lanciano due <c>svn blame</c>; unirle se capita davvero.
+    /// </summary>
+    internal async Task<Line[]> BaseLinesAsync(string file, CancellationToken ct)
+    {
+        var info = await _svn.GetInfoAsync(file, ct);
+        var rev = info.LastChangedRev ?? info.Revision;
+        lock (_lock)
+            if (_cache.TryGetValue(info.Url, out var c) && c.Rev == rev)
+                return c.Lines;
+        var lines = Parse(await _svn.GetBlameXmlAsync(file, ct));
+        lock (_lock)
+        {
+            if (_cache.Count >= MaxFiles)
+                _cache.Clear();
+            _cache[info.Url] = (rev, lines);
+        }
+
+        return lines;
     }
 
     internal static string ToJson(Line?[] lines)

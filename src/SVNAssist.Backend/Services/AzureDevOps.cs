@@ -91,6 +91,7 @@ internal sealed record WorkItemInfo(int Id, string Type, string Title, string St
 /// descrizione...
 /// </code>
 /// L'estensione riconosce i work item dal link (<c>/_workitems/edit/N</c>): niente regex su formati scritti a mano.
+/// Collegati sono solo quelli delle intestazioni in cima: i link nel resto del testo (es. messaggi riportati da un merge) non contano.
 /// </summary>
 internal static class WorkItemText
 {
@@ -101,9 +102,21 @@ internal static class WorkItemText
 
     internal static string Header(WorkItemInfo w) => $"{w.Type} {w.Id.ToString(CultureInfo.InvariantCulture)} - {w.Title}\n{w.Url}";
 
-    /// <summary>Work item collegati nel messaggio (dai link), in ordine e senza doppioni.</summary>
+    /// <summary>Tutti i work item citati nel testo (dai link), in ordine e senza doppioni: solo da mostrare, non da modificare.</summary>
     internal static IReadOnlyList<int> IdsIn(string? message)
         => string.IsNullOrEmpty(message) ? [] : EditUrl.Matches(message).Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).Distinct().ToList();
+
+    /// <summary>Work item collegati al commit: solo quelli delle intestazioni in cima al messaggio.</summary>
+    internal static IReadOnlyList<int> LinkedIds(string? message) => IdsIn(HeaderBlock(message ?? string.Empty));
+
+    /// <summary>Righe occupate in cima dalle intestazioni: coppie "Tipo N - titolo" (non vuota) + riga con il link.</summary>
+    private static int HeaderLines(IReadOnlyList<string> lines)
+    {
+        int i = 0;
+        while (i + 1 < lines.Count && lines[i].Trim().Length > 0 && !EditUrl.IsMatch(lines[i]) && EditUrl.IsMatch(lines[i + 1]))
+            i += 2;
+        return i;
+    }
 
     /// <summary>
     /// Aggiunge l'intestazione del work item in cima al messaggio, dopo quelle gia' presenti; se c'e' gia' lo lascia com'e'.
@@ -111,12 +124,10 @@ internal static class WorkItemText
     internal static string WithHeader(string message, WorkItemInfo w)
     {
         message = (message ?? string.Empty).Replace("\r\n", "\n");
-        if (IdsIn(message).Contains(w.Id))
+        if (LinkedIds(message).Contains(w.Id))
             return message;
         var lines = message.Split('\n').ToList();
-        int i = 0; // fine del blocco di intestazioni: coppie "Tipo N - titolo" + riga con il link
-        while (i + 1 < lines.Count && EditUrl.IsMatch(lines[i + 1]) && !EditUrl.IsMatch(lines[i]))
-            i += 2;
+        var i = HeaderLines(lines);
         var head = lines.Take(i).Append(Header(w));
         var body = string.Join("\n", lines.Skip(i)).Trim('\n');
         return string.Join("\n", head) + (body.Length > 0 ? "\n\n" + body : "\n");
@@ -126,10 +137,7 @@ internal static class WorkItemText
     internal static string HeaderBlock(string message)
     {
         var lines = (message ?? string.Empty).Replace("\r\n", "\n").Split('\n');
-        int i = 0;
-        while (i + 1 < lines.Length && EditUrl.IsMatch(lines[i + 1]) && !EditUrl.IsMatch(lines[i]))
-            i += 2;
-        return string.Join("\n", lines.Take(i));
+        return string.Join("\n", lines.Take(HeaderLines(lines)));
     }
 
     /// <summary>
@@ -205,9 +213,11 @@ internal sealed class AzureDevOpsException(HttpStatusCode? status, string messag
 /// Chiamate REST ad Azure DevOps (api-version 7.1) con il token PAT dell'utente (Basic, utente vuoto).
 /// Solo cio' che serve all'estensione: verifica, lettura work item, ricerca dei propri, link, stato, commento.
 /// </summary>
-internal sealed class AzureDevOpsClient(HttpClient http, IAzureTokens? tokens = null)
+internal sealed class AzureDevOpsClient(HttpClient http, IAzureTokens? tokens = null, TimeSpan? timeout = null)
 {
     private readonly IAzureTokens _tokens = tokens ?? new PatTokens();
+    // il client HTTP e' condiviso con l'AI (4 minuti): con la VPN ferma Azure non deve bloccare cosi' a lungo
+    private readonly TimeSpan _timeout = timeout ?? TimeSpan.FromSeconds(15);
 
     private const string Api = "api-version=7.1";
     private static readonly string[] Fields = ["System.Id", "System.WorkItemType", "System.Title", "System.State"];
@@ -225,23 +235,19 @@ internal sealed class AzureDevOpsClient(HttpClient http, IAzureTokens? tokens = 
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         if (spec.Body is not null)
             request.Content = new StringContent(spec.Body.ToJsonString(), Encoding.UTF8, spec.MediaType);
-        HttpResponseMessage resp;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(_timeout);
         try
         {
-            resp = await http.SendAsync(request, ct);
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new AzureDevOpsException(null, Loc.T("Azure DevOps non raggiungibile: {0}", ex.Message));
-        }
-
-        using (resp)
-        {
-            var text = await resp.Content.ReadAsStringAsync(ct);
+            using var resp = await http.SendAsync(request, limit.Token);
+            var text = await resp.Content.ReadAsStringAsync(limit.Token);
             // Un token non valido spesso non da' 401 ma la pagina di accesso (HTML, 203): va trattato come token non valido.
             var html = resp.Content.Headers.ContentType?.MediaType?.Contains("html", StringComparison.OrdinalIgnoreCase) == true;
             if (resp.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.NonAuthoritativeInformation || (resp.IsSuccessStatusCode && html))
+            {
+                _tokens.Invalidate();
                 throw new AzureDevOpsException(HttpStatusCode.Unauthorized, spec.S.Auth == "pat" ? Loc.T("Token PAT non valido o scaduto.") : Loc.T("Accesso non valido o scaduto per questa organizzazione."));
+            }
             if (resp.StatusCode == HttpStatusCode.Forbidden)
                 throw new AzureDevOpsException(resp.StatusCode, spec.S.Auth == "pat" ? Loc.T("Il token PAT non ha il permesso necessario (Work Items: Read & write).") : Loc.T("Il tuo account non ha il permesso necessario su questo progetto."));
             if (resp.StatusCode == HttpStatusCode.NotFound)
@@ -249,6 +255,18 @@ internal sealed class AzureDevOpsClient(HttpClient http, IAzureTokens? tokens = 
             if (!resp.IsSuccessStatusCode)
                 throw new AzureDevOpsException(resp.StatusCode, Loc.T("Azure DevOps ha risposto {0}: {1}", (int)resp.StatusCode, ErrorMessage(text)));
             return text.Length == 0 ? null : JsonNode.Parse(text);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new AzureDevOpsException(null, Loc.T("Azure DevOps non risponde: tempo di attesa scaduto."));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
+        {
+            throw new AzureDevOpsException(null, Loc.T("Azure DevOps non raggiungibile: {0}", ex.Message));
+        }
+        catch (JsonException ex)
+        {
+            throw new AzureDevOpsException(null, Loc.T("Azure DevOps ha dato una risposta non valida: {0}", ex.Message));
         }
     }
 
@@ -276,7 +294,11 @@ internal sealed class AzureDevOpsClient(HttpClient http, IAzureTokens? tokens = 
         var name = user?["providerDisplayName"]?.GetValue<string>() ?? user?["customDisplayName"]?.GetValue<string>();
         // Token sbagliato: risponde come utente anonimo invece che con un errore.
         if (string.IsNullOrEmpty(name) || string.Equals(user?["descriptor"]?.GetValue<string>(), "System:PublicAccess;aad:anonymous", StringComparison.OrdinalIgnoreCase))
+        {
+            _tokens.Invalidate();
             throw new AzureDevOpsException(HttpStatusCode.Unauthorized, Loc.T("Token PAT non valido o scaduto."));
+        }
+
         return name;
     }
 
@@ -387,17 +409,31 @@ internal sealed class AzureDevOpsClient(HttpClient http, IAzureTokens? tokens = 
     /// </summary>
     public async Task AddLinkAsync(AzureSettings s, int id, string url, string comment, CancellationToken ct)
     {
-        var item = await SendAsync(Request(HttpMethod.Get, $"{Proj(s)}/_apis/wit/workitems/{id.ToString(CultureInfo.InvariantCulture)}?$expand=relations&{Api}", s), ct);
-        var ops = new JsonArray();
-        foreach (var i in OurLinks(item).OrderByDescending(i => i))
-            ops.Add(new JsonObject { ["op"] = "remove", ["path"] = "/relations/" + i.ToString(CultureInfo.InvariantCulture) });
-        ops.Add(new JsonObject
+        for (var attempt = 1; ; attempt++)
         {
-            ["op"] = "add",
-            ["path"] = "/relations/-",
-            ["value"] = new JsonObject { ["rel"] = "Hyperlink", ["url"] = url, ["attributes"] = new JsonObject { ["comment"] = comment } },
-        });
-        await PatchAsync(s, id, ops, ct);
+            var item = await SendAsync(Request(HttpMethod.Get, $"{Proj(s)}/_apis/wit/workitems/{id.ToString(CultureInfo.InvariantCulture)}?$expand=relations&{Api}", s), ct);
+            var ops = new JsonArray();
+            // le rimozioni sono per indice: se il work item cambia tra lettura e scrittura Azure rifiuta tutto, invece di togliere un link altrui
+            if (item?["rev"] is { } rev)
+                ops.Add(new JsonObject { ["op"] = "test", ["path"] = "/rev", ["value"] = rev.DeepClone() });
+            foreach (var i in OurLinks(item).OrderByDescending(i => i))
+                ops.Add(new JsonObject { ["op"] = "remove", ["path"] = "/relations/" + i.ToString(CultureInfo.InvariantCulture) });
+            ops.Add(new JsonObject
+            {
+                ["op"] = "add",
+                ["path"] = "/relations/-",
+                ["value"] = new JsonObject { ["rel"] = "Hyperlink", ["url"] = url, ["attributes"] = new JsonObject { ["comment"] = comment } },
+            });
+            try
+            {
+                await PatchAsync(s, id, ops, ct);
+                return;
+            }
+            catch (AzureDevOpsException ex) when (attempt == 1 && ex.Status is HttpStatusCode.PreconditionFailed or HttpStatusCode.Conflict)
+            {
+                // cambiato nel frattempo: si rilegge e si riprova una volta
+            }
+        }
     }
 
     /// <summary>Indici (in relations) dei link scritti da SVNAssist.</summary>

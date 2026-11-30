@@ -68,7 +68,7 @@ test('avanzamento merge: "Applico rN (k di TOT)", barra a revisioni, gruppo appl
   const one = { ...base, step: { label: 'r14043', first: 4, last: 4, done: 3, total: 7 } };
   assert.deepEqual(validate(contract('log-state.schema.json').properties.progress, one, contract('log-state.schema.json')), []);
   let h = U.ops.progressHTML(one);
-  assert.match(h, /<b>Applico r14043 \(4 di 7\)<\/b>/); assert.match(h, /<progress class="obar det" max="7" value="3"/); assert.match(h, /3 di 7 revisioni applicate/);
+  assert.match(h, /<b id="ops-phase">Applico r14043 \(4 di 7\)<\/b>/); assert.match(h, /<progress class="obar det" max="7" value="3"/); assert.match(h, /3 di 7 revisioni applicate/);
   h = U.ops.progressHTML({ ...base, step: { label: 'r14041-r14090', first: 3, last: 52, done: 2, total: 420 } });
   assert.match(h, /Applico r14041-r14090 \(3-52 di 420\)/);
   assert.match(h, /Si ferma al termine del passaggio in corso/);

@@ -33,6 +33,13 @@ internal sealed class WizardStore
 
     internal const string ModeAi = "ai", ModePrereq = "prereq", AiRowId = "ai";
 
+    /// <summary>Valore di <c>key</c> in <c>wizardSetAuth</c> che cancella la chiave salvata (vuoto = non cambiare).</summary>
+    internal const string ClearKey = "__clear__";
+
+    // Controlli in corso (il ricontrollo automatico non se ne sovrappone un altro) e provider con una chiave salvata.
+    private int _checking;
+    private string _keyProvider = string.Empty;
+
     private bool _open, _fromGenerate, _busy, _authOk, _ghInstalled;
     private string _mode = ModeAi;
     private int _step = 1;
@@ -99,7 +106,8 @@ internal sealed class WizardStore
                 _step == 2 || _mode == ModePrereq ? _items : [], auth, _authOk, _authDetail, _endpoint,
                 _step == 4 ? _models : [], _model, CanNextLocked(),
                 _step == 4 && _modelsLoading, _step == 4 ? _modelsUpdated : string.Empty, _step == 4 ? _modelsNote : string.Empty, _step == 4 && _modelsError,
-                _step == 4 ? _modelsAccount : string.Empty, _step == 4 ? _modelsSource : string.Empty, _step == 4 ? _modelSaved : string.Empty);
+                _step == 4 ? _modelsAccount : string.Empty, _step == 4 ? _modelsSource : string.Empty, _step == 4 ? _modelSaved : string.Empty,
+                _provider.Length > 0 && _keyProvider == _provider);
         }
     }
 
@@ -137,7 +145,7 @@ internal sealed class WizardStore
         }
 
         _prereq.Feedback = string.Empty;
-        await RefreshAsync(ct);
+        await CheckNowAsync(ct);
         Changed?.Invoke();
     }
 
@@ -177,7 +185,7 @@ internal sealed class WizardStore
     internal async Task NextAsync(CancellationToken ct)
     {
         if (_step is 2 or 3)
-            await RefreshAsync(ct);
+            await CheckNowAsync(ct);
         int step;
         lock (_lock)
         {
@@ -192,7 +200,7 @@ internal sealed class WizardStore
 
         Changed?.Invoke();
         if (step < 4)
-            await RefreshAsync(ct);
+            await CheckNowAsync(ct);
         else
             await LoadModelsAsync(force: false, ct);
     }
@@ -235,7 +243,7 @@ internal sealed class WizardStore
         _prereq.Feedback = string.Empty;
         Changed?.Invoke();
         await LoadModelsAsync(force: true, ct);
-        await RefreshAsync(ct); // per "Indietro": stato di prerequisiti e accesso
+        await CheckNowAsync(ct); // per "Indietro": stato di prerequisiti e accesso
     }
 
     /// <summary>
@@ -266,7 +274,7 @@ internal sealed class WizardStore
 
         _prereq.Feedback = string.Empty;
         Changed?.Invoke();
-        await RefreshAsync(ct);
+        await CheckNowAsync(ct);
         if (id is "copilot" or "claudecode")
             await LoginAsync(ct);
     }
@@ -387,8 +395,28 @@ internal sealed class WizardStore
         }
     }
 
+    /// <summary>
+    /// Ricontrollo chiesto da fuori (timer, focus, "Ricontrolla"): saltato se un controllo e' gia' in corso.
+    /// I passaggi interni usano <see cref="CheckNowAsync"/>, che parte sempre (es. dopo aver salvato o cancellato la chiave).
+    /// shortcut: salta anche il ricontrollo da "impostazioni cambiate" se arriva durante un controllo; accodarlo se si vede stato vecchio.
+    /// </summary>
+    internal Task RefreshAsync(CancellationToken ct) => Volatile.Read(ref _checking) > 0 ? Task.CompletedTask : CheckNowAsync(ct);
+
     /// <summary>Rilegge prerequisiti e accesso del provider scelto (senza toccare le impostazioni salvate).</summary>
-    internal async Task RefreshAsync(CancellationToken ct)
+    private async Task CheckNowAsync(CancellationToken ct)
+    {
+        Interlocked.Increment(ref _checking);
+        try
+        {
+            await ReadStateAsync(ct);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _checking);
+        }
+    }
+
+    private async Task ReadStateAsync(CancellationToken ct)
     {
         string provider, mode;
         lock (_lock)
@@ -431,6 +459,13 @@ internal sealed class WizardStore
         };
         var install = InstallIds(provider);
         var auth = snapshot.Items.FirstOrDefault(i => i.Id == authId);
+        var savedKey = provider switch
+        {
+            "claude" => await _settings.GetAnthropicApiKeyAsync(ct),
+            "openai" => await _settings.GetAiApiKeyAsync(ct),
+            "gemini" => await _settings.GetGeminiApiKeyAsync(ct),
+            _ => string.Empty,
+        };
 
         lock (_lock)
         {
@@ -443,6 +478,7 @@ internal sealed class WizardStore
                 ? Loc.T("Il login a Claude Code non si può verificare da qui: se non l'hai mai fatto, aprilo e digita /login.")
                 : auth?.Detail ?? string.Empty;
             _endpoint = endpoint;
+            _keyProvider = string.IsNullOrWhiteSpace(savedKey) ? string.Empty : provider;
         }
 
         Changed?.Invoke();
@@ -470,7 +506,7 @@ internal sealed class WizardStore
             }
 
             await _prereq.RunActionAsync(id, primary, ct, rows);
-            await RefreshAsync(ct);
+            await CheckNowAsync(ct);
         }
         finally
         {
@@ -499,7 +535,7 @@ internal sealed class WizardStore
             await _prereq.LaunchAsync(ConsoleCommand.InstallGitHubCli, Loc.T("Si è aperto un terminale con l'installazione di GitHub CLI: al termine premi di nuovo Accedi (se gh non viene trovato, riavvia VS)."));
     }
 
-    /// <summary>Passo 3: salva la chiave (Claude API) o endpoint e chiave (OpenAI-compatibile). Valori vuoti = non cambiare.</summary>
+    /// <summary>Passo 3: salva la chiave (Claude API) o endpoint e chiave (OpenAI-compatibile). Valori vuoti = non cambiare, <see cref="ClearKey"/> = cancella la chiave.</summary>
     internal async Task SetAuthAsync(string endpoint, string key, CancellationToken ct)
     {
         string provider;
@@ -524,9 +560,9 @@ internal sealed class WizardStore
                 "claude" => SettingDefinitions.AnthropicApiKey,
                 "gemini" => SettingDefinitions.GeminiApiKey,
                 _ => SettingDefinitions.AiApiKey,
-            }, key, ct);
+            }, key == ClearKey ? string.Empty : key, ct);
 
-        await RefreshAsync(ct);
+        await CheckNowAsync(ct);
     }
 
     /// <summary>

@@ -88,6 +88,16 @@ namespace SVNAssist.Host
         /// <summary>Valore di <see cref="SvnAssistOptions.ToDictionary"/> nel formato di TrySet ("true"/"false", numeri invarianti).</summary>
         private static string Current(Dictionary<string, string> d, string key) => d.TryGetValue(key, out var v) ? v ?? "" : "";
 
+        /// <summary>Valori normalizzati di tutte le chiavi di <see cref="Map"/> (ToDictionary non ha le ultime tre).</summary>
+        private static Dictionary<string, string> Values(SvnAssistOptions o)
+        {
+            var d = o.ToDictionary();
+            d["showSccGlyphs"] = o.ShowSccGlyphs ? "true" : "false";
+            d["nextChangeShortcut"] = o.NextChangeShortcut ?? "";
+            d["previousChangeShortcut"] = o.PreviousChangeShortcut ?? "";
+            return d;
+        }
+
         /// <summary>
         /// Copia i valori di Unified Settings nelle opzioni in memoria. true se qualcosa e' cambiato (allora il chiamante
         /// salva e avvisa: lingua, tema, backend).
@@ -97,11 +107,7 @@ namespace SVNAssist.Host
             ThreadHelper.ThrowIfNotOnUIThread();
             ISettingsReader reader;
             try { reader = _unified.GetReader(); } catch (Exception ex) { Log.Write("Unified Settings, lettura: " + ex.Message); return false; }
-            var now = o.ToDictionary();
-            now["showSccGlyphs"] = o.ShowSccGlyphs ? "true" : "false";
-            now["nextChangeShortcut"] = o.NextChangeShortcut ?? "";
-            now["previousChangeShortcut"] = o.PreviousChangeShortcut ?? "";
-            var changed = false;
+            var before = Values(o);
             foreach (var m in Map)
             {
                 string value;
@@ -138,10 +144,11 @@ namespace SVNAssist.Host
                     continue;
                 }
 
-                if (!string.Equals(Current(now, m.Key), value, StringComparison.Ordinal) && o.TrySet(m.Key, value))
-                    changed = true;
+                o.TrySet(m.Key, value);
             }
-            return changed;
+            // Confronto tra valori normalizzati: un modello vuoto o uno spazio in piu' non sono una modifica.
+            var after = Values(o);
+            return Map.Any(m => !string.Equals(Current(before, m.Key), Current(after, m.Key), StringComparison.Ordinal));
         }
 
         /// <summary>Una modifica fatta dal pannello (menu Tema, procedure guidate...) va anche in Unified Settings, cosi' Tools > Options la mostra.</summary>
@@ -177,10 +184,7 @@ namespace SVNAssist.Host
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             if (_store.PropertyExists(StateCollection, MigratedFlag)) return;
-            var now = o.ToDictionary();
-            now["showSccGlyphs"] = o.ShowSccGlyphs ? "true" : "false";
-            now["nextChangeShortcut"] = o.NextChangeShortcut ?? "";
-            now["previousChangeShortcut"] = o.PreviousChangeShortcut ?? "";
+            var now = Values(o);
             try
             {
                 var writer = _unified.GetWriter("SVNAssist");

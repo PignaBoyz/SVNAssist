@@ -77,6 +77,27 @@ public class ChangesStoreTests
 
     private static string Full(string relative) => Path.Combine(Wc, relative);
 
+    [Fact]
+    public async Task Avvio_IPrerequisitiLenti_NonRitardanoIlPrimoStatus()
+    {
+        using var release = new ManualResetEventSlim();
+        var settings = new StubSettings();
+        var svn = new FakeSvnService();
+        svn.Statuses.Add(new SvnFileStatus(Full("a.cs"), SvnStatusKind.Modified, IsTreeConflict: false));
+        var probes = new PrerequisiteProbes { FindSvn = () => { release.Wait(TimeSpan.FromSeconds(10)); return "svn"; } };
+        settings.WorkingCopy = Wc;
+        using var store = new ChangesStore(settings, svn, new FakeAiFactory(), new NoopAiPrompt(), new FakeDialogs(), new FakeHost(),
+            new PrereqStore(new PrerequisitesService(settings, probes)));
+
+        await store.OnReadyAsync(Ct);
+        for (var i = 0; i < 300 && store.SccStates().Count == 0; i++)
+            await Task.Delay(10);
+        var loaded = store.SccStates().Count;
+        release.Set();
+
+        Assert.Equal(1, loaded);
+    }
+
     // ── Stato e sezioni ──────────────────────────────────────────────
 
     [Fact]

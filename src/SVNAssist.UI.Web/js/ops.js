@@ -20,21 +20,34 @@
 
   // Merge a passaggi: "Applico r14041 (3 di 7)" oppure, per un gruppo applicato in un colpo, "Applico r14041-r14060 (3-22 di 420)"
   O.stepText = s => s.first === s.last ? t('Applico {0} ({1} di {2})', s.label, s.first, s.total) : t('Applico {0} ({1}-{2} di {3})', s.label, s.first, s.last, s.total);
-  O.progressHTML = p => {
+  const cancelHint = op => op === 'merge' ? t('Si ferma al termine del passaggio in corso: le revisioni già applicate restano e il merge si può continuare')
+    : op === 'commit' ? t('Ferma svn: il commit potrebbe essere già arrivato sul server')
+    : op === 'copy' ? t('Ferma svn: la copia potrebbe essere già sul server')
+    : op === 'check' ? t('Ferma svn: la working copy non viene modificata') : t('Ferma svn: la working copy può restare a metà');
+  const parts = p => {
     const step = p.running && p.step ? p.step : null;
     const done = !p.running, det = !done && (step ? step.total > 0 : p.total > 0); // totale stimato da svn diff --summarize: barra vera (<progress>, niente style inline per la CSP)
-    const bar = det ? (step ? `<progress class="obar det" max="${step.total}" value="${Math.min(step.done, step.total)}" aria-label="${esc(p.title)}"></progress>`
-      : `<progress class="obar det" max="${p.total}" value="${Math.min(p.processed, p.total)}" aria-label="${esc(p.title)}"></progress>`)
-      : `<div class="obar${done ? (p.ok ? ' ok' : ' err') : ''}" role="progressbar" aria-label="${esc(p.title)}"${done ? ' aria-valuenow="100" aria-valuemin="0" aria-valuemax="100"' : ''}><i></i></div>`;
     const idle = !done && !det && !p.processed;   // svn non ha ancora scritto nulla (legge la storia dal server): niente "0 elementi", testo onesto
     const counts = idle ? '' : `<span class="muted">${step ? t('{0} di {1} revisioni applicate', step.done, step.total) : det ? t('{0} di circa {1} elementi', p.processed, p.total) : t('{0} elementi elaborati', p.processed)}</span>` + (p.conflicts ? ` <span class="chip fail">${U.icon('warn')}${t('{0} in conflitto', p.conflicts)}</span>` : '');
-    const lines = p.lines.length ? `<ul class="olines" id="ops-lines" tabindex="0" aria-label="${esc(t('Righe di notifica di svn'))}">${p.omitted ? `<li class="ol i"><span class="st"></span><span class="pt muted">${esc(t('… altre righe precedenti non mostrate'))}</span></li>` : ''}${p.lines.map(O.lineHTML).join('')}</ul>`
-      : `<div class="olines empty muted">${esc(done ? t('Nessun output da svn') : t('svn sta preparando l\'operazione (legge la storia dal server) e non ha ancora scritto nulla: le righe compaiono man mano. La barra in movimento indica che è al lavoro.'))}</div>`;
+    const items = p.lines.length ? `${p.omitted ? `<li class="ol i"><span class="st"></span><span class="pt muted">${esc(t('… altre righe precedenti non mostrate'))}</span></li>` : ''}${p.lines.map(O.lineHTML).join('')}` : '';
+    const lines = items ? `<ul class="olines" id="ops-lines" tabindex="0" aria-label="${esc(t('Righe di notifica di svn'))}">${items}</ul>`
+      : `<div class="olines empty muted">${esc(done ? t('Nessun output da svn') : ['commit', 'copy', 'check'].includes(p.op) ? t('svn è al lavoro e non ha ancora scritto nulla. La barra in movimento indica che l\'operazione è in corso.') : t('svn sta preparando l\'operazione (legge la storia dal server) e non ha ancora scritto nulla: le righe compaiono man mano. La barra in movimento indica che è al lavoro.'))}</div>`;
+    const phase = esc(done ? (p.cancelled ? t('Operazione annullata') : p.ok ? t('Completato') : t('Operazione non riuscita')) : step ? O.stepText(step) : p.phase);
+    const value = step ? Math.min(step.done, step.total) : Math.min(p.processed, p.total);
+    return { step, done, det, phase, counts, items, lines, value };
+  };
+  // shell = solo l'ossatura (senza fase, contatori, righe e valore): finche' non cambia, O.render aggiorna solo quelle parti.
+  O.progressHTML = (p, shell) => {
+    const x = parts(p), { step, done, det } = x;
+    const v = k => shell ? '' : x[k];
+    const bar = det ? (step ? `<progress class="obar det" max="${step.total}" value="${v('value')}" aria-label="${esc(p.title)}"></progress>`
+      : `<progress class="obar det" max="${p.total}" value="${v('value')}" aria-label="${esc(p.title)}"></progress>`)
+      : `<div class="obar${done ? (p.ok ? ' ok' : ' err') : ''}" role="progressbar" aria-label="${esc(p.title)}"${done ? ' aria-valuenow="100" aria-valuemin="0" aria-valuemax="100"' : ''}><i></i></div>`;
     const summary = done ? `<div class="${p.cancelled ? 'rp-err warnb' : p.ok ? (p.conflicts || p.warnings ? 'rp-err warnb' : 'osum ok') : 'rp-err'}" role="alert">${U.icon(p.ok && !p.conflicts && !p.warnings ? 'check' : p.ok || p.cancelled ? 'warn' : 'x')}<span>${esc(p.summary)}</span></div>` : '';
     return `<div class="wiz-scrim"><div class="wiz ops" role="dialog" aria-modal="true" aria-labelledby="ops-t"><div class="wiz-h"><h3 id="ops-t" tabindex="-1">${esc(p.title)}</h3></div>` +
-      `<div class="wiz-b"><div class="ophase">${done ? '' : '<span class="spin" aria-hidden="true"></span>'}<b>${esc(done ? (p.cancelled ? t('Operazione annullata') : p.ok ? t('Completato') : t('Operazione non riuscita')) : step ? O.stepText(step) : p.phase)}</b><span class="fill"></span>${counts}</div>${bar}${lines}${summary}</div>` +
+      `<div class="wiz-b"><div class="ophase">${done ? '' : '<span class="spin" aria-hidden="true"></span>'}<b id="ops-phase">${v('phase')}</b><span class="fill"></span><span id="ops-count">${v('counts')}</span></div>${bar}<div id="ops-out">${v('lines')}</div>${summary}</div>` +
       `<div class="wiz-f"><span class="muted">${done ? '' : esc(t('Operazione in corso: la finestra si sblocca da sola al termine.'))}</span><span class="fill"></span>` +
-      (p.cancellable ? U.btn('btn', p.cancelling ? t('Annullamento…') : t('Annulla'), 'x', 'opCancel', null, p.op === 'merge' ? t('Si ferma al termine del passaggio in corso: le revisioni già applicate restano e il merge si può continuare') : t('Ferma svn: la working copy può restare a metà'), p.cancelling ? 'disabled' : '') : '') +
+      (p.cancellable ? U.btn('btn', p.cancelling ? t('Annullamento…') : t('Annulla'), 'x', 'opCancel', null, cancelHint(p.op), p.cancelling ? 'disabled' : '') : '') +
       (done ? (p.actions || []).map(a => U.btn('btn', a.label, null, a.cmd, a.cmd === 'progressClose' ? { conflicts: false } : null)).join('') : '') +
       (done && p.conflicts ? U.btn('btn', t('Apri i conflitti'), 'diff', 'progressClose', { conflicts: true }, t('Chiude e porta in primo piano Changes, sezione Conflitti')) : '') +
       (done && !(p.actions || []).some(a => a.cmd === 'progressClose') ? U.btn('btn primary', t('Chiudi'), null, 'progressClose', { conflicts: false }, t('Chiude la finestra')) : '') + `</div></div></div>`;
@@ -134,7 +147,7 @@
   O.branchTagHTML = b => {
     const tag = bt.kind === 'tag', dest = '^/' + (tag ? b.tags : b.branches) + '/' + (bt.name.trim() || '…'), off = b.busy ? 'disabled' : '';
     const rd = (grp, v, cur, label, hint) => `<label class="ock"><input type="radio" id="bt-${grp}-${v}" name="bt-${grp}" data-bt="${grp}" value="${v}" ${cur === v ? 'checked' : ''} ${off}><span><b>${esc(label)}</b>${hint ? `<small class="muted">${esc(hint)}</small>` : ''}</span></label>`;
-    return `<div class="wiz-scrim"><div class="wiz" role="dialog" aria-modal="true" aria-labelledby="ops-t"><div class="wiz-h"><h3 id="ops-t" tabindex="-1">SVN Branch/Tag</h3><span class="fill"></span>${U.btn('ib', '', 'x', 'branchTagCancel', null, t('Annulla (Esc)'))}</div><div class="wiz-b">` +
+    return `<div class="wiz-scrim"><div class="wiz" role="dialog" aria-modal="true" aria-labelledby="ops-t"><div class="wiz-h"><h3 id="ops-t" tabindex="-1">SVN Branch/Tag</h3><span class="fill"></span>${U.btn('ib', '', 'x', 'branchTagCancel', null, t('Annulla (Esc)'), off)}</div><div class="wiz-b">` +
       `<p class="muted">${esc(t('Crea sul server una copia di {0} (r{1}).', b.from, b.rev))}</p>` +
       `<div class="bt-row">${rd('kind', 'branch', bt.kind, t('Branch'))}${rd('kind', 'tag', bt.kind, t('Tag'))}</div>` +
       `<label for="bt-name">${esc(t('Nome'))}</label><input id="bt-name" type="text" autocomplete="off" spellcheck="false" placeholder="${esc(t('es. feature-x'))}" value="${esc(bt.name)}" ${off}>` +
@@ -147,7 +160,7 @@
         `<p class="muted small">${esc(t('Collega il ramo alla feature: il collegamento entra nel tuo primo commit sul ramo, e al rientro completo ti proporrà di chiuderla.'))}</p>` : '') +
       `<label class="ock"><input id="bt-sw" type="checkbox" data-bt="sw" ${bt.sw ? 'checked' : ''} ${off}><span><b>${esc(tag ? t('Passa subito al nuovo tag') : t('Passa subito al nuovo branch'))}</b></span></label>` +
       (b.error ? `<div class="rp-err" role="alert">${U.icon('warn')}<span>${esc(b.error)}</span></div>` : '') +
-      `</div><div class="wiz-f">${U.btn('btn ghost', t('Annulla'), null, 'branchTagCancel', null, t('Chiude senza creare nulla'))}<span class="fill"></span>` +
+      `</div><div class="wiz-f">${U.btn('btn ghost', t('Annulla'), null, 'branchTagCancel', null, t('Chiude senza creare nulla'), off)}<span class="fill"></span>` +
       `<button type="button" class="btn primary" data-bt-ok ${O.btValid(b) ? '' : 'disabled'} title="${esc(t('Crea la copia sul server (svn copy)'))}">${U.icon('branch')}<span>${b.busy ? esc(t('Creazione…')) : esc(t('Crea'))}</span></button></div></div></div>`;
   };
 
@@ -161,6 +174,20 @@
     `</div><div class="wiz-f"><button type="button" class="btn ghost" data-sh-cancel title="${esc(t('Chiude senza mettere da parte nulla'))}"><span>${esc(t('Annulla'))}</span></button><span class="fill"></span>` +
     `<button type="button" class="btn primary" data-sh-ok title="${esc(t('Salva la patch nello shelve'))}">${U.icon('check')}<span>Shelve</span></button></div></div></div>`;
 
+  // Nuove righe di svn: si toccano solo righe, contatori, fase e valore, cosi' l'animazione non riparte e il focus resta dov'e'.
+  function patch(box, p) {
+    const x = parts(p), q = s => box.querySelector(s), old = q('#ops-lines'), bar = q('progress.obar');
+    U.setHTML(q('#ops-phase'), x.phase); U.setHTML(q('#ops-count'), x.counts);
+    if (bar) bar.value = x.value;
+    if (!!old !== !!x.items) q('#ops-out').innerHTML = x.lines;   // prima riga: il segnaposto diventa l'elenco
+    else if (old) {
+      const top = old.scrollTop, stick = top + old.clientHeight >= old.scrollHeight - 8;
+      if (U.setHTML(old, x.items)) old.scrollTop = stick ? old.scrollHeight : top;
+      return;
+    }
+    const l = q('#ops-lines'); if (l) l.scrollTop = l.scrollHeight;
+  }
+
   // Un solo contenitore (#ops) per vista; inert/modal-open sull'app li imposta la vista.
   O.render = (box, st, view = 'changes') => {
     if (st.progress && st.progress.origin && st.progress.origin !== view && !sh) {   // avviata dall'altra vista: striscia, niente blocco
@@ -170,7 +197,10 @@
     }
     const open = !!(st.progress || st.switchWarn || st.cleanup || st.commitWarn || st.incoming || st.branchTag || sh), was = !!box.__open, a = document.activeElement;
     const kind = st.progress ? 'p' : st.switchWarn ? 'w' : st.cleanup ? 'c' : st.commitWarn ? 'k' : st.incoming ? 'i' : st.branchTag ? 'b' : sh ? 's' : '';
-    if (open && (!was || box.__kind !== kind)) { if (kind === 'c') O.resetCleanup(); if (kind === 'b') O.btReset(st.branchTag); if (!was) box.__prev = a; }
+    if (open && (!was || box.__kind !== kind)) { if (kind === 'c') O.resetCleanup(); if (kind === 'b' && !(box.__st && box.__st.branchTag)) O.btReset(st.branchTag); /* di ritorno dall'avanzamento (errore di svn copy) i campi restano */ if (!was) box.__prev = a; }
+    const shell = st.progress ? O.progressHTML(st.progress, true) : '';
+    if (kind === 'p' && was && box.__kind === 'p' && box.__shell === shell) { patch(box, st.progress); box.__st = st; return true; }
+    box.__shell = shell;
     const btId = kind === 'b' && was && box.contains(a) ? a.id : '', btCaret = btId && 'selectionStart' in a ? a.selectionStart : 0;
     const lines = box.querySelector('#ops-lines'), stick = !lines || lines.scrollTop + lines.clientHeight >= lines.scrollHeight - 8, top = lines ? lines.scrollTop : 0;
     const focusKey = box.contains(a) ? (a.dataset && (a.dataset.ock || ('opsOk' in a.dataset ? 'ok' : ''))) : '';
@@ -213,7 +243,7 @@
       O.render(box, getState());
     });
     box.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'bt-name' || e.target.id === 'bt-rev')) { e.preventDefault(); btOk(); } });
-    // Annulla alla pressione: le righe di svn ridisegnano la finestra tra mousedown e mouseup e il click andrebbe perso (il backend annulla una volta sola).
+    // Annulla alla pressione: un ridisegno della finestra tra mousedown e mouseup farebbe perdere il click (il backend annulla una volta sola).
     box.addEventListener('pointerdown', e => { const b = e.target.closest('[data-cmd="opCancel"]'); if (b && !b.disabled && e.button === 0) U.bridge.send('opCancel'); });
     document.addEventListener('keydown', e => {
       if (!box.__open) return; const st = getState();

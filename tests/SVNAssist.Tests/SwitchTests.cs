@@ -605,6 +605,89 @@ public class SwitchTests
         Assert.Equal(["cleanup"], f.Svn.SwitchLog);
     }
 
+    private static async Task Until(Func<bool> condition)
+    {
+        for (var i = 0; i < 200 && !condition(); i++)
+            await Task.Delay(10);
+        Assert.True(condition());
+    }
+
+    [Theory]
+    [InlineData("update")]
+    [InlineData("switch")]
+    public async Task AnnullatoNelCalcoloDelTotale_NienteCleanupNePendingSwitch(string op)
+    {
+        using var f = new Fixture();
+        f.Svn.HangCount = true;
+        if (op == "switch")
+            await f.Cmd("switchOpen");
+        var run = op == "switch" ? f.Cmd("switchOk", new { name = "tags/1.0" }) : f.Cmd("update");
+        await Until(() => f.Svn.Counts > 0);
+
+        await f.Cmd("opCancel");
+        await run;
+
+        Assert.True(f.State.Progress!.Cancelled);
+        Assert.Contains("non ha modificato", f.State.Progress.Summary);
+        Assert.Empty(f.Svn.SwitchLog);   // ne' switch ne' cleanup
+        Assert.Equal(0, f.Svn.Updates);
+        Assert.NotEqual("switchResume", f.State.Status.Action?.Cmd);
+    }
+
+    [Fact]
+    public async Task BranchTag_AnnullatoDuranteSvnCopy_NienteSwitch()
+    {
+        using var f = new Fixture();
+        f.Svn.HangCopy = true;
+        await f.Cmd("branchTagOpen", new { kind = "branch" });
+        var run = f.Cmd("branchTagOk", new { kind = "branch", name = "nuovo", message = "m", source = "head", rev = "", @switch = true });
+        await Until(() => f.Svn.Copies.Count > 0);
+        Assert.True(f.State.Progress!.Cancellable);
+
+        await f.Cmd("opCancel");
+        await run;
+
+        Assert.True(f.State.Progress!.Cancelled);
+        Assert.Contains("potrebbe essere già sul server", f.State.Progress.Summary);
+        Assert.Empty(f.Svn.SwitchLog);
+        Assert.Null(f.State.BranchTag);
+    }
+
+    [Fact]
+    public async Task Commit_Annullato_MessaggioConservato_NienteCleanup()
+    {
+        using var f = new Fixture();
+        f.Svn.Statuses.Add(new SvnFileStatus(@"C:\wc\a.cs", SvnStatusKind.Modified));
+        f.Svn.CommitGate = new TaskCompletionSource();
+        f.Dialogs.AskResult = true;
+        await f.Store.RefreshAsync(Ct);
+        await f.Cmd("setCommitText", new { text = "messaggio" });
+        var run = f.Cmd("commit");
+        await Until(() => f.State.Progress is { Cancellable: true });
+        await Task.Delay(100); // arriva a svn commit
+
+        await f.Cmd("opCancel");
+        await run;
+
+        Assert.True(f.State.Progress!.Cancelled);
+        Assert.Contains("controlla nel Log", f.State.Progress.Summary);
+        Assert.Equal("messaggio", f.Store.CommitMessage.Text);
+        Assert.Empty(f.Svn.SwitchLog);
+    }
+
+    [Fact]
+    public void DisableCancel_AnnullaNonHaPiuEffetto()
+    {
+        var p = new OperationProgress();
+        var token = p.Begin("update", "t", "f");
+
+        p.DisableCancel();
+
+        Assert.False(p.Cancel());
+        Assert.False(token.IsCancellationRequested);
+        Assert.False(p.GetSnapshot()!.Cancellable);
+    }
+
     [Fact]
     public async Task Switch_Interrotto_SiRicordaAncheDopoIlRiavvio()
     {

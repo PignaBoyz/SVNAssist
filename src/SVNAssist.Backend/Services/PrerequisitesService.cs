@@ -86,13 +86,13 @@ internal static class AiProviderGuide
     {
         "copilot" => Loc.T("GitHub Copilot non è utilizzabile.\n\n{0}\n\nVuoi aprire la pagina di GitHub Copilot?", Requirements("copilot")),
         "claudecode" => Loc.T("Claude Code non è utilizzabile.\n\n{0}\n\nVuoi aprire la documentazione di Claude Code?", Requirements("claudecode")),
-        "claude" => Loc.T("Claude API non è utilizzabile.\n\n{0}\nInserisci la chiave in Tools > Options > SVNAssist > Anthropic API Key.\n\nVuoi aprire la pagina per creare la API key Anthropic?", Requirements("claude")),
-        "gemini" => Loc.T("Gemini non è utilizzabile.\n\n{0}\nIncolla la chiave in Tools > Options > SVNAssist > API key Gemini.\n\nVuoi aprire la pagina per creare la API key di Google AI Studio?", Requirements("gemini")),
-        "openai" => Loc.T("Il provider OpenAI-compatibile non è utilizzabile.\n\n{0}\nIncolla la chiave in Tools > Options > SVNAssist > AI API Key.\n\nVuoi aprire la pagina per creare il token GitHub gratuito?", Requirements("openai")),
+        "claude" => Loc.T("Claude API non è utilizzabile.\n\n{0}\nInserisci la chiave nella procedura guidata (Extensions > SVNAssist > Change AI Provider).\n\nVuoi aprire la pagina per creare la API key Anthropic?", Requirements("claude")),
+        "gemini" => Loc.T("Gemini non è utilizzabile.\n\n{0}\nIncolla la chiave nella procedura guidata (Extensions > SVNAssist > Change AI Provider).\n\nVuoi aprire la pagina per creare la API key di Google AI Studio?", Requirements("gemini")),
+        "openai" => Loc.T("Il provider OpenAI-compatibile non è utilizzabile.\n\n{0}\nIncolla la chiave nella procedura guidata (Extensions > SVNAssist > Change AI Provider).\n\nVuoi aprire la pagina per creare il token GitHub gratuito?", Requirements("openai")),
         _ => Loc.T("Nessun provider AI trovato per generare i commit. Basta UNA di queste opzioni:\n\n" +
                    "• GitHub Copilot o GitHub CLI: esegui 'gh auth login'\n" +
                    "• Claude: installa Claude Code e fai login, oppure inserisci una Anthropic API Key\n" +
-                   "• Gratis: crea un token GitHub e incollalo in Tools > Options > SVNAssist > AI API Key\n\n" +
+                   "• Gratis: crea un token GitHub e incollalo nella procedura guidata (Extensions > SVNAssist > Change AI Provider)\n\n" +
                    "Vuoi aprire la pagina per creare il token GitHub gratuito?"),
     };
 }
@@ -270,7 +270,7 @@ internal sealed class PrerequisitesService
 
         var settingsKey = await _settings.GetAnthropicApiKeyAsync(ct);
         var envKey = _probes.ReadEnvironment("ANTHROPIC_API_KEY");
-        var anthropicKeySource = !string.IsNullOrWhiteSpace(settingsKey) ? "Tools > Options"
+        var anthropicKeySource = !string.IsNullOrWhiteSpace(settingsKey) ? Loc.T("salvata in SVNAssist")
             : !string.IsNullOrWhiteSpace(envKey) ? Loc.T("variabile ANTHROPIC_API_KEY") : null;
 
         var apiKey = await _settings.GetAiApiKeyAsync(ct);
@@ -278,9 +278,9 @@ internal sealed class PrerequisitesService
 
         var geminiSettingsKey = await _settings.GetGeminiApiKeyAsync(ct);
         var geminiEnvKey = _probes.ReadEnvironment("GEMINI_API_KEY") ?? _probes.ReadEnvironment("GOOGLE_API_KEY");
-        var geminiKeySource = !string.IsNullOrWhiteSpace(geminiSettingsKey) ? "Tools > Options"
+        var geminiKeySource = !string.IsNullOrWhiteSpace(geminiSettingsKey) ? Loc.T("salvata in SVNAssist")
             : !string.IsNullOrWhiteSpace(geminiEnvKey) ? Loc.T("variabile GEMINI_API_KEY")
-            : provider == "gemini" && !string.IsNullOrWhiteSpace(apiKey) ? "Tools > Options" : null;
+            : provider == "gemini" && !string.IsNullOrWhiteSpace(apiKey) ? Loc.T("chiave del provider OpenAI-compatibile") : null;
 
         var usable = new List<string>();
         // Copilot serve il login GitHub (token): senza, non è utilizzabile nemmeno se scelto esplicitamente.
@@ -333,7 +333,7 @@ internal sealed class PrerequisitesService
 
             new(PrerequisiteIds.AnthropicKey, GroupAi, "Anthropic API Key", anthropicKeySource is not null,
                 anthropicKeySource is null ? Loc.T("nessuna chiave") : Loc.T("chiave disponibile ({0})", anthropicKeySource),
-                Loc.T("Incolla la chiave in Tools > Options > SVNAssist > Anthropic API Key,\n" +
+                Loc.T("Incolla la chiave nella procedura guidata (Extensions > SVNAssist > Change AI Provider),\n" +
                       "oppure imposta la variabile d'ambiente ANTHROPIC_API_KEY e riavvia Visual Studio.")),
 
             new(PrerequisiteIds.CopilotRuntime, GroupAi, Loc.T("Runtime GitHub Copilot (~100 MB)"), copilotInstalled,
@@ -343,14 +343,14 @@ internal sealed class PrerequisitesService
                 copilotInstalled ? null : Loc.T("Scarica ora (~100 MB)")),
 
             new(PrerequisiteIds.OpenAiKey, GroupAi, Loc.T("API key / token (OpenAI-compatibile)"), openAiKeyOk,
-                !string.IsNullOrWhiteSpace(apiKey) ? Loc.T("chiave in Tools > Options")
+                !string.IsNullOrWhiteSpace(apiKey) ? Loc.T("chiave salvata in SVNAssist")
                     : openAiKeyOk ? Loc.T("token GitHub rilevato (GitHub Models)") : Loc.T("nessuna chiave né token GitHub."),
-                Loc.T("Con GitHub Models (default) basta il login GitHub (gh auth login) oppure un token da incollare in\n" +
-                      "Tools > Options > SVNAssist > AI API Key. Per OpenAI/Azure incolla la loro API key (a pagamento).")),
+                Loc.T("Con GitHub Models (default) basta il login GitHub (gh auth login) oppure un token da incollare nella\n" +
+                      "procedura guidata (Extensions > SVNAssist > Change AI Provider). Per OpenAI/Azure incolla la loro API key (a pagamento).")),
 
             new(PrerequisiteIds.GeminiKey, GroupAi, Loc.T("API key Gemini"), geminiKeySource is not null,
                 geminiKeySource is null ? Loc.T("nessuna chiave") : Loc.T("chiave disponibile ({0})", geminiKeySource),
-                Loc.T("Incolla la chiave in Tools > Options > SVNAssist > API key Gemini,\n" +
+                Loc.T("Incolla la chiave nella procedura guidata (Extensions > SVNAssist > Change AI Provider),\n" +
                       "oppure imposta la variabile d'ambiente GEMINI_API_KEY e riavvia Visual Studio.")),
         };
 

@@ -2,6 +2,42 @@
 
 Elenco delle modifiche di SVNAssist per versione, dalla più recente alla più vecchia. I nomi di pulsanti, menu e finestre sono quelli dell'interfaccia, in inglese.
 
+## 0.8.1 (2026-11-30)
+
+Contenuti: operazioni annullabili, blame e Show Log delle righe, correzioni di Azure DevOps.
+
+Installazione: sostituisce la 0.8.0.
+
+### Modifiche
+
+- **Show Log delle righe: catena dei merge.** Prima: sotto il merge che aveva toccato le righe comparivano le revisioni unite. Ora: se l'ultima modifica è un merge, si risale a catena fino alla prima revisione che ha modificato la riga senza essere un merge, già selezionata con il suo diff; se la riga è stata scritta nel merge stesso o l'origine non viene trovata, il messaggio lo dice.
+  - Il pulsante **Mostra tutta la storia** cerca tutte le revisioni delle righe; sui file grandi può richiedere minuti e si interrompe con **Annulla ricerca**.
+  - Il filtro del Log non si applica allo Show Log delle righe.
+- **Who Changed This Line.** Prima: si apriva una finestra con il risultato. Ora: **SVN: Who Changed This Line** accende il blame nell'editor.
+- **Collegamento dei rami Azure DevOps.** Prima: i collegamenti stavano tutti nel file `.svnassist`. Ora: ogni ramo ha il proprio file nascosto `.svnassist-…`; il vecchio file viene ancora letto.
+  - Dopo un rientro il ramo di destinazione contiene anche i file dei rami uniti.
+- **Merge parziale.** La voce di menu **SVN Merge parziale…** non c'è più: la cartella si sceglie con **Solo una cartella…** nel selettore di **SVN Merge**.
+- **Tab Azure.** Compare solo con l'integrazione attiva; si configura da **Collega Azure DevOps…**.
+
+### Correzioni
+
+- **Collega la revisione.** Prima: il link alla revisione veniva aggiunto anche togliendo la spunta. Ora: la scelta viene rispettata.
+- **Work item nei messaggi di merge.** Prima: ogni link a un work item nel testo del commit riceveva link, commento e stato. Ora: valgono solo i work item nell'intestazione in cima al messaggio; un link incollato senza la riga del titolo sopra non collega.
+- **Stato dopo il commit.** Prima: lo stato scelto veniva applicato a tutti i work item del messaggio. Ora: solo all'ultimo collegato, quello per cui è stato scelto.
+- **Conflitto sul file dei collegamenti.** Prima: il rientro di un secondo ramo poteva dare un conflitto sul file nascosto. Ora: i rami scrivono file diversi.
+- **Azure lento o non raggiungibile.** Prima: il Log restava in caricamento anche per minuti. Ora: il Log compare subito le richieste ad Azure DevOps scadono dopo 15 secondi e l'accesso con Azure CLI dopo 60 al massimo.
+- **Azure: testo e scelte.** Prima: potevano andare persi il testo scritto durante la ricerca e il token digitato, il tasto Invio poteva scegliere un suggerimento superato, **Prepara la chiusura** poteva riaprire un work item chiuso e le richieste di accesso si ripetevano. Ora: corretto.
+- **Blame annullabile.** Prima: spegnendo il blame o chiudendo l'editor la ricerca continuava, e ogni riga attraversata dal cursore ne avviava un'altra. Ora: si ferma, e l'autore originale viene cercato solo quando il cursore resta sulla riga.
+- **Blame e Show Log: attese ripetute.** Prima: il Log ricalcolava il blame già fatto nell'editor e per righe non committate leggeva tutta la storia del file. Ora: il blame viene riusato e per le righe non committate la risposta è immediata.
+- **Blame con modifiche non salvate.** Prima: poteva mostrare l'autore di un'altra riga. Ora: segue le righe salvate, segnala le righe modificate e si aggiorna quando il file cambia su disco. Accendendo il blame (anche con **SVN: Who Changed This Line**) o aprendo il Log dal blame, un file con modifiche non salvate può essere salvato.
+- **Annulla nelle operazioni lunghe.** Prima: commit, creazione di branch o tag, preparazione e anteprima del merge e caricamento del Log non si potevano interrompere, e **Annulla** in **Branch/Tag** chiudeva la finestra mentre la copia proseguiva. Ora: si interrompono; per commit e copie interrotti dopo l'invio viene chiesto di controllare nel Log.
+- **Update annullato.** Prima: annullando durante il conteggio partiva un cleanup, e l'Update avviato dal Log non mostrava **Annulla** nel Log. Ora: corretto.
+- **Messaggi di stato.** Prima: annullamenti e avvisi comparivano come successi e sparivano dopo pochi secondi. Ora: restano, con il relativo pulsante.
+- **Lingua dal menu.** Prima: la scelta tornava indietro. Ora: resta.
+- **Chiavi e token.** Prima: una chiave API o un token salvati non si potevano cancellare. Ora: **Cancella chiave** e **Cancella token** nelle procedure guidate.
+- **Rallentamenti.** Prima: i controlli dei prerequisiti ritardavano il primo elenco delle modifiche, e le opzioni potevano essere salvate di nuovo a ogni ritorno su Visual Studio. Ora: corretto.
+- **Tema chiaro.** Prima: le tab e le schede Azure usavano i colori del tema scuro. Ora: seguono il tema.
+
 ## 0.8.0 (2026-11-30)
 
 Contenuti: Show Log per le righe selezionate, blame nell'editor, Azure DevOps facoltativo, merge parziale, Update a una revisione dal Log, opzioni di Visual Studio 2026.

@@ -2,6 +2,7 @@
 // File condiviso: incluso come <Compile Include="..\Shared\RpcContract.cs" Link="RpcContract.cs" /> da entrambi i progetti.
 // I payload UI sono le stringhe JSON del protocollo docs/ui-protocol.md: l'host fa solo relay, non le interpreta.
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace SVNAssist.Rpc
@@ -38,15 +39,15 @@ namespace SVNAssist.Rpc
         /// <summary>
         /// "Chi ha toccato la riga" (blame acceso nell'editor): JSON <c>{"revs":[{"r","a","d"}],"lines":[indice in revs | -1]}</c>,
         /// lines[i] = riga i+1 del file su disco (-1 = modifica locale non committata), oppure <c>{"error":"..."}</c>.
-        /// Il backend tiene il blame in cache finche' la revisione del file non cambia.
+        /// Il backend tiene il blame in cache finche' il file non cambia nel repository. Annullare <paramref name="ct"/> ferma svn.
         /// </summary>
-        Task<string> GetBlameAsync(string file);
+        Task<string> GetBlameAsync(string file, CancellationToken ct);
 
         /// <summary>Prima riga del messaggio di una revisione del file (per il testo del blame), "" se non disponibile.</summary>
-        Task<string> GetBlameMessageAsync(string file, long revision);
+        Task<string> GetBlameMessageAsync(string file, long revision, CancellationToken ct);
 
         /// <summary>Se la riga <paramref name="line"/> (0-based) del blame e' arrivata per merge: <c>{"r":..,"a":..,"d":..,"m":..,"via":..}</c> con chi l'ha scritta davvero; "" se non e' un merge o non si trova.</summary>
-        Task<string> GetBlameOriginAsync(string file, int line, long revision);
+        Task<string> GetBlameOriginAsync(string file, int line, long revision, CancellationToken ct);
 
         /// <summary>Visual Studio e' diventata l'applicazione attiva (true) o ha perso il primo piano (false): il controllo delle nuove revisioni si ferma in secondo piano.</summary>
         Task IdeActiveChangedAsync(bool active);
@@ -54,12 +55,6 @@ namespace SVNAssist.Rpc
         /// <summary>Stato SVN dei percorsi non "normali" della working copy aperta (percorso completo -> nome di SvnStatusKind), dalla cache in memoria di Changes: per i glifi di Solution Explorer.</summary>
         Task<Dictionary<string, string>> GetSccStatesAsync();
 
-        /// <summary>
-        /// Modelli AI realmente disponibili per un provider (copilot | claudecode | claude | openai | gemini), come JSON
-        /// <c>{provider, source: live|cache|fallback, updated, account, error, models:[{id,label,cost}]}</c>. Cache datata di 24 ore:
-        /// forceRefresh la ignora. La UI web non lo usa (passa dai comandi wizard*): serve all'host, ad esempio per le Options.
-        /// </summary>
-        Task<string> ListAiModelsAsync(string provider, bool forceRefresh);
 
         /// <summary>Metto in pausa o riprendo il refresh automatico del file system (es. durante Build o caricamento solution in VS).</summary>
         Task SetAutoRefreshPausedAsync(bool paused);

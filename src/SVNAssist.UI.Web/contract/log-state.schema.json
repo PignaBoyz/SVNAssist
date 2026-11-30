@@ -727,7 +727,10 @@
             "switch",
             "merge",
             "update",
-            "cleanup"
+            "cleanup",
+            "commit",
+            "copy",
+            "check"
           ]
         },
         "title": {
@@ -793,7 +796,7 @@
         },
         "cancellable": {
           "type": "boolean",
-          "description": "Mostra Annulla (opCancel): switch, merge, update mentre girano; mai per il cleanup."
+          "description": "Mostra Annulla (opCancel): tutte tranne il cleanup, mentre svn gira."
         },
         "warnings": {
           "type": "boolean",
@@ -888,6 +891,13 @@
         "dark"
       ],
       "description": "Tema della sola finestra Log: same = come le altre finestre SVNAssist."
+    },
+    "lineLog": {
+      "enum": [
+        "quick",
+        "full"
+      ],
+      "description": "Il Log mostra la storia di righe: quick = solo chi le ha scritte (si offre \"Mostra tutta la storia\"); full = tutta la storia. Assente nel log normale."
     },
     "current": {
       "type": "integer",

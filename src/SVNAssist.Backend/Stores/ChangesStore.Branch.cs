@@ -5,7 +5,7 @@ using SVNAssist.Services;
 namespace SVNAssist.Stores;
 
 /// <summary>
-/// Ramo collegato a un work item di Azure DevOps (file nascosto <c>.svnassist</c>, vedi <see cref="BranchLinks"/>):
+/// Ramo collegato a un work item di Azure DevOps (un file nascosto per ramo, vedi <see cref="BranchLinks"/>):
 /// collegamento alla creazione del ramo o dopo, avviso se la feature e' chiusa, proposta di chiusura al rientro completo del ramo.
 /// Niente commit apposta: il file cambiato entra nel primo commit dell'utente.
 /// </summary>
@@ -20,13 +20,17 @@ internal sealed partial class ChangesStore
             return BranchLinks.PathOf(_branchUrl ?? string.Empty, _repoRoot ?? string.Empty);
     }
 
-    /// <summary>Il file <c>.svnassist</c> della radice e' cambiato e non ancora committato.</summary>
+    /// <summary>
+    /// Il file del ramo corrente e' cambiato e non ancora committato. Quelli di altri rami (arrivati con un merge) e il vecchio
+    /// <c>.svnassist</c> sono file come gli altri.
+    /// </summary>
     private ChangeEntry? BranchFileEntry()
     {
         var wc = WorkingCopyPath;
-        if (string.IsNullOrWhiteSpace(wc))
+        var path = CurrentBranchPath();
+        if (string.IsNullOrWhiteSpace(wc) || path.Length == 0)
             return null;
-        var f = Path.Combine(wc, BranchLinks.FileName);
+        var f = Path.Combine(wc, BranchLinks.FileNameFor(path));
         lock (_stateLock)
             return _entries.FirstOrDefault(e => string.Equals(e.FullPath, f, StringComparison.OrdinalIgnoreCase)
                 && e.Status is SvnStatusKind.Added or SvnStatusKind.Modified);
@@ -43,11 +47,17 @@ internal sealed partial class ChangesStore
             var path = CurrentBranchPath();
             if (string.IsNullOrWhiteSpace(wc) || path.Length == 0)
                 return;
-            var link = BranchLinks.For(BranchLinks.Read(wc), path);
-            if (_pendingBranchLinks.TryRemove(path, out var wanted) && link.Role == BranchRole.None)
+            var link = BranchLinks.For(BranchLinks.Read(wc, path), path);
+            if (_pendingBranchLinks.TryGetValue(path, out var wanted))
             {
-                await WriteBranchLinkAsync(wanted, ct);
-                return; // il refresh dopo la scrittura richiama questo metodo
+                // si toglie solo dopo la scrittura riuscita (file non versionato = "svn add" fallito: si riprova)
+                if (link.Role == BranchRole.None || IsUnversioned(Path.Combine(wc, BranchLinks.FileNameFor(path))))
+                {
+                    await WriteBranchLinkAsync(wanted, ct);
+                    return; // il refresh dopo la scrittura richiama questo metodo
+                }
+
+                _pendingBranchLinks.TryRemove(path, out _);
             }
 
             await Azure.SetBranchAsync(link, BranchFileEntry() is not null, ct);
@@ -58,19 +68,26 @@ internal sealed partial class ChangesStore
         }
     }
 
-    /// <summary>Scrive la riga del ramo nel file (nascosto), lo aggiunge a svn se nuovo, poi refresh. Nessun commit.</summary>
+    /// <summary>Scrive il file (nascosto) del ramo, lo aggiunge a svn se nuovo, poi refresh. Nessun commit.</summary>
     private async Task WriteBranchLinkAsync(BranchLink link, CancellationToken ct)
     {
         var wc = WorkingCopyPath;
-        var isNew = BranchLinks.Write(wc, BranchLinks.With(BranchLinks.Read(wc), link));
-        if (isNew)
-            await _svnService.AddAsync([Path.Combine(wc, BranchLinks.FileName)], ct);
+        var file = Path.Combine(wc, BranchLinks.FileNameFor(link.Path));
+        if (BranchLinks.Write(wc, link) || IsUnversioned(file))
+            await _svnService.AddAsync([file], ct);
+        _pendingBranchLinks.TryRemove(link.Path, out _);
         await RefreshAsync(ct, reloadBranch: false, link.Role switch
         {
             BranchRole.WorkItem => Loc.T("Ramo collegato al work item {0}: il collegamento entra nel tuo prossimo commit.", link.WorkItem),
             BranchRole.Release => Loc.T("Ramo segnato come ramo di rilascio: entra nel tuo prossimo commit."),
             _ => Loc.T("Ramo scollegato: entra nel tuo prossimo commit."),
         });
+    }
+
+    private bool IsUnversioned(string file)
+    {
+        lock (_stateLock)
+            return _entries.Any(e => e.Status == SvnStatusKind.Unversioned && string.Equals(e.FullPath, file, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Comando <c>azBranchSet</c>: role = workitem (con id) | release | none.</summary>
@@ -125,14 +142,16 @@ internal sealed partial class ChangesStore
                 return;
             var wc = WorkingCopyPath;
             var srcPath = "/" + sourcePath.Trim('/');
-            var src = BranchLinks.For(await _svnService.CatAsync(sourceUrl.TrimEnd('/') + "/" + BranchLinks.FileName, ct), srcPath);
+            var root = sourceUrl.TrimEnd('/') + "/";
+            var legacy = await _svnService.CatAsync(root + BranchLinks.LegacyFileName, ct);
+            var src = BranchLinks.For(legacy + "\n" + await _svnService.CatAsync(root + BranchLinks.FileNameFor(srcPath), ct), srcPath);
             if (src.Role != BranchRole.WorkItem)
                 return;
             if ((await _svnService.GetEligibleRevisionsAsync(wc, sourceUrl, ct)).Count > 0)
                 return; // merge di singole revisioni: il ramo non e' rientrato tutto
             var here = CurrentBranchPath();
             var origin = "/" + ((await _svnService.GetCopySourceAsync(sourceUrl, ct)) ?? string.Empty).Trim('/');
-            var release = BranchLinks.For(BranchLinks.Read(wc), here).Role == BranchRole.Release;
+            var release = BranchLinks.For(BranchLinks.Read(wc, here), here).Role == BranchRole.Release;
             if (!string.Equals(origin, here, StringComparison.Ordinal) && !release)
                 return;
             await Azure.ProposeMergeCloseAsync(src.WorkItem, srcPath.Split('/').Last(), here.Split('/').Last(), ct);

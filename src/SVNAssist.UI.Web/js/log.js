@@ -70,7 +70,12 @@
         U.btn('btn sm', t('Chiudi merge'), 'x', 'mergeClose', null, t('Torna al log della working copy')) + `</div>`;
       return `<form class="wc" id="logform"><label for="logp">Working copy</label><input id="logp" type="text" value="${esc(s.path)}" placeholder="${esc(t('C:\\percorso\\della\\working copy'))}" spellcheck="false">` +
         `<button class="btn" type="submit" title="${esc(t('Carica le ultime revisioni (svn log)'))}">${U.icon('refresh')}<span>${t('Carica log')}</span></button>` +
-        `</form>` + U.logHTML.filter(s) + U.logHTML.opts(s);
+        `</form>` + (s.lineLog ? U.logHTML.line(s) : U.logHTML.filter(s)) + U.logHTML.opts(s);   // nella storia delle righe il filtro non vale
+    },
+    line(s) {
+      if (s.lineLog !== 'quick' || s.loading) return '';
+      const hint = t('Legge tutta la storia del file: sui file grandi può richiedere minuti (si può annullare).');
+      return `<div class="lo">${U.btn('btn sm', t('Mostra tutta la storia'), null, 'logLineFull', null, hint)}<span class="muted small">${esc(hint)}</span></div>`;
     },
     filter(s) {
       const f = s.filter || {}, on = !!(f.author || f.text || f.path || f.from || f.to);

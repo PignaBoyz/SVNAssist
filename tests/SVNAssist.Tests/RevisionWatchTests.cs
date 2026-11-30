@@ -157,6 +157,32 @@ public class RevisionWatchTests
     }
 
     [Fact]
+    public async Task Watcher_Offline_IlRitornoSuVsNonRitentaPrimaDellIntervallo()
+    {
+        var now = new DateTime(2026, 1, 1);
+        var fetches = 0;
+        var sleeping = new SemaphoreSlim(0);
+        var w = new HeadWatcher(_ => { fetches++; throw new InvalidOperationException("offline"); }, () => false, _ => Task.FromResult(5), () => { },
+            (_, ct) => { sleeping.Release(); return Task.Delay(Timeout.Infinite, ct); }, () => now);
+        using var stop = new CancellationTokenSource();
+        var run = w.RunAsync(stop.Token);
+        Assert.True(await sleeping.WaitAsync(TimeSpan.FromSeconds(5)));
+
+        w.SetActive(false);
+        w.SetActive(true);
+        Assert.False(await sleeping.WaitAsync(TimeSpan.FromMilliseconds(200)));   // nessun nuovo giro
+        Assert.Equal(1, fetches);
+
+        now = now.AddMinutes(6);
+        w.SetActive(true);
+        Assert.True(await sleeping.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(2, fetches);
+
+        stop.Cancel();
+        await run;
+    }
+
+    [Fact]
     public async Task Watcher_Ciclo_OccupatoRiprovaPresto_NonFraNMinuti()
     {
         var p = new Probe { Busy = true, StopAfterWaits = 1 };

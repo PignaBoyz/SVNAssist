@@ -22,7 +22,7 @@ using Task = System.Threading.Tasks.Task;
 namespace SVNAssist.Host
 {
     [PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-    [InstalledProductRegistration("SVNAssist", "SVN integration with AI commit messages", "0.8.0")]
+    [InstalledProductRegistration("SVNAssist", "SVN integration with AI commit messages", "0.8.1")]
     [Guid(Ids.PackageGuid)]
     [ProvideMenuResource("Menus.ctmenu", 1)]
     [ProvideToolWindow(typeof(ChangesToolWindow), Style = VsDockStyle.Tabbed, Window = ToolWindowGuids80.SolutionExplorer, Orientation = ToolWindowOrientation.Left)]
@@ -251,7 +251,7 @@ namespace SVNAssist.Host
             Add(Ids.CmdApplyPatch, () => Host.SendCommandAsync("changes", "applyPatch", null));
             Add(Ids.CmdRevertSel, RevertSelectedAsync);
             Add(Ids.CmdLineLog, ShowLogSelectedLinesAsync);
-            Add(Ids.CmdWhoTouched, WhoTouchedLineAsync);
+            Add(Ids.CmdWhoTouched, TurnOnBlameAsync);
             Add(Ids.CmdNextChange, () => DiffNavigateAsync(true));
             Add(Ids.CmdPrevChange, () => DiffNavigateAsync(false));
 
@@ -447,33 +447,24 @@ namespace SVNAssist.Host
         }
 
         /// <summary>
-        /// "SVN: Who Changed This Line": risposta al volo per la riga del cursore (blame del file, in cache nel backend),
-        /// senza accendere il blame nella barra dell'editor. Dal messaggio si puo' aprire il Show Log della riga.
+        /// "SVN: Who Changed This Line": accende il blame dell'editor attivo (stesso margine della barra in basso: avanzamento,
+        /// Spegni, autore vero delle righe arrivate per merge).
         /// </summary>
-        private async Task WhoTouchedLineAsync()
+        private async Task TurnOnBlameAsync()
         {
-            var (file, from, _, _) = await ActiveSelectionAsync();
-            if (string.IsNullOrEmpty(file)) { await MessageAsync(Loc.T("Nessun file aperto nell'editor.")); return; }
-            var raw = await Host.GetBlameAsync(file);
+            var view = await ActiveTextViewAsync();
+            if (view == null) { await MessageAsync(Loc.T("Nessun file aperto nell'editor.")); return; }
+            if (view.Properties.TryGetProperty(typeof(BlameMargin), out BlameMargin margin)) margin.TurnOn();
+            else await MessageAsync(Loc.T("Blame non disponibile in questo editor: apri un file di una working copy SVN."));
+        }
+
+        /// <summary>Vista di testo attiva dell'editor; null se non c'e'.</summary>
+        private async Task<IWpfTextView> ActiveTextViewAsync()
+        {
             await JoinableTaskFactory.SwitchToMainThreadAsync();
-            var o = Newtonsoft.Json.Linq.JObject.Parse(raw);
-            if (o["error"] != null) { await MessageAsync(Loc.T("Blame non disponibile: {0}", (string)o["error"])); return; }
-            var lines = o["lines"]?.ToObject<int[]>() ?? new int[0];
-            var revs = o["revs"] as Newtonsoft.Json.Linq.JArray;
-            var i = from >= 1 && from <= lines.Length ? lines[from - 1] : -1;
-            string text;
-            if (i < 0 || revs == null || i >= revs.Count)
-                text = Loc.T("Riga {0}: modifica locale non committata", from);
-            else
-            {
-                var r = revs[i];
-                var rev = (long)r["r"];
-                var msg = await Host.GetBlameMessageAsync(file, rev);
-                await JoinableTaskFactory.SwitchToMainThreadAsync();
-                text = Loc.T("Riga {0}: ultima modifica in r{1}", from, rev) + "\n" + (string)r["a"] + " · " + (string)r["d"] + (string.IsNullOrEmpty(msg) ? "" : "\n\n" + msg);
-            }
-            if (PromptDialog.Show(text, new[] { Loc.T("Show Log di questa riga"), "OK" }) == 0)
-                await Host.RunPathCommandAsync("linelog", new[] { file, from + "-" + from });
+            if (!(await GetServiceAsync(typeof(SVsTextManager)) is IVsTextManager tm) || tm.GetActiveView(1, null, out var vsView) != VSConstants.S_OK || vsView == null) return null;
+            if (!(await GetServiceAsync(typeof(SComponentModel)) is IComponentModel cm)) return null;
+            return cm.GetService<IVsEditorAdaptersFactoryService>()?.GetWpfTextView(vsView);
         }
 
         /// <summary>File e righe selezionate (1-based; senza selezione la riga del cursore) della vista di testo attiva; file null se non c'e'.</summary>
@@ -514,11 +505,8 @@ namespace SVNAssist.Host
         /// </summary>
         private async Task DiffNavigateAsync(bool next)
         {
-            await JoinableTaskFactory.SwitchToMainThreadAsync();
-            if (!(await GetServiceAsync(typeof(SVsTextManager)) is IVsTextManager tm) || tm.GetActiveView(1, null, out var vsView) != VSConstants.S_OK || vsView == null) return;
-            if (!(await GetServiceAsync(typeof(SComponentModel)) is IComponentModel cm)) return;
-            var view = cm.GetService<IVsEditorAdaptersFactoryService>()?.GetWpfTextView(vsView);
-            if (view == null) return;
+            var view = await ActiveTextViewAsync();
+            if (view == null || !(await GetServiceAsync(typeof(SComponentModel)) is IComponentModel cm)) return;
 
             bool moved;
             var viewer = cm.GetService<IWpfDifferenceViewerFactoryService>().TryGetViewerForTextView(view);
@@ -548,6 +536,7 @@ namespace SVNAssist.Host
             await JoinableTaskFactory.SwitchToMainThreadAsync();
             Options.UiLanguage = value;
             Options.SaveSettingsToStorage();
+            Unified?.Write("uiLanguage", value);   // senza, al ritorno su VS torna il valore di Tools > Options
             Host.OnLanguageChanged();
         }
 

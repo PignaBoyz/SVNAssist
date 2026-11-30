@@ -160,7 +160,7 @@ internal sealed class FakeSvnService : ISvnService
     {
         if (CommitGate is not null)
 #pragma warning disable VSTHRD003 // il gate è di proprietà del test
-            await CommitGate.Task;
+            await CommitGate.Task.WaitAsync(ct);
 #pragma warning restore VSTHRD003
 
         if (CommitError is not null)
@@ -249,19 +249,33 @@ internal sealed class FakeSvnService : ISvnService
     public SvnLogFilter? LastLogFilter { get; private set; }
     public List<SvnLogPath> LogPaths { get; } = [];
 
+    public int LogCalls { get; private set; }
+    /// <summary>Se impostato, il log restituisce queste voci (con eventuali revisioni unite).</summary>
+    public IReadOnlyList<SvnLogEntry>? LogResult { get; set; }
+    /// <summary>Se impostato, il log resta in attesa di questo task (ignora l'annullamento, come uno svn che risponde in ritardo).</summary>
+    public Task? LogGate { get; set; }
+
     public Task<IReadOnlyList<SvnLogEntry>> GetLogAsync(string targetPath, int maxEntries, SvnLogFilter filter, CancellationToken ct)
     {
+        LogCalls++;
         LogRequestedLimit = maxEntries;
         LastLogFilter = filter;
         IReadOnlyList<SvnLogEntry> list = Enumerable.Range(1, Math.Min(maxEntries, LogEntryCount))
             .Select(i => new SvnLogEntry(i, "u", DateTimeOffset.UnixEpoch, $"m{i}", LogPaths.ToList())).ToList();
-        return Task.FromResult(list);
+        list = LogResult ?? list;
+        return LogGate is { } gate ? gate.ContinueWith(_ => list, TaskScheduler.Default) : Task.FromResult(list);
     }
 
     /// <summary>Testo restituito da <see cref="GetLogWithDiffAsync"/> (output di svn log --diff).</summary>
     public string LogWithDiff { get; set; } = string.Empty;
 
-    public Task<string> GetLogWithDiffAsync(string filePath, CancellationToken ct) => Task.FromResult(LogWithDiff);
+    public int LogWithDiffCalls { get; private set; }
+
+    public Task<string> GetLogWithDiffAsync(string filePath, CancellationToken ct)
+    {
+        LogWithDiffCalls++;
+        return Task.FromResult(LogWithDiff);
+    }
 
     public string? CopySource { get; set; }
 
@@ -272,10 +286,13 @@ internal sealed class FakeSvnService : ISvnService
     public string BlameXml { get; set; } = "<blame><target/></blame>";
     public int BlameCalls { get; private set; }
 
+    /// <summary>Se impostato, risponde al posto di <see cref="BlameXml"/> (errori, attese annullabili).</summary>
+    public Func<CancellationToken, Task<string>>? BlameHandler { get; set; }
+
     public Task<string> GetBlameXmlAsync(string filePath, CancellationToken ct)
     {
         BlameCalls++;
-        return Task.FromResult(BlameXml);
+        return BlameHandler?.Invoke(ct) ?? Task.FromResult(BlameXml);
     }
 
     public Task<string> GetRepositoryRootAsync(string target, CancellationToken ct) => Task.FromResult("file:///repo");
@@ -296,7 +313,17 @@ internal sealed class FakeSvnService : ISvnService
     public Task<IReadOnlyList<SvnChange>> GetChangedBetweenAsync(string target, long fromRevision, long toRevision, CancellationToken ct)
         => Task.FromResult<IReadOnlyList<SvnChange>>(Changed.ToList());
 
-    public Task<string> GetDiffAsync(string targetPath, long revision, CancellationToken ct) => Task.FromResult("diff");
+    public List<long> DiffRevisions { get; } = [];
+
+    /// <summary>Se impostato, risponde al posto di "diff" (attese annullabili).</summary>
+    public Func<long, CancellationToken, Task<string>>? DiffHandler { get; set; }
+
+    public Task<string> GetDiffAsync(string targetPath, long revision, CancellationToken ct)
+    {
+        lock (DiffRevisions)
+            DiffRevisions.Add(revision);
+        return DiffHandler?.Invoke(revision, ct) ?? Task.FromResult("diff");
+    }
 
     public Task<string> GetDiffForAiAsync(IReadOnlyList<string> paths, string? workingCopyPath, CancellationToken ct)
     {
@@ -331,6 +358,7 @@ internal sealed class FakeSvnService : ISvnService
     public string RepoRoot { get; set; } = "file:///repo";
     public Version? SvnVersion { get; set; } = new(1, 14, 2);
     public long InfoRevision { get; set; } = 7;
+    public long InfoLastChangedRev { get; set; } = 7;
     /// <summary>Ultima revisione del ramo sul server per <see cref="GetHeadRevisionAsync"/>; <see cref="HeadError"/> la fa fallire.</summary>
     public long HeadRevision { get; set; } = 7;
     public string? HeadError { get; set; }
@@ -345,7 +373,7 @@ internal sealed class FakeSvnService : ISvnService
     public Task<SvnInfo> GetInfoAsync(string workingCopyPath, CancellationToken ct)
     {
         BranchCalls++;
-        return Task.FromResult(new SvnInfo(RepoRoot + InfoRelativeUrl[1..], InfoRelativeUrl, RepoRoot, InfoRevision, 7, "u", null));
+        return Task.FromResult(new SvnInfo(RepoRoot + InfoRelativeUrl[1..], InfoRelativeUrl, RepoRoot, InfoRevision, InfoLastChangedRev, "u", null));
     }
 
     public Task<Version?> GetSvnVersionAsync(CancellationToken ct) => Task.FromResult(SvnVersion);
@@ -399,8 +427,29 @@ internal sealed class FakeSvnService : ISvnService
     public List<(string Source, string Dest, string Message, long? Rev)> Copies { get; } = [];
     public string? CopyError { get; set; }
 
+    /// <summary>svn copy fermo finche' il test non annulla.</summary>
+    public bool HangCopy { get; set; }
+
+    /// <summary>Calcolo del totale fermo finche' il test non annulla.</summary>
+    public bool HangCount { get; set; }
+    public int Counts { get; private set; }
+
+    public async Task<int?> CountChangesAsync(string path, string? targetUrl, string? revision, CancellationToken ct)
+    {
+        Counts++;
+        if (HangCount)
+            await Task.Delay(Timeout.Infinite, ct);
+        return null;
+    }
+
     public Task CopyAsync(string source, string destinationUrl, string message, long? revision, CancellationToken ct)
     {
+        if (HangCopy)
+        {
+            Copies.Add((source, destinationUrl, message, revision));
+            return Task.Delay(Timeout.Infinite, ct);
+        }
+
         if (CopyError is not null)
             throw new InvalidOperationException(CopyError);
         Copies.Add((source, destinationUrl, message, revision));
@@ -433,8 +482,17 @@ internal sealed class FakeSvnService : ISvnService
             .Select(e => withPaths ? e : e with { Paths = [] }).ToList());
     }
 
+    /// <summary>Dry-run fermo finche' il test non annulla.</summary>
+    public bool HangDryRun { get; set; }
+
     public Task<MergeOutput> MergeAsync(string workingCopyPath, string sourceUrl, IReadOnlyList<long>? revisions, bool dryRun, CancellationToken ct)
     {
+        if (dryRun && HangDryRun)
+        {
+            Merges.Add((workingCopyPath, sourceUrl, revisions?.ToArray(), dryRun));
+            return Task.Delay(Timeout.Infinite, ct).ContinueWith(_ => new MergeOutput([], 0, 0), ct, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+        }
+
         if (MergeError is not null)
             throw new InvalidOperationException(MergeError);
         if (dryRun && DryRunError is not null)

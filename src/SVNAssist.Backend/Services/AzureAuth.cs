@@ -17,6 +17,9 @@ internal interface IAzureTokens
 
     /// <summary>Accesso interattivo (solo SSO: finestra di Windows per l'account aziendale). Restituisce l'account.</summary>
     Task<string> SignInAsync(AzureSettings s, CancellationToken ct);
+
+    /// <summary>Dimentica il token e l'ultimo errore (401, nuovo accesso): la prossima chiamata li richiede.</summary>
+    void Invalidate() { }
 }
 
 /// <summary>
@@ -27,13 +30,20 @@ internal interface IAzureTokens
 /// <item><c>sso</c>: MSAL con il broker di Windows (WAM): account Windows aziendale, in silenzio; serve il client id di un'app Entra ID (dall'IT).</item>
 /// </list>
 /// I token Entra durano circa un'ora: in cache fino a 5 minuti prima della scadenza.
+/// Azure CLI: una sola richiesta alla volta, condivisa da chi aspetta; un errore si ricorda per un minuto.
 /// </summary>
-internal sealed class AzureTokens(Func<Task<long>>? windowHandle = null) : IAzureTokens
+internal sealed class AzureTokens(Func<Task<long>>? windowHandle = null,
+    Func<CancellationToken, Task<(string Token, DateTimeOffset Expires)>>? cliToken = null, Func<DateTimeOffset>? clock = null) : IAzureTokens
 {
     internal const string Resource = "499b84ac-1321-427f-aa17-267ca6975798";
     private static readonly string[] Scopes = [Resource + "/.default"];
     private readonly object _lock = new();
+    private static readonly TimeSpan FailureAge = TimeSpan.FromSeconds(60);
     private (string Token, DateTimeOffset Expires)? _cli;
+    private (AzureDevOpsException Error, DateTimeOffset Until)? _cliFailed;
+    private CliRequest? _cliPending;
+    private readonly Func<CancellationToken, Task<(string Token, DateTimeOffset Expires)>> _fetchCli = cliToken ?? FetchCliTokenAsync;
+    private readonly Func<DateTimeOffset> _now = clock ?? (() => DateTimeOffset.UtcNow);
     private IPublicClientApplication? _pca;
     private string _pcaKey = string.Empty;
     private long _hwnd; // finestra di Visual Studio, padre della finestra di accesso di Windows
@@ -56,40 +66,107 @@ internal sealed class AzureTokens(Func<Task<long>>? windowHandle = null) : IAzur
 
     // ── Azure CLI ───────────────────────────────────────────────────
 
+    private sealed class CliRequest
+    {
+        public readonly CancellationTokenSource Cancel = new();
+        public Task<(string Token, DateTimeOffset Expires)> Task = null!;
+        public int Waiters;
+    }
+
+    public void Invalidate()
+    {
+        lock (_lock) { _cli = null; _cliFailed = null; _cliPending = null; }
+    }
+
     private async Task<string> CliTokenAsync(CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
+        CliRequest r;
         lock (_lock)
-            if (_cli is { } c && c.Expires > DateTimeOffset.UtcNow.AddMinutes(5))
-                return c.Token;
-
-        var psi = new ProcessStartInfo("cmd.exe", $"/d /c az account get-access-token --resource {Resource} -o json")
         {
-            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
-        };
-        string output, error;
-        int exit;
+            if (_cli is { } c && c.Expires > _now().AddMinutes(5))
+                return c.Token;
+            if (_cliFailed is { } f && f.Until > _now())
+                throw new AzureDevOpsException(f.Error.Status, f.Error.Message, f.Error.Code);
+            if (_cliPending is null || _cliPending.Task.IsCompleted || _cliPending.Cancel.IsCancellationRequested)
+            {
+                var fresh = new CliRequest();
+                _cliPending = fresh;
+                fresh.Task = Task.Run(() => SharedCliAsync(fresh), CancellationToken.None);
+            }
+
+            r = _cliPending;
+            r.Waiters++;
+        }
+
+        try { return (await r.Task.WaitAsync(ct)).Token; }
+        finally
+        {
+            // se nessuno aspetta piu', la richiesta si annulla (e il processo di az si chiude)
+            lock (_lock)
+                if (--r.Waiters == 0 && !r.Task.IsCompleted)
+                    r.Cancel.Cancel();
+        }
+    }
+
+    private async Task<(string Token, DateTimeOffset Expires)> SharedCliAsync(CliRequest r)
+    {
         try
         {
-            using var p = Process.Start(psi) ?? throw new InvalidOperationException("cmd.exe");
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(60));
-            var o = p.StandardOutput.ReadToEndAsync(timeout.Token);
-            var e = p.StandardError.ReadToEndAsync(timeout.Token);
-            await p.WaitForExitAsync(timeout.Token);
-            (output, error, exit) = (await o, await e, p.ExitCode);
+            var token = await _fetchCli(r.Cancel.Token);
+            lock (_lock)
+                if (_cliPending == r)
+                    _cli = token;
+            return token;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        catch (AzureDevOpsException ex)
         {
-            throw new AzureDevOpsException(null, Loc.T("Azure CLI non avviabile: {0}", ex.Message), "cli-missing");
+            lock (_lock)
+                if (_cliPending == r)
+                    _cliFailed = (ex, _now() + FailureAge);
+            throw;
         }
+    }
 
+    private static async Task<(string Token, DateTimeOffset Expires)> FetchCliTokenAsync(CancellationToken ct)
+    {
+        var psi = new ProcessStartInfo("cmd.exe", $"/d /c az account get-access-token --resource {Resource} -o json");
+        var (exit, output, error) = await RunCliAsync(psi, TimeSpan.FromSeconds(60), ct);
         if (exit != 0)
             throw new AzureDevOpsException(HttpStatusCode.Unauthorized, CliError(error), CliCode(error));
-        var (token, expires) = ParseCliToken(output);
-        lock (_lock)
-            _cli = (token, expires);
-        return token;
+        return ParseCliToken(output);
+    }
+
+    /// <summary>Esegue il comando leggendone l'output; a tempo scaduto o annullo chiude tutto l'albero (cmd, az.cmd, python).</summary>
+    internal static async Task<(int Exit, string Output, string Error)> RunCliAsync(ProcessStartInfo psi, TimeSpan timeout, CancellationToken ct)
+    {
+        psi.RedirectStandardOutput = psi.RedirectStandardError = true;
+        psi.UseShellExecute = false;
+        psi.CreateNoWindow = true;
+        psi.StandardOutputEncoding = psi.StandardErrorEncoding = Encoding.UTF8;
+        Process p;
+        try { p = Process.Start(psi) ?? throw new InvalidOperationException(psi.FileName); }
+        catch (Exception ex) { throw new AzureDevOpsException(null, Loc.T("Azure CLI non avviabile: {0}", ex.Message), "cli-missing"); }
+
+        using (p)
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(timeout);
+            try
+            {
+                var o = p.StandardOutput.ReadToEndAsync(limit.Token);
+                var e = p.StandardError.ReadToEndAsync(limit.Token);
+                await p.WaitForExitAsync(limit.Token);
+                return (p.ExitCode, await o, await e);
+            }
+            catch (OperationCanceledException)
+            {
+                try { p.Kill(entireProcessTree: true); }
+                catch (Exception ex) { BackendLog.Info("Azure CLI non chiuso: " + ex.Message); }
+                ct.ThrowIfCancellationRequested();
+                throw new AzureDevOpsException(null, Loc.T("Azure CLI non risponde: tempo di attesa scaduto."));
+            }
+        }
     }
 
     /// <summary>Messaggio comprensibile da stderr di <c>az</c>: non installato, accesso da fare, altro.</summary>
