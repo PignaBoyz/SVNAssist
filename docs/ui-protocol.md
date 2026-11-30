@@ -362,6 +362,7 @@ Integrazione spenta finche' l'utente non la configura con la procedura guidata (
 | `azState` | `state` (vuoto = invariato) | stato dopo il commit (solo uno permesso) |
 | `azBoxSuggest` | `query` | tendina dei work item mentre si scrive nella casella Work item (inizio del numero o parole del titolo; vuoto = i miei aperti) |
 | `logCancelLine` | — | annulla la ricerca in corso dello Show Log di una riga (il backend interrompe svn) |
+| `azLinkRev` | `on` | collega (o no) la revisione del prossimo commit ai work item del messaggio; di partenza vale l'opzione |
 | `azSuggestClose` | — | chiude la tendina dopo `#` |
 | `azOpen` | `id` | apre il work item (URL costruito dal backend); anche nel Log |
 | `azOpenPatPage` | `org` | apre la pagina di Azure per creare il token |

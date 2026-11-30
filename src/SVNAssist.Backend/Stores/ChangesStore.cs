@@ -1236,6 +1236,9 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             case "azBoxSuggest":
                 await Azure.SuggestAsync(Args.Str(args, "query").Trim().TrimStart('#'), ct);
                 break;
+            case "azLinkRev":
+                Azure.SetLinkRev(Args.Bool(args, "on"));
+                break;
             case "azSuggestClose":
                 Azure.CloseSuggest();
                 break;
@@ -2292,6 +2295,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             if (!string.IsNullOrEmpty(repo))
                 Recent?.Add(repo, message);
             var azTarget = Azure.TakeTargetState();
+            var azLinkRev = Azure.TakeLinkRev();
             CommitMessage.Clear();
             await Azure.OnMessageChangedAsync(string.Empty, ct);
             PreMergeSnapshot? preMerge;

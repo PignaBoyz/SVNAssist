@@ -505,6 +505,8 @@
     "Collega Azure DevOps": "Connect Azure DevOps",
     "Chiudi (Esc)": "Close (Esc)",
     "Fatto": "Done",
+    "Collega la revisione": "Link the revision",
+    "Aggiunge al work item il link a questa revisione (si vede nei collegamenti del work item)": "Adds a link to this revision on the work item (shown in its links)",
     "Annulla ricerca": "Cancel search",
     "Interrompe la ricerca in corso": "Stops the search in progress",
     "Numero o parole del titolo": "Number or words of the title",

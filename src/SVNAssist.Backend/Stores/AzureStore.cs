@@ -37,7 +37,8 @@ internal sealed record AzureDto(bool Ready, bool Busy, string Error, IReadOnlyLi
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AzWizardDto? Wizard,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AzBranchDto? Branch = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AzPickDto? Pick = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AzMergeCloseDto? MergeClose = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AzMergeCloseDto? MergeClose = null,
+    bool LinkRev = true);
 
 /// <summary>
 /// Collegamento del ramo della working copy (file <c>.svnassist</c>). Role: none | workitem | release.
@@ -90,6 +91,8 @@ internal sealed class AzureStore
     private bool _wizOpen, _wizBusy, _autoWizard;
     private IReadOnlyList<AzCheckDto> _checks = [];
     private AzureSettings _wizSettings = AzureSettings.Off;
+    private bool _linkDefault = true;   // Opzioni: "collega la revisione al work item"
+    private bool? _linkRev;              // scelta per il prossimo commit (null = come da Opzioni)
 
     public AzureStore(ISvnAssistSettings settings, HttpClient http, IAzureTokens? tokens = null, Func<DateTime>? now = null)
     {
@@ -109,6 +112,7 @@ internal sealed class AzureStore
     internal async Task RefreshReadyAsync(CancellationToken ct)
     {
         var s = await SettingsAsync(ct);
+        lock (_lock) _linkDefault = s.LinkOnCommit;
         // "Integrazione attiva" spuntata in Tools > Options ma non ancora configurata: apre da sola la procedura guidata (una volta).
         bool openWizard;
         lock (_lock)
@@ -152,7 +156,7 @@ internal sealed class AzureStore
                 ? new AzPickDto(_pickBusy, (_mine?.Items ?? []).Select(Dto).ToList(), _pickError)
                 : null;
             var close = _ready && _mergeClose is { } mc && _cache.TryGetValue(mc.Id, out var cc) ? new AzMergeCloseDto(Dto(cc.Item), mc.From, mc.Into) : null;
-            return new AzureDto(_ready, _busy, _error, linked, _suggest, _states, _targetState, wiz, branch, pick, close);
+            return new AzureDto(_ready, _busy, _error, linked, _suggest, _states, _targetState, wiz, branch, pick, close, _linkRev ?? _linkDefault);
         }
     }
 
@@ -337,6 +341,24 @@ internal sealed class AzureStore
         lock (_lock) _states = options;
     }
 
+    /// <summary>"Collega la revisione al work item" per il prossimo commit (la casella accanto al work item).</summary>
+    internal void SetLinkRev(bool on)
+    {
+        lock (_lock) _linkRev = on;
+        Notify();
+    }
+
+    /// <summary>La scelta per il commit appena fatto; si azzera (poi vale di nuovo quanto scelto nelle Opzioni).</summary>
+    internal bool TakeLinkRev()
+    {
+        lock (_lock)
+        {
+            var v = _linkRev ?? _linkDefault;
+            _linkRev = null;
+            return v;
+        }
+    }
+
     internal void SetTargetState(string state)
     {
         lock (_lock)
@@ -401,7 +423,7 @@ internal sealed class AzureStore
         {
             try
             {
-                if (s.LinkOnCommit)
+                if (c.LinkRev)
                     await _client.AddLinkAsync(s, id, c.RevisionUrl, $"SVN r{c.Revision} {where} · {c.Author}" + (summary.Length > 0 ? " · " + summary : ""), ct);
                 if (target.Length > 0 && await MoveToStateAsync(s, id, target, ct) is { } stuck)
                     errors.Add($"#{id}: {stuck}");
@@ -426,7 +448,7 @@ internal sealed class AzureStore
     /// <summary>Dati del commit per i link in Azure.</summary>
     /// <param name="RevisionUrl">URL https del ramo alla revisione (<c>...?p=N</c>): nel browser mostra la cartella com'era.</param>
     /// <param name="TargetState">"Stato dopo il commit" scelto (vuoto = invariato), preso con <see cref="TakeTargetState"/> prima di svuotare il messaggio.</param>
-    internal sealed record CommitInfo(long Revision, string Message, string Author, string Branch, string Origin, string RevisionUrl, string TargetState = "");
+    internal sealed record CommitInfo(long Revision, string Message, string Author, string Branch, string Origin, string RevisionUrl, string TargetState = "", bool LinkRev = true);
 
     /// <summary>Lo stato scelto per il commit appena fatto; la scelta si azzera (vale per un commit).</summary>
     internal string TakeTargetState()

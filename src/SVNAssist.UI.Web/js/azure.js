@@ -20,7 +20,7 @@
       `</select></label>` : '';
     return mc + `<div class="az-row"><input id="az-id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="${esc(t('Numero o parole del titolo'))}" aria-label="${esc(t('Numero del work item'))}">` +
       `<button type="button" class="btn sm" data-az-find ${az.busy ? 'disabled' : ''} title="${esc(t('Cerca il work item in Azure DevOps e mette tipo, numero, titolo e link in cima al messaggio'))}">${az.busy ? '<span class="spin"></span>' : ''}<span>${t('Cerca')}</span></button>` +
-      chips + sel + `</div>` +
+      chips + ((az.linked || []).length ? `<label class="az-st" title="${esc(t('Aggiunge al work item il link a questa revisione (si vede nei collegamenti del work item)'))}"><input type="checkbox" id="az-linkrev"${az.linkRev === false ? '' : ' checked'}><span>${t('Collega la revisione')}</span></label>` : '') + sel + `</div>` +
       (az.error ? `<div class="az-err" role="alert">${U.icon('warn')}<span>${esc(az.error)}</span></div>` : '');
   };
 
@@ -169,6 +169,7 @@
     root.addEventListener('focusin', e => { if (e.target.id === 'az-id') boxSuggest(); });
     root.addEventListener('change', e => {
       if (e.target.id === 'az-state') send('azState', { state: e.target.value });
+      else if (e.target.id === 'az-linkrev') send('azLinkRev', { on: e.target.checked });
       else if (e.target.name === 'az-auth') { A.authPick = e.target.value; A.render(root, getState().azure); A.discover(root, getState); }
       else if (e.target.id === 'az-org') A.discover(root, getState);
       else if (e.target.dataset && e.target.dataset.azOpt) send('azOption', { key: e.target.dataset.azOpt, on: e.target.checked });
@@ -212,7 +213,9 @@
       pk.__open = open;
     }
     if (row) {
-      const keep = row.querySelector('#az-id'), v = keep ? keep.value : '', had = keep && document.activeElement === keep;
+      const nLinked = az && az.linked ? az.linked.length : 0, cleared = A.hadLinked > 0 && nLinked === 0;   // messaggio svuotato (commit fatto): la casella riparte vuota
+      A.hadLinked = nLinked;
+      const keep = row.querySelector('#az-id'), v = cleared ? '' : keep ? keep.value : '', had = keep && document.activeElement === keep;
       if (U.setHTML(row, A.commitHTML(az))) { const n = row.querySelector('#az-id'); if (n) { n.value = v; if (had) n.focus(); } }
     }
     if (sug) { if (!(az && az.suggest && az.suggest.length)) A.sel = 0; U.setHTML(sug, A.suggestHTML(az)); }

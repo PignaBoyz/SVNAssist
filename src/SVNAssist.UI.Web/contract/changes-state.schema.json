@@ -1548,6 +1548,10 @@
           "type": "string",
           "description": "Vuoto = invariato."
         },
+        "linkRev": {
+          "type": "boolean",
+          "description": "Collega la revisione del prossimo commit ai work item del messaggio."
+        },
         "wizard": {
           "type": "object",
           "additionalProperties": false,
