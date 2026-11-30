@@ -617,7 +617,7 @@ internal sealed class AzureStore
         try
         {
             // Prima configurazione: se Azure CLI ha gia' fatto l'accesso lo uso senza chiedere nulla.
-            if (s.Org.Length == 0 && s.Pat.Length == 0 && s.Auth == "pat" && await DiscoverAsync(s with { Auth = "cli" }, quiet: true, ct))
+            if (s.Org.Length == 0 && s.Pat.Length == 0 && s.Auth == "pat" && await DiscoverAsync(s with { Auth = "cli" }, quiet: true, ct, probe: true))
                 await _settings.SetSettingAsync(SettingDefinitions.AzAuth, "cli", ct);
             else
                 await DiscoverAsync(s, quiet: true, ct);
@@ -653,10 +653,15 @@ internal sealed class AzureStore
     /// Riempie le tendine: organizzazioni dell'account e progetti dell'organizzazione scelta. Se ce n'e' una sola la sceglie da solo.
     /// true se l'accesso funziona. Con quiet gli errori non si mostrano (tentativo automatico).
     /// </summary>
-    private async Task<bool> DiscoverAsync(AzureSettings s, bool quiet, CancellationToken ct)
+    private async Task<bool> DiscoverAsync(AzureSettings s, bool quiet, CancellationToken ct, bool probe = false)
     {
         if (s.Auth == "pat" && s.Pat.Length == 0 || s.Auth == "sso" && s.ClientId.Length == 0)
+        {
+            // Subito alla prima apertura: niente accesso possibile finche' manca il client id / il token, e lo si dice con il rimedio.
+            if (!probe && s.Auth == "sso" && s.ClientId.Length == 0)
+                ShowAccessCheck(s, FixFor("org", "sso-clientid", s.Auth), Loc.T("Manca il client id dell'app Entra ID."));
             return false;
+        }
         try
         {
             var (who, orgs) = await _client.OrganizationsAsync(s, ct);
@@ -674,6 +679,9 @@ internal sealed class AzureStore
             if (s.Org.Length == 0 || ex.Code is "cli-missing" or "cli-login" or "sso-login" or "sso-clientid")
             {
                 if (!quiet) lock (_lock) _wizFeedback = ex.Message;
+                // Anche all'apertura (tentativo automatico): se l'accesso scelto non va, il controllo rosso con "Come sistemare" c'e' subito.
+                if (!probe && ex.Code is "cli-missing" or "cli-login" or "sso-login" or "sso-clientid")
+                    ShowAccessCheck(s, FixFor("org", ex.Code, s.Auth), ex.Message);
                 return false;
             }
         }
@@ -693,6 +701,13 @@ internal sealed class AzureStore
             lock (_lock) { _projects = []; if (!quiet) _wizFeedback = ex.Message; }
             return false;
         }
+    }
+
+    private void ShowAccessCheck(AzureSettings s, AzFixDto? fix, string detail)
+    {
+        var label = s.Auth switch { "cli" => Loc.T("Organizzazione e accesso (Azure CLI)"), "sso" => Loc.T("Organizzazione e accesso (Windows)"), _ => Loc.T("Organizzazione e token PAT") };
+        lock (_lock) _checks = [new AzCheckDto("org", label, false, detail, fix)];
+        Notify();
     }
 
     /// <summary>Aiuto per un controllo fallito: cosa fare da qui (pulsante/comando) o a chi chiedere.</summary>
