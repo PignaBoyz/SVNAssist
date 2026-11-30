@@ -608,6 +608,10 @@ public class SvnService : ISvnService
         => RunSvnAsync(["log", "--diff", Peg(SafeTarget(filePath))], workingDirectory: null, ct, applyTimeout: false);
 
     /// <inheritdoc />
+    public Task<string> GetLogWithDiffAsync(string filePath, long revision, CancellationToken ct)
+        => RunSvnAsync(["log", "--diff", "-r", revision.ToString(CultureInfo.InvariantCulture), "-l", "1", Peg(SafeTarget(filePath))], workingDirectory: null, ct, applyTimeout: false);
+
+    /// <inheritdoc />
     public async Task<string?> GetCopySourceAsync(string url, CancellationToken ct)
         => ParseCopySource(await RunSvnAsync(["log", "--stop-on-copy", "-v", "--xml", "-r", "1:HEAD", "-l", "1", Peg(SafeTarget(url))], workingDirectory: null, ct));
 

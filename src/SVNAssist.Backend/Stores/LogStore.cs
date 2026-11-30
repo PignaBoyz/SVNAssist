@@ -435,6 +435,27 @@ internal sealed class LogStore : ViewStore
         Set(Loc.T("Ricerca delle revisioni che hanno toccato le righe {0}...", LineRange(from, to)), err: false, loading: true);
         try
         {
+            // Via veloce: il blame dice subito quale revisione ha scritto la riga; si legge solo quella (non tutta la storia).
+            Set(Loc.T("Passo 1 di 2: chi ha scritto queste righe (blame)…"), err: false, loading: true);
+            var fast = await FastLineAsync(file, from, to, ct);
+            if (fast is not null)
+            {
+                lock (_lock)
+                {
+                    if (!string.Equals(_path, file, StringComparison.OrdinalIgnoreCase))
+                        return;
+                    _line = new LineScope(file, root, rel, from, to, fast.Revisions, fast.LocalOnly, fast.Lines);
+                }
+
+                await LoadAsync(PageSize, ct);
+                long? one;
+                lock (_lock)
+                    one = _entries.FirstOrDefault(e => e.Depth == 0) is { } t ? t.Rev : null;
+                if (one is { } r1)
+                    await SelectAsync(r1, ct);
+                return;
+            }
+
             Set(Loc.T("Passo 1 di 3: leggo le modifiche locali del file…"), err: false, loading: true);
             var localDiff = await _svnService.GetFileDiffAsync(file, ct);
             Set(Loc.T("Passo 2 di 3: leggo la storia del file con i diff (è il passo lungo)…"), err: false, loading: true);
@@ -462,6 +483,37 @@ internal sealed class LogStore : ViewStore
             first = _line is not null && _entries.FirstOrDefault(e => e.Depth == 0) is { } top ? top.Rev : null;
         if (first is { } rev)
             await SelectAsync(rev, ct);
+    }
+
+    /// <summary>
+    /// Via veloce dello Show Log delle righe: <c>svn blame</c> (un solo giro) trova la revisione piu' recente che ha scritto le righe,
+    /// poi si legge il diff di quella revisione e si individua il blocco. null = non applicabile (righe non committate, blame fallito,
+    /// file con storia particolare): si torna alla ricerca su tutta la storia.
+    /// </summary>
+    private async Task<LineHistory.Result?> FastLineAsync(string file, int from, int to, CancellationToken ct)
+    {
+        try
+        {
+            var baseLines = Blame.Parse(await _svnService.GetBlameXmlAsync(file, ct));
+            if (baseLines.Length == 0)
+                return null;
+            var working = await System.IO.File.ReadAllLinesAsync(file, ct);
+            var mapped = Blame.Map(baseLines, await _svnService.GetFileDiffAsync(file, ct), working.Length);
+            var range = Enumerable.Range(from, Math.Max(0, to - from + 1)).Where(l => l >= 1 && l <= mapped.Length).Select(l => mapped[l - 1]).ToList();
+            var committed = range.Where(x => x is { Rev: > 0 }).Select(x => x!.Value).ToList();
+            if (committed.Count == 0)
+                return null;
+            var rev = committed.Max(x => x.Rev);
+            var texts = Enumerable.Range(from, Math.Max(0, to - from + 1)).Where(l => l >= 1 && l <= working.Length).Select(l => working[l - 1]).ToList();
+            var diff = LineHistory.ParseLogDiff(await _svnService.GetLogWithDiffAsync(file, rev, ct)).FirstOrDefault(d => d.Revision == rev).Diff ?? string.Empty;
+            var hit = LineHistory.MatchAdded(diff, texts);
+            return new LineHistory.Result([rev], range.Count - range.Count(x => x is { Rev: > 0 }), new Dictionary<long, IReadOnlyList<int>> { [rev] = hit });
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            BackendLog.Info("Log righe: via veloce non riuscita, storia completa: " + ex.Message.Split('\n')[0]);
+            return null;
+        }
     }
 
     /// <summary>Impostazioni cambiate nell'host: rilegge il tema della finestra Log (la tendina del Log resta allineata a Opzioni).</summary>

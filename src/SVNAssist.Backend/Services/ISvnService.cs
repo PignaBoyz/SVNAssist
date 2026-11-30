@@ -146,6 +146,9 @@ public interface ISvnService
     /// </summary>
     Task<string> GetLogWithDiffAsync(string filePath, CancellationToken ct);
 
+    /// <summary>Come sopra ma solo la revisione <paramref name="revision"/> (veloce: una revisione sola, non tutta la storia).</summary>
+    Task<string> GetLogWithDiffAsync(string filePath, long revision, CancellationToken ct) => GetLogWithDiffAsync(filePath, ct);
+
     /// <summary>
     /// Da dove e' stato copiato il ramo che contiene <paramref name="url"/> (es. "/branches/core19" per un branch di feature nato da core19):
     /// la copia piu' recente nella storia del percorso (<c>svn log --stop-on-copy -v -r 1:HEAD -l 1</c>). null se il percorso non nasce da una copia.

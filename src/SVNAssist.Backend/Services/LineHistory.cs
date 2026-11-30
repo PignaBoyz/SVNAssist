@@ -160,6 +160,29 @@ internal static class LineHistory
     }
 
     /// <summary>
+    /// Numeri di riga (lato nuovo) delle righe aggiunte del diff il cui testo e' uno di <paramref name="texts"/> (confronto senza spazi finali):
+    /// ritrova, nella revisione trovata dal blame, il punto esatto delle righe cercate.
+    /// </summary>
+    internal static List<int> MatchAdded(string diff, IReadOnlyCollection<string> texts)
+    {
+        var want = new HashSet<string>(texts.Select(t => t.TrimEnd()), StringComparer.Ordinal);
+        var found = new List<int>();
+        int n = 0;
+        bool inHunk = false;
+        foreach (var l in diff.Replace("\r\n", "\n").Split('\n'))
+        {
+            var m = Regex.Match(l, @"^@@ -\d+(?:,\d+)? \+(\d+)");
+            if (m.Success) { n = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture); inHunk = true; continue; }
+            if (!inHunk) continue;
+            if (l.StartsWith("Property changes on:", StringComparison.Ordinal) || l.StartsWith("Index: ", StringComparison.Ordinal)) break;
+            if (l.StartsWith('+')) { if (want.Contains(l.Substring(1).TrimEnd())) found.Add(n); n++; }
+            else if (l.StartsWith(' ')) n++;
+        }
+
+        return found;
+    }
+
+    /// <summary>
     /// Diff di una revisione ridotto ai blocchi che toccano <paramref name="lines"/> (lato nuovo), con le intestazioni del file:
     /// lo Show Log delle righe apre il diff sul punto giusto invece che su tutto il file. Se nessun blocco corrisponde, il diff intero.
     /// </summary>
