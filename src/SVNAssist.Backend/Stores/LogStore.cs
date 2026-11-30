@@ -435,8 +435,11 @@ internal sealed class LogStore : ViewStore
         Set(Loc.T("Ricerca delle revisioni che hanno toccato le righe {0}...", LineRange(from, to)), err: false, loading: true);
         try
         {
+            Set(Loc.T("Passo 1 di 3: leggo le modifiche locali del file…"), err: false, loading: true);
             var localDiff = await _svnService.GetFileDiffAsync(file, ct);
+            Set(Loc.T("Passo 2 di 3: leggo la storia del file con i diff (è il passo lungo)…"), err: false, loading: true);
             var history = LineHistory.ParseLogDiff(await _svnService.GetLogWithDiffAsync(file, ct));
+            Set(Loc.T("Passo 3 di 3: cerco le revisioni che hanno toccato le righe {0}…", LineRange(from, to)), err: false, loading: true);
             var result = LineHistory.Trace(localDiff, history, from, to);
             lock (_lock)
             {

@@ -479,3 +479,10 @@ button.lnk{background:none;border:0;padding:0;color:var(--acc2);text-decoration:
 .az-ch{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .az-cur{margin:6px 0 8px}
 .az-warn{color:var(--warn,#d7ba7d)}
+
+/* Log in caricamento: barra piu' visibile e stato d'attesa con tempo trascorso */
+.log.loading>.prog{height:4px}
+.spin.big{width:22px;height:22px;border-width:3px}
+.ld-wait{gap:8px}
+.ld-bar{width:60%;max-width:320px;height:4px;background:var(--bg4);border-radius:2px;overflow:hidden;margin-top:6px}
+.ld-bar::after{content:"";display:block;height:100%;width:30%;background:var(--acc2);animation:ld 1s ease-in-out infinite}

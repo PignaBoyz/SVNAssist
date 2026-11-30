@@ -107,6 +107,7 @@
     list(s) {
       if (s.merge && !s.entries.length) return s.merge.pending ? `<div class="empty-state"><b>${t('Merge eseguito, da committare')}</b><span class="muted">${t('Le modifiche sono nella working copy: committale o annulla il merge in Changes.')}</span></div>`
         : `<div class="empty-state"><b>${s.merge.loading ? t('Lettura delle revisioni da unire…') : t('Nessuna revisione da unire')}</b><span class="muted">${s.merge.loading ? '' : t('Il ramo scelto non ha modifiche che la working copy non abbia già.')}</span></div>`;
+      if (!s.entries.length && s.loading) return `<div class="empty-state ld-wait" aria-busy="true"><span class="spin big"></span><b>${esc(s.msg || t('Caricamento…'))}</b><span class="muted">${t('Tempo trascorso')}: <span id="lel">0 s</span> · ${t('su file con molta storia può richiedere qualche minuto')}</span><div class="ld-bar" aria-hidden="true"></div></div>`;
       if (!s.entries.length) return `<div class="empty-state"><b>${t('Nessuna revisione caricata')}</b><span class="muted">${t('Inserisci il percorso e premi Carica log.')}</span></div>`;
       const h = (c, label) => `<span role="columnheader">${label}<i class="rz" data-c="${c}" aria-hidden="true"></i></span>`;
       const remain = new Set(s.merge && s.merge.interrupted ? s.merge.interrupted.remainingRevs : []);
@@ -183,7 +184,15 @@
         `<ul class="paths">${rows.map(x => U.logHTML.pathRow(x.p, 'logOpenFile', { rev: e.rev, i: x.i })).join('')}</ul></div>` + `<div class="ld-d">${U.diffHTML(s.diff)}</div>`;
     },
   };
+  let loadStart = 0, loadTimer = 0;
+  function tickLoad(root) {   // secondi trascorsi mentre carica: si capisce che sta lavorando e da quanto
+    if (st.loading) {
+      if (!loadStart) loadStart = Date.now();
+      if (!loadTimer) loadTimer = setInterval(() => { const e = root.querySelector('#lel'); if (e) { const n = Math.floor((Date.now() - loadStart) / 1000); e.textContent = n >= 60 ? Math.floor(n / 60) + ' min ' + (n % 60) + ' s' : n + ' s'; } }, 1000);
+    } else { loadStart = 0; if (loadTimer) { clearInterval(loadTimer); loadTimer = 0; } }
+  }
   function render(root) {
+    tickLoad(root);
     root.classList.toggle('loading', !!st.loading);
     root.querySelector('#llist').classList.toggle('mrg', !!st.merge);
     root.querySelector('#llist').setAttribute('aria-multiselectable', !!st.merge);
