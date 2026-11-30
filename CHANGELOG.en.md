@@ -2,28 +2,40 @@
 
 List of SVNAssist changes by version, from the most recent to the oldest. Button, menu and window names are those of the interface, in English.
 
-## 0.8.0 (in preparation)
+## 0.8.0 (2026-11-30)
 
-Contents: Show Log for the lines selected in the editor, merges included.
+Contents: Show Log for the selected lines, blame in the editor, optional Azure DevOps, partial merge, Update to a revision from the Log, Visual Studio 2026 options.
 
-Installation: replaces 0.7.2.
+Installation: replaces 0.7.1. Includes the changes of 0.7.2, not released separately.
 
 ### New
 
-- **Show Log for the selected lines.** In the editor, right-click a line or a block of lines > **SVN: Show Log for Selected Lines**: the usual **Log** opens with only the revisions that touched those lines, from the most recent to the one that created them.
-  - Merges show the original revisions and the branch they come from underneath, even after several chained merges.
-  - Lines modified locally are mapped to the committed version; lines added and not committed yet have no history and the Log says so.
+- **Show Log for the selected lines.** In the editor, right-click a line or a block of lines > **SVN: Show Log for Selected Lines**: the **Log** opens on the revision that last wrote those lines, with the diff reduced to the block that contains them.
+  - If the line came in through a merge, the original revisions and the source branch appear under the merge. The **Include merged revisions** checkbox hides them.
+  - The search shows the current step and the elapsed seconds and can be stopped with **Cancel search**. A new Show Log cancels the one still running.
+  - If the selected lines are not committed yet, the Log says so.
+- **Blame on demand in the editor.** The **Blame** button in the bottom bar of the editor shows, at the end of the caret line, revision, author, date, branch and message of the last change. Another click turns it off.
+  - For lines that came in through a merge the original author is looked up.
+  - Right-click on the blame: **Show Log of this line**, **Recompute**, **Turn off**. Right-click in the editor: **SVN: Who Changed This Line**.
+- **Azure DevOps (optional).** Links commits and branches to work items. It stays off until configured.
+  - Guided setup in the **SVN Changes** panel (**Connect Azure DevOps…**) with a work account through Azure CLI, Windows sign-in or a PAT token. Every failed check says how to fix it.
+  - At commit: **Work item** field with the list of open work items, header and link at the top of the message, **State after commit**, **Link the revision**.
+  - A branch can be linked to a work item or marked as **Release branch**; the link is kept in the hidden `.svnassist` file and goes into the next commit. When a branch is merged back completely, closing its work item is offered.
+  - **Azure** tab in the panel with the state of the integration and of the current branch.
+- **Partial merge.** **SVN Partial merge…** merges only a chosen folder, after a compatibility check with the source branch. The folder can also be chosen from the **SVN Merge** picker.
+- **Update to a revision from the Log.** Right-click a revision of the branch: **Update working copy** to that revision, or only the file or folder of the log. With local changes a confirmation is asked.
+- **Log window theme.** The **Log** window can follow the other SVNAssist windows or be always light or dark.
 
-## 0.7.2 (2026-11-25)
+### Changes
 
-Contents: commit rules also read from `%USERPROFILE%\copilot-instructions.md`, the Visual Studio 2026 personal file.
-
-Installation: replaces 0.7.1.
+- **Visual Studio 2026 options.** Before: **Tools > Options > SVNAssist** opened a page in a separate window. Now: the settings are inside the Visual Studio 2026 Options window; existing values are carried over. API keys and tokens are entered in the panel wizards.
+- **Visual Studio 2022 no longer supported.** Visual Studio 2026 (18.x) is required.
+- **Reading the Log.** The revision the working copy is at is marked **you are here**. Message and file list are easier to read, **Only affected paths** stays visible while scrolling and **Full-screen diff** enlarges the diff.
 
 ### Fixes
 
-- **Commit rules in the user profile.** Before: **Generate with AI** read personal rules only from `%USERPROFILE%\.copilot\copilot-instructions.md`, while Visual Studio 2026 (also for Git commit messages) reads them from `%USERPROFILE%\copilot-instructions.md`: having the same rules in SVNAssist and in Git took two copies. Now: SVNAssist also reads `%USERPROFILE%\copilot-instructions.md`, so a single file in the profile is enough.
-  - If both files hold the same text, it is used only once.
+- **Commit rules in the user profile.** Before: **Generate with AI** read personal rules only from `%USERPROFILE%\.copilot\copilot-instructions.md`. Now: it also reads `%USERPROFILE%\copilot-instructions.md`, the file used by Visual Studio 2026; the same text in both files is used only once.
+- **Update progress total.** Before: the total could also count the files just committed. Now: it counts only what is new on the server.
 
 ## 0.7.1 (2026-11-24)
 

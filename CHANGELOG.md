@@ -2,28 +2,40 @@
 
 Elenco delle modifiche di SVNAssist per versione, dalla più recente alla più vecchia. I nomi di pulsanti, menu e finestre sono quelli dell'interfaccia, in inglese.
 
-## 0.8.0 (in preparazione)
+## 0.8.0 (2026-11-30)
 
-Contenuti: Show Log delle righe selezionate nell'editor, merge compresi.
+Contenuti: Show Log per le righe selezionate, blame nell'editor, Azure DevOps facoltativo, merge parziale, Update a una revisione dal Log, opzioni di Visual Studio 2026.
 
-Installazione: sostituisce la 0.7.2.
+Installazione: sostituisce la 0.7.1. Include le modifiche della 0.7.2, non rilasciata a parte.
 
 ### Novità
 
-- **Show Log delle righe selezionate.** Nell'editor, tasto destro su una riga o su un blocco di righe > **SVN: Show Log for Selected Lines**: si apre il solito **Log** con solo le revisioni che hanno toccato quelle righe, dalla più recente a quella che le ha create.
-  - I merge compaiono con sotto le revisioni originali e il ramo da cui arrivano, anche dopo più merge a catena.
-  - Le righe modificate in locale si riportano alla versione committata; le righe aggiunte e non ancora committate non hanno storia e il Log lo dice.
+- **Show Log per le righe selezionate.** Nell'editor, tasto destro su una riga o su un blocco di righe > **SVN: Show Log for Selected Lines**: si apre il **Log** sulla revisione che ha scritto per ultima quelle righe, con il diff ridotto al blocco che le contiene.
+  - Se la riga è arrivata con un merge, sotto il merge compaiono le revisioni originali e il ramo di origine. La casella **Includi revisioni unite** le nasconde.
+  - La ricerca mostra il passo in corso e i secondi trascorsi e si può interrompere con **Annulla ricerca**. Un nuovo Show Log annulla quello ancora in corso.
+  - Se le righe selezionate non sono ancora committate, il Log lo dice.
+- **Blame su richiesta nell'editor.** Il pulsante **Blame** nella barra in basso dell'editor mostra, in fondo alla riga del cursore, revisione, autore, data, ramo e messaggio dell'ultima modifica. Un altro click lo spegne.
+  - Per le righe arrivate con un merge viene cercato l'autore originale.
+  - Tasto destro sul blame: **Show Log di questa riga**, **Ricalcola**, **Spegni**. Tasto destro nell'editor: **SVN: Who Changed This Line**.
+- **Azure DevOps (facoltativo).** Collega commit e rami ai work item. Resta spento finché non è configurato.
+  - Configurazione guidata nel pannello **SVN Changes** (**Collega Azure DevOps…**) con account aziendale tramite Azure CLI, accesso Windows o token PAT. Ogni controllo non superato indica come sistemare.
+  - Nel commit: casella **Work item** con elenco dei work item aperti, intestazione e link in cima al messaggio, **Stato dopo il commit**, **Collega la revisione**.
+  - Un ramo si può collegare a un work item o segnare come **Ramo di rilascio**; il collegamento sta nel file nascosto `.svnassist` ed entra nel commit successivo. Quando un ramo rientra per intero, viene proposta la chiusura del suo work item.
+  - Tab **Azure** nel pannello con lo stato dell'integrazione e del ramo corrente.
+- **Merge parziale.** **SVN Merge parziale…** unisce solo una cartella scelta, dopo un controllo di compatibilità con il ramo di origine. La cartella si può scegliere anche dal selettore di **SVN Merge**.
+- **Update a una revisione dal Log.** Tasto destro su una revisione del ramo: **Update della working copy** a quella revisione, oppure del solo file o cartella del log. Con modifiche locali viene chiesta conferma.
+- **Tema della finestra Log.** La finestra **Log** può seguire le altre finestre SVNAssist oppure essere sempre chiara o scura.
 
-## 0.7.2 (2026-11-25)
+### Modifiche
 
-Contenuti: regole di commit lette anche da `%USERPROFILE%\copilot-instructions.md`, il file personale di Visual Studio 2026.
-
-Installazione: sostituisce la 0.7.1.
+- **Opzioni di Visual Studio 2026.** Prima: **Tools > Options > SVNAssist** apriva una pagina in una finestra separata. Ora: le impostazioni sono nella finestra Options di Visual Studio 2026; i valori esistenti vengono riportati. Chiavi API e token si inseriscono nelle procedure guidate del pannello.
+- **Visual Studio 2022 non più supportato.** Serve Visual Studio 2026 (18.x).
+- **Lettura del Log.** La revisione a cui si trova la working copy è indicata con **sei qui**. Messaggio ed elenco dei file sono più leggibili, **Solo percorsi interessati** resta visibile durante lo scorrimento e **Diff a tutto schermo** allarga il diff.
 
 ### Correzioni
 
-- **Regole di commit nel profilo utente.** Prima: **Genera con AI** leggeva le regole personali solo da `%USERPROFILE%\.copilot\copilot-instructions.md`, mentre Visual Studio 2026 (anche per i messaggi di commit di Git) le legge da `%USERPROFILE%\copilot-instructions.md`: per avere le stesse regole in SVNAssist e in Git servivano due copie. Ora: SVNAssist legge anche `%USERPROFILE%\copilot-instructions.md`, quindi basta un solo file nel profilo.
-  - Se lo stesso testo è in entrambi i file, viene usato una volta sola.
+- **Regole di commit nel profilo utente.** Prima: **Genera con AI** leggeva le regole personali solo da `%USERPROFILE%\.copilot\copilot-instructions.md`. Ora: legge anche `%USERPROFILE%\copilot-instructions.md`, il file usato da Visual Studio 2026; lo stesso testo in entrambi i file viene usato una volta sola.
+- **Totale dell'avanzamento di Update.** Prima: il totale poteva contare anche i file appena committati. Ora: conta solo le novità presenti sul server.
 
 ## 0.7.1 (2026-11-24)
 

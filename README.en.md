@@ -53,7 +53,7 @@ For privacy, the diff leaves your computer only after you confirm, and each cred
 ## Installation
 
 You need:
-- **Visual Studio 2026 (18.x)**. Visual Studio 2022 is declared as supported but has not been tried.
+- **Visual Studio 2026 (18.x)**. From 0.8.0 Visual Studio 2022 is no longer supported (Visual Studio 2026 options).
 - **`svn.exe`** in the PATH (from TortoiseSVN with the command line tools, SlikSVN or CollabNet).
 - **.NET 10 runtime** (if missing, SVNAssist offers to install it).
 
@@ -78,7 +78,6 @@ Interface language (Italian or English) and theme are in the **Extensions > SVNA
 
 ## Known limits
 
-- Visual Studio 2022 has not been tried.
 - Solution Explorer keeps the standard Visual Studio status icons.
 - Model lists are not yet verified with every real provider.
 
