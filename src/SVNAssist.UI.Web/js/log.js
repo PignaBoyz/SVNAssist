@@ -209,7 +209,7 @@
   }
   U.views.log = {
     mount(root) {
-      root.innerHTML = `<div class="app log"><div class="prog" aria-hidden="true"></div><div id="ltop"></div><div class="lbody"><div class="llist" id="llist" role="grid" aria-label="${esc(t('Revisioni'))}"></div><div class="ldet" id="ldet"></div></div><footer class="foot" id="lmsg" role="status"></footer></div><div id="ops"></div>`;
+      root.innerHTML = `<div class="app log"><div class="prog" aria-hidden="true"></div><div id="ltop"></div><div class="lbody"><div class="llist" id="llist" role="grid" aria-label="${esc(t('Revisioni'))}"></div><div class="ldet" id="ldet"></div><button type="button" class="ib ldet-x" id="ldmax" data-ldet-max title="${esc(t('Diff a tutto schermo (Esc per chiudere)'))}" aria-label="${esc(t('Diff a tutto schermo (Esc per chiudere)'))}">${U.icon('diff')}</button></div><footer class="foot" id="lmsg" role="status"></footer></div><div id="ops"></div>`;
       root.addEventListener('submit', e => {
         if (e.target.id === 'logform') { e.preventDefault(); U.bridge.send('logLoad', { path: e.target.querySelector('input').value }); }
         else if (e.target.id === 'logfilter') { e.preventDefault(); const a = {}; for (const i of e.target.querySelectorAll('input')) a[i.name] = i.value; U.bridge.send('logFilter', a); }
@@ -226,6 +226,8 @@
         const b = e.target.closest('.pl[data-cmd="logOpenFile"]'); if (!b) return;
         const a = JSON.parse(b.dataset.args); e.preventDefault(); U.menu.open(e.clientX, e.clientY, U.logPathMenu(a.rev, a.i), b);
       });
+      root.addEventListener('click', e => { if (e.target.closest('[data-ldet-max]')) root.querySelector('.app').classList.toggle('ldet-max'); });
+      root.addEventListener('keydown', e => { const a = root.querySelector('.app'); if (e.key === 'Escape' && a && a.classList.contains('ldet-max')) { e.preventDefault(); a.classList.remove('ldet-max'); } });
       const list = root.querySelector('#llist');
       const pick = (rev, delay) => {   // evidenzia subito la riga, poi chiede il diff (subito o dopo una pausa)
         pend = rev; pendAt = Date.now(); clearTimeout(selTimer);

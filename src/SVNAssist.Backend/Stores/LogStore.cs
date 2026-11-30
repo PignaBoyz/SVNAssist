@@ -584,6 +584,65 @@ internal sealed class LogStore : ViewStore
     /// Dentro un merge (<c>-g</c> sulla radice) restano le revisioni che toccano il file (stesso percorso relativo, su qualunque ramo)
     /// o che ne contengono una: la copia che ha creato un branch o le modifiche ad altri file non c'entrano con queste righe.
     /// </summary>
+    /// <summary>
+    /// Sotto i merge restano le revisioni che hanno davvero scritto le righe (il loro diff aggiunge quel testo) e i merge intermedi
+    /// che le portano; le altre revisioni che toccano solo altre parti del file si nascondono. Oltre 80 revisioni da controllare non si
+    /// pota (troppo lento): si mostra tutto. Errori su una revisione: si tiene.
+    /// </summary>
+    private async Task<IReadOnlyList<SvnLogEntry>> PruneByLineAsync(IReadOnlyList<SvnLogEntry> top, LineScope line, string path, CancellationToken ct)
+    {
+        var revs = new HashSet<long>();
+        void Collect(IReadOnlyList<SvnLogEntry>? kids) { foreach (var k in kids ?? []) { revs.Add(k.Revision); Collect(k.Children); } }
+        foreach (var e in top) Collect(e.Children);
+        if (revs.Count == 0 || revs.Count > 80)
+            return top;
+        try
+        {
+            var rootUrl = await RepoRootAsync(path, ct);
+            var touches = new System.Collections.Concurrent.ConcurrentDictionary<long, bool>();
+            int done = 0;
+            using var gate = new SemaphoreSlim(4);
+            await Task.WhenAll(revs.Select(async r =>
+            {
+                await gate.WaitAsync(ct);
+                try
+                {
+                    var diff = await _svnService.GetDiffAsync(rootUrl, r, ct);
+                    touches[r] = LineHistory.MatchAdded(LineHistory.OnlyFile(diff, line.RelPath), line.Texts!).Count > 0;
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    BackendLog.Info("Log righe: controllo r" + r + ": " + ex.Message.Split('\n')[0]);
+                    touches[r] = true;
+                }
+                finally
+                {
+                    gate.Release();
+                    Set(Loc.T("Controllo le revisioni unite: {0} di {1}…", Interlocked.Increment(ref done), revs.Count), err: false, loading: true);
+                }
+            }));
+            IReadOnlyList<SvnLogEntry> Prune(IReadOnlyList<SvnLogEntry>? kids)
+            {
+                var kept = new List<SvnLogEntry>();
+                foreach (var k in kids ?? [])
+                {
+                    var sub = Prune(k.Children);
+                    if (sub.Count > 0 || touches.GetValueOrDefault(k.Revision, true))
+                        kept.Add(k with { Children = sub });
+                }
+
+                return kept;
+            }
+
+            return top.Select(e => e with { Children = Prune(e.Children) }).ToList();
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            BackendLog.Info("Log righe: potatura non riuscita, si mostra tutto: " + ex.Message.Split('\n')[0]);
+            return top;
+        }
+    }
+
     internal static IReadOnlyList<SvnLogEntry>? KeepTouching(IReadOnlyList<SvnLogEntry>? children, string relPath)
     {
         if (children is null)
@@ -669,6 +728,9 @@ internal sealed class LogStore : ViewStore
             }
             else
                 entries = await _svnService.GetLogAsync(path, limit, _filter with { StopOnCopy = _stopOnCopy, IncludeMerged = _includeMerged }, ct);
+
+            if (line is { Texts.Count: > 0 } && _includeMerged)
+                entries = await PruneByLineAsync(entries, line, path, ct);
 
             var dtos = entries.SelectMany(e => Flatten(e, 0)).ToList();
             await EnsureAffectedBaseAsync(path, ct);

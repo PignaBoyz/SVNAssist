@@ -506,6 +506,7 @@
     "Collega Azure DevOps": "Connect Azure DevOps",
     "Chiudi (Esc)": "Close (Esc)",
     "Fatto": "Done",
+    "Diff a tutto schermo (Esc per chiudere)": "Full-screen diff (Esc to close)",
     "Carico…": "Loading…",
     "su file con molta storia può richiedere qualche minuto": "on files with a long history it can take a few minutes",
     "Tempo trascorso": "Elapsed",

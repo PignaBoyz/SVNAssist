@@ -489,3 +489,9 @@ button.lnk{background:none;border:0;padding:0;color:var(--acc2);text-decoration:
 
 .lo-w{display:inline-flex;align-items:center;gap:6px;color:var(--fg3)}
 .log.loading #ltop input,.log.loading #ltop select,.log.loading #ltop button{opacity:.6}
+
+/* Diff a tutto schermo */
+.lbody{position:relative}
+.ldet-x{position:absolute;top:4px;right:18px;z-index:6}
+.log.ldet-max .ldet{position:fixed;inset:0;z-index:30;border:0;width:auto;height:auto;padding-top:28px}
+.log.ldet-max .ldet-x{position:fixed;top:4px;right:20px;z-index:31}
