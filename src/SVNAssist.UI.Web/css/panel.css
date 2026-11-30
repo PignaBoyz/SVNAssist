@@ -466,3 +466,16 @@ button.lnk{background:none;border:0;padding:0;color:var(--acc2);text-decoration:
 .az-brl.ghost{opacity:.75;border-style:dashed}.az-brl.closed{border-color:var(--warn,#c90)}
 .az-pick{display:flex;flex-direction:column;gap:2px;max-height:220px;overflow:auto}.az-pick .az-opt{text-align:left;border:0;background:transparent;color:inherit;cursor:pointer;display:grid;grid-template-columns:auto auto 1fr;gap:6px;padding:4px 6px;border-radius:3px}.az-pick .az-opt:hover,.az-pick .az-opt.sel{background:var(--hover,rgba(127,127,127,.15))}
 .az-mc{display:flex;align-items:center;gap:6px;padding:6px 8px;margin:4px 0;border:1px solid var(--accent,#3794ff);border-radius:4px;font-size:12px}
+
+/* Tab Changes / Azure */
+.tabs{display:flex;gap:2px;padding:0 8px;border-bottom:1px solid var(--border,#3a3a3a)}
+.tab{background:none;border:0;border-bottom:2px solid transparent;color:var(--muted,#9aa0a6);padding:5px 10px;font:inherit;cursor:pointer}
+.tab:hover{color:var(--fg,inherit)}
+.tab.on{color:var(--fg,inherit);border-bottom-color:var(--accent,#3794ff)}
+.azt{display:none;padding:10px 8px;overflow:auto}
+.app.tab-azure .azt{display:block}
+.app.tab-azure>:not(#hdr):not(#tabs):not(#azt):not(.prog){display:none}
+.az-card{border:1px solid var(--border,#3a3a3a);border-radius:6px;padding:10px;margin-bottom:10px}
+.az-ch{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.az-cur{margin:6px 0 8px}
+.az-warn{color:var(--warn,#d7ba7d)}

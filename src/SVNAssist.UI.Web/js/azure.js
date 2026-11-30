@@ -54,6 +54,24 @@
       `</div></div></div>`;
   };
 
+  /** Tab "Azure": stato dell'integrazione, collegamento del ramo corrente (work item / ramo di rilascio / nessuno). */
+  A.tabHTML = (az, branchName) => {
+    const on = !!(az && az.ready);
+    const conn = on
+      ? `<div class="az-card"><div class="az-ch"><span class="chip ok">${t('Attiva')}</span><b>${t('Azure DevOps')}</b><span class="fill"></span>${U.btn('btn sm', t('Configura…'), null, 'azWizardOpen', null, t('Organizzazione, progetto, accesso'))}</div></div>`
+      : `<div class="az-card"><div class="az-ch"><b>${t('Azure DevOps non collegato')}</b></div><p class="muted small">${t('Facoltativo: collega i commit e i rami ai work item. Senza, SVNAssist funziona come prima.')}</p><div class="pb">${U.btn('btn primary', t('Collega Azure DevOps…'), null, 'azWizardOpen', null, t('Procedura guidata automatica'))}</div></div>`;
+    if (!on) return conn;
+    const b = az.branch, it = b && b.item;
+    const cur = !b ? '' : b.role === 'workitem' ? `${it ? esc((it.type ? it.type + ' ' : '#') + it.id + (it.title ? ' - ' + it.title : '')) : ''}${it && it.state ? ` <span class="muted">· ${esc(it.state)}</span>` : ''}` : b.role === 'release' ? esc(t('Ramo di rilascio')) : `<span class="muted">${esc(t('Non collegato'))}</span>`;
+    const br = `<div class="az-card"><div class="az-ch"><b>${t('Ramo corrente')}</b></div><div class="small">${U.icon('branch')} <b>${esc(branchName || '—')}</b></div>` +
+      `<div class="az-cur">${cur || `<span class="muted">${esc(t('Non collegato'))}</span>`}${b && b.pending ? ` <span class="muted">· ${esc(t('da committare'))}</span>` : ''}${b && b.closed ? ` <span class="az-warn">${U.icon('warn')} ${esc(t('(già consegnato o chiuso)'))}</span>` : ''}</div>` +
+      `<div class="pb">${U.btn('btn primary', t('Collega a un work item…'), null, 'azBranchOpen', null, t('Scegli tra i tuoi work item o scrivi il numero'))}` +
+      `${U.btn('btn' + (b && b.role === 'release' ? ' primary' : ''), t('Ramo di rilascio'), null, 'azBranchSet', { role: 'release', id: 0 }, t('Ramo principale (trunk, core19…): nessun work item; chi ci rientra completo propone di chiudere il suo'))}` +
+      `${U.btn('btn ghost', t('Nessun collegamento'), null, 'azBranchSet', { role: 'none', id: 0 }, t('Il ramo non è collegato a nulla'))}</div>` +
+      `<p class="muted small">${t('Il collegamento è scritto nel file .svnassist e parte con il tuo prossimo commit.')}</p></div>`;
+    return A.mergeCloseHTML(az) + br + conn;
+  };
+
   /** Rientro completo di un ramo collegato: proposta di chiudere il work item. */
   A.mergeCloseHTML = az => {
     const m = az && az.ready && az.mergeClose;

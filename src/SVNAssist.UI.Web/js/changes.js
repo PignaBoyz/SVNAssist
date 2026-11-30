@@ -355,12 +355,16 @@
     return U.treeHTML(s.sections.filter(x => x.id === 'staged' || x.count), cursor, flt, null, expandedCaps) + empty;
   }
 
+  let tab = 'changes';
   function render() {
     if (!st) return;
     trackStatus(st);
     const root = document.querySelector('.app'); if (!root) return;
     root.classList.toggle('loading', !!st.loading);
     U.setHTML(root.querySelector('#hdr'), header(st));
+    root.classList.toggle('tab-azure', tab === 'azure');
+    U.setHTML(root.querySelector('#tabs'), `<button type="button" role="tab" class="tab${tab === 'changes' ? ' on' : ''}" data-tab="changes" aria-selected="${tab === 'changes'}">${t('Changes')}</button><button type="button" role="tab" class="tab${tab === 'azure' ? ' on' : ''}" data-tab="azure" aria-selected="${tab === 'azure'}">${t('Azure')}</button>`);
+    U.setHTML(root.querySelector('#azt'), tab === 'azure' ? U.azure.tabHTML(st.azure, st.workingCopy && st.workingCopy.branch) : '');
     U.setHTML(root.querySelector('#wcbox'), wcForm(st));
     U.setHTML(root.querySelector('#cbar'), commitBar(st));
     U.setHTML(root.querySelector('#aist'), aiStat(st.commit));
@@ -633,7 +637,7 @@
 
   U.views.changes = {
     mount(root) {
-      root.innerHTML = `<div class="app"><div class="prog" aria-hidden="true"></div><header class="bar" id="hdr"></header><div id="wcbox"></div>
+      root.innerHTML = `<div class="app"><div class="prog" aria-hidden="true"></div><header class="bar" id="hdr"></header><nav class="tabs" id="tabs" role="tablist"></nav><div id="azt" class="azt"></div><div id="wcbox"></div>
         <section class="commit"><div class="msgbox"><textarea id="msg" rows="3"></textarea><div id="azs"></div></div><div id="azr"></div>
         <div class="bar" id="cbar"></div><div id="aist"></div></section><div id="prq"></div><div id="mrg"></div><div id="cfl"></div>
         <div class="flt"><input id="flt" type="search" spellcheck="false" autocomplete="off"></div>
@@ -644,6 +648,7 @@
       ta.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => U.bridge.send('setCommitText', { text: ta.value }), 150); });
       ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); clearTimeout(timer); U.bridge.send('setCommitText', { text: ta.value }); U.bridge.send('commit'); } });
       U.azure.wire(root, () => st, () => root.querySelector('#msg'), () => clearTimeout(timer));
+      root.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); } });
       root.addEventListener('keydown', wizKeys);
       root.addEventListener('keydown', revKeys);
       root.addEventListener('keydown', swKeys);
