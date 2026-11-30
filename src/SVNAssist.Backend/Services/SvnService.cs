@@ -639,8 +639,16 @@ public class SvnService : ISvnService
 
     /// <inheritdoc />
     /// <remarks>Senza timeout: su file con lunga storia il server ci mette; lo chiede l'utente (blame acceso).</remarks>
-    public Task<string> GetBlameXmlAsync(string filePath, CancellationToken ct)
-        => RunSvnAsync(["blame", "--xml", Peg(SafeTarget(filePath))], workingDirectory: null, ct, applyTimeout: false);
+    public async Task<string> GetBlameXmlAsync(string filePath, CancellationToken ct)
+    {
+        // -g: le righe arrivate per merge sono attribuite a chi le ha scritte sul ramo di origine, non a chi ha fatto il merge.
+        try { return await RunSvnAsync(["blame", "--xml", "-g", Peg(SafeTarget(filePath))], workingDirectory: null, ct, applyTimeout: false); }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            BackendLog.Info("svn blame -g non riuscito, blame semplice: " + ex.Message.Split('\n')[0]);
+            return await RunSvnAsync(["blame", "--xml", Peg(SafeTarget(filePath))], workingDirectory: null, ct, applyTimeout: false);
+        }
+    }
 
     /// <inheritdoc />
     public async Task<string> GetRepositoryRootAsync(string target, CancellationToken ct)

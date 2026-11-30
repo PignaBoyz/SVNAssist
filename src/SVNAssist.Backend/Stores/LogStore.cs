@@ -440,20 +440,20 @@ internal sealed class LogStore : ViewStore
         {
             // Via veloce: il blame dice subito quale revisione ha scritto la riga; si legge solo quella (non tutta la storia).
             Set(Loc.T("Passo 1 di 2: chi ha scritto queste righe (blame)…"), err: false, loading: true);
-            var quick = fast ? await FastLineAsync(file, from, to, ct) : null;
+            var quick = fast ? await FastLineAsync(file, rel, from, to, ct) : null;
             if (quick is not null)
             {
                 lock (_lock)
                 {
                     if (!string.Equals(_path, file, StringComparison.OrdinalIgnoreCase))
                         return;
-                    _line = new LineScope(file, root, rel, from, to, quick.Revisions, quick.LocalOnly, quick.Lines);
+                    _line = new LineScope(file, root, rel, from, to, quick.Value.Result.Revisions, quick.Value.Result.LocalOnly, quick.Value.Result.Lines);
                 }
 
                 await LoadAsync(PageSize, ct);
                 long? one;
                 lock (_lock)
-                    one = _entries.FirstOrDefault(e => e.Depth == 0) is { } t ? t.Rev : null;
+                    one = _entries.Any(e => e.Rev == quick.Value.Select) ? quick.Value.Select : _entries.FirstOrDefault(e => e.Depth == 0) is { } t ? t.Rev : null;
                 if (one is { } r1)
                     await SelectAsync(r1, ct);
                 return;
@@ -493,7 +493,7 @@ internal sealed class LogStore : ViewStore
     /// poi si legge il diff di quella revisione e si individua il blocco. null = non applicabile (righe non committate, blame fallito,
     /// file con storia particolare): si torna alla ricerca su tutta la storia.
     /// </summary>
-    private async Task<LineHistory.Result?> FastLineAsync(string file, int from, int to, CancellationToken ct)
+    private async Task<(LineHistory.Result Result, long Select)?> FastLineAsync(string file, string rel, int from, int to, CancellationToken ct)
     {
         try
         {
@@ -506,11 +506,16 @@ internal sealed class LogStore : ViewStore
             var committed = range.Where(x => x is { Rev: > 0 }).Select(x => x!.Value).ToList();
             if (committed.Count == 0)
                 return null;
-            var rev = committed.Max(x => x.Rev);
+            var pick = committed.OrderByDescending(x => x.ViaRev > 0 ? x.ViaRev : x.Rev).First();
+            long orig = pick.Rev, outer = pick.ViaRev > 0 ? pick.ViaRev : pick.Rev;
             var texts = Enumerable.Range(from, Math.Max(0, to - from + 1)).Where(l => l >= 1 && l <= working.Length).Select(l => working[l - 1]).ToList();
-            var diff = LineHistory.ParseLogDiff(await _svnService.GetLogWithDiffAsync(file, rev, ct)).FirstOrDefault(d => d.Revision == rev).Diff ?? string.Empty;
+            string diff;
+            if (pick.ViaRev > 0)   // scritta su un altro ramo: il diff dell'origine si chiede alla radice del repository
+                diff = LineHistory.OnlyFile(await _svnService.GetDiffAsync(await RepoRootAsync(file, ct), orig, ct), rel);
+            else
+                diff = LineHistory.ParseLogDiff(await _svnService.GetLogWithDiffAsync(file, orig, ct)).FirstOrDefault(d => d.Revision == orig).Diff ?? string.Empty;
             var hit = LineHistory.MatchAdded(diff, texts);
-            return new LineHistory.Result([rev], range.Count - range.Count(x => x is { Rev: > 0 }), new Dictionary<long, IReadOnlyList<int>> { [rev] = hit });
+            return (new LineHistory.Result([outer], range.Count - committed.Count, new Dictionary<long, IReadOnlyList<int>> { [orig] = hit }), orig);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
@@ -1142,7 +1147,11 @@ internal sealed class LogStore : ViewStore
             {
                 // Storia delle righe: solo il file e, per le revisioni del ramo, solo i blocchi che toccano le righe seguite.
                 if (merged)
+                {
                     diff = LineHistory.OnlyFile(diff, line.RelPath);
+                    if (line.Lines?.TryGetValue(revision, out var mt) == true)
+                        diff = LineHistory.FocusDiff(diff, mt);
+                }
                 else if (line.Lines?.TryGetValue(revision, out var touched) == true)
                     diff = LineHistory.FocusDiff(diff, touched);
             }

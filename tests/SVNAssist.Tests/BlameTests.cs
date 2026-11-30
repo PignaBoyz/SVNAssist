@@ -19,6 +19,21 @@ public class BlameTests : IDisposable
 
     public BlameTests() => Directory.CreateDirectory(_dir);
 
+    [Fact]
+    public void Parse_ConMerge_AttribuisceLaRigaAChiLHaScrittaDavvero()
+    {
+        const string merged = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <blame><target path="f.txt">
+            <entry line-number="1"><commit revision="13084"><author>merger</author><date>2026-04-23T10:00:00.000000Z</date></commit><merged path="/branches/x/f.txt"><commit revision="13001"><author>autore</author><date>2026-04-01T09:00:00.000000Z</date></commit></merged></entry>
+            </target></blame>
+            """;
+        var l = Blame.Parse(merged.Trim())[0];
+        Assert.Equal(13001, l.Rev);
+        Assert.Equal("autore", l.Author);
+        Assert.Equal(13084, l.ViaRev);
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_dir, recursive: true); } catch (IOException) { }

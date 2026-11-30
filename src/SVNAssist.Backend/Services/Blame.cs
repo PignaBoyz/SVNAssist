@@ -12,8 +12,8 @@ namespace SVNAssist.Services;
 /// </summary>
 internal sealed class Blame
 {
-    /// <summary>Una riga della BASE: revisione, autore, data (null se svn non la da').</summary>
-    internal readonly record struct Line(long Rev, string Author, DateTimeOffset? Date);
+    /// <summary>Una riga della BASE: revisione, autore, data (null se svn non la da'). Con <c>blame -g</c> sono quelli dell'origine vera; <c>ViaRev</c> = la revisione di merge con cui e' arrivata (0 = scritta direttamente).</summary>
+    internal readonly record struct Line(long Rev, string Author, DateTimeOffset? Date, long ViaRev = 0);
 
     private readonly ISvnService _svn;
     private readonly object _lock = new();
@@ -31,12 +31,14 @@ internal sealed class Blame
             .OrderBy(e => int.Parse((string?)e.Attribute("line-number") ?? "0", CultureInfo.InvariantCulture))
             .Select(e =>
             {
-                var c = e.Element("commit");
+                var own = e.Element("commit");
+                var c = e.Element("merged")?.Element("commit") ?? own;   // blame -g: chi l'ha scritta davvero, non il merge
                 if (c is null)
                     return new Line(0, string.Empty, null);
+                var via = own is not null && !ReferenceEquals(c, own) ? long.Parse((string?)own.Attribute("revision") ?? "0", CultureInfo.InvariantCulture) : 0;
                 var rev = long.Parse((string?)c.Attribute("revision") ?? "0", CultureInfo.InvariantCulture);
                 var date = DateTimeOffset.TryParse((string?)c.Element("date"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d) ? d : (DateTimeOffset?)null;
-                return new Line(rev, (string?)c.Element("author") ?? string.Empty, date);
+                return new Line(rev, (string?)c.Element("author") ?? string.Empty, date, via);
             })
             .ToArray();
     }
