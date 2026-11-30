@@ -665,7 +665,13 @@ internal sealed class AzureStore
         try
         {
             var (who, orgs) = await _client.OrganizationsAsync(s, ct);
-            lock (_lock) { _who = who; _orgs = orgs; _wizFeedback = who.Length > 0 ? Loc.T("Accesso come {0}", who) : _wizFeedback; }
+            lock (_lock)
+            {
+                _who = who; _orgs = orgs;
+                _wizFeedback = who.Length == 0 ? _wizFeedback
+                    : orgs.Count == 0 && s.Org.Length == 0 ? Loc.T("Accesso come {0}. L'elenco delle organizzazioni non è disponibile: scrivi l'indirizzo come lo vedi nel browser (es. https://dev.azure.com/nome), i progetti compariranno in tendina.", who)
+                    : Loc.T("Accesso come {0}", who);
+            }
             if (s.Org.Length == 0 && orgs.Count == 1)
             {
                 await _settings.SetSettingAsync(SettingDefinitions.AzOrg, orgs[0], ct);
