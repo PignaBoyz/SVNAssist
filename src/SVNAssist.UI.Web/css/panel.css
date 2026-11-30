@@ -211,7 +211,7 @@ pre.cmd{background:var(--bg0);border:1px solid var(--bd);padding:6px 8px;font:12
 .lf.on input:not([value=""]){border-color:var(--acc)}
 .paths .pl{background:none;border:0;padding:0;color:var(--acc2);font:inherit;cursor:pointer;text-align:left;word-break:break-all}
 .paths .pl:hover{text-decoration:underline}
-@container (min-width:1100px){.lbody{flex-direction:row}.llist{height:auto;width:55%;min-width:420px;resize:horizontal;border-right:1px solid var(--bd)}.ldet{border-top:1px solid var(--bd)}}
+@container (min-width:1100px){.lbody{flex-direction:row}.llist{height:auto;width:42%;min-width:420px;resize:horizontal;border-right:1px solid var(--bd)}.ldet{border-top:1px solid var(--bd)}}
 @container (max-width:520px){.lh,.lr{grid-template-columns:50px minmax(0,1fr);min-width:0}.lh>:nth-child(2),.lh>:nth-child(3),.lr .dtm,.lr .au{display:none}}
 
 /* diff affiancato */
@@ -486,3 +486,6 @@ button.lnk{background:none;border:0;padding:0;color:var(--acc2);text-decoration:
 .ld-wait{gap:8px}
 .ld-bar{width:60%;max-width:320px;height:4px;background:var(--bg4);border-radius:2px;overflow:hidden;margin-top:6px}
 .ld-bar::after{content:"";display:block;height:100%;width:30%;background:var(--acc2);animation:ld 1s ease-in-out infinite}
+
+.lo-w{display:inline-flex;align-items:center;gap:6px;color:var(--fg3)}
+.log.loading #ltop input,.log.loading #ltop select,.log.loading #ltop button{opacity:.6}

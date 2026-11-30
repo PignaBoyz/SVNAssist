@@ -82,8 +82,9 @@
     },
     // opzioni di Show Log (come TortoiseSVN): lo stato e' nel backend, il clic invia entrambe le opzioni
     opts(s) {
-      const o = (n, on, label, tip) => `<label class="lo-c" title="${esc(tip)}"><input type="checkbox" name="${n}"${on ? ' checked' : ''}><span>${label}</span></label>`;
+      const o = (n, on, label, tip) => `<label class="lo-c" title="${esc(tip)}"><input type="checkbox" name="${n}"${on ? ' checked' : ''}${s.loading ? ' disabled' : ''}><span>${label}</span></label>`;
       return `<div class="lo" id="logopts" role="group" aria-label="${esc(t('Opzioni del log'))}">` +
+        (s.loading ? `<span class="lo-w" role="status"><span class="spin"></span>${esc(t('Carico…'))}</span>` : '') +
         o('stopOnCopy', !!s.stopOnCopy, t('Ferma alla copia/rinomina'), t('Mostra la storia solo fino alla creazione del ramo (svn log --stop-on-copy); spento segue la storia oltre copie e rinomine')) +
         o('merged', !!s.includeMerged, t('Includi revisioni unite'), t('Mostra sotto ogni merge le revisioni che ha portato (svn log -g)')) +
         `<label class="lo-c lo-t" title="${esc(t('Tema solo di questa finestra (anche in Strumenti > Opzioni > SVNAssist)'))}"><span>${t('Tema')}</span><select id="logtheme">` +

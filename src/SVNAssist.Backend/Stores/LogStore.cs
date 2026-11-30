@@ -38,6 +38,7 @@ internal sealed class LogStore : ViewStore
     private string _diff = string.Empty;
     private IReadOnlyList<LogEntryDto> _entries = [];
     private bool _initialized;
+    private volatile bool _lineStarting;   // Show Log delle righe in corso: l'auto-rilevamento della working copy non deve sostituirlo col log intero
     private string? _solutionRoot;
     private LogFilterDto _filterText = new("", "", "", "", "");
     private SvnLogFilter _filter = new();
@@ -69,7 +70,7 @@ internal sealed class LogStore : ViewStore
     /// relativo alla radice con '/' (per tenere, dentro un merge, solo le revisioni che toccano quel file).
     /// </summary>
     private sealed record LineScope(string File, string Root, string RelPath, int From, int To, IReadOnlyList<long> Revisions, int LocalOnly,
-        IReadOnlyDictionary<long, IReadOnlyList<int>>? Lines = null);
+        IReadOnlyDictionary<long, IReadOnlyList<int>>? Lines = null, IReadOnlyList<string>? Texts = null);
     private readonly DiffOpener? _diffs;
 
     /// <param name="host">Serve ad aprire i diff nell'editor di VS; senza host (test) i comandi di diff falliscono con un messaggio.</param>
@@ -321,6 +322,8 @@ internal sealed class LogStore : ViewStore
 
         if (string.IsNullOrWhiteSpace(svnRoot) || string.Equals(CurrentPath, svnRoot, StringComparison.OrdinalIgnoreCase))
             return;
+        if (_lineStarting || _line is not null)
+            return;   // il Log mostra la storia di righe: non lo si sostituisce col log della working copy
 
         Merge?.Close(); // il merge riguardava un'altra working copy
         lock (_lock)
@@ -418,6 +421,13 @@ internal sealed class LogStore : ViewStore
     /// <param name="fast">true = via veloce (blame: solo la revisione che ha scritto le righe); false = tutta la storia delle righe, merge compresi.</param>
     internal async Task StartLineHistoryAsync(string file, int from, int to, CancellationToken ct, bool fast)
     {
+        _lineStarting = true;
+        try { await StartLineHistoryCoreAsync(file, from, to, ct, fast); }
+        finally { _lineStarting = false; }
+    }
+
+    private async Task StartLineHistoryCoreAsync(string file, int from, int to, CancellationToken ct, bool fast)
+    {
         var root = SvnService.FindSvnRoot(System.IO.Path.GetDirectoryName(file)!) ?? throw new ArgumentException(SvnTarget.NotWorkingCopyMessage);
         var rel = System.IO.Path.GetRelativePath(root, file).Replace('\\', '/');
         Merge?.Close();
@@ -430,6 +440,7 @@ internal sealed class LogStore : ViewStore
             _entries = [];
             _sel = null;
             _diff = string.Empty;
+            _includeMerged = true;   // si parte mostrando da dove la riga e' arrivata; la casella lo toglie
         }
 
         CloseFiles();
@@ -447,7 +458,7 @@ internal sealed class LogStore : ViewStore
                 {
                     if (!string.Equals(_path, file, StringComparison.OrdinalIgnoreCase))
                         return;
-                    _line = new LineScope(file, root, rel, from, to, quick.Value.Result.Revisions, quick.Value.Result.LocalOnly, quick.Value.Result.Lines);
+                    _line = new LineScope(file, root, rel, from, to, quick.Value.Result.Revisions, quick.Value.Result.LocalOnly, quick.Value.Result.Lines, LineTexts(file, from, to));
                 }
 
                 await LoadAsync(PageSize, ct);
@@ -469,7 +480,7 @@ internal sealed class LogStore : ViewStore
             {
                 if (!string.Equals(_path, file, StringComparison.OrdinalIgnoreCase))
                     return; // nel frattempo l'utente ha caricato un altro log
-                _line = new LineScope(file, root, rel, from, to, result.Revisions, result.LocalOnly, result.Lines);
+                _line = new LineScope(file, root, rel, from, to, result.Revisions, result.LocalOnly, result.Lines, LineTexts(file, from, to));
             }
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -520,6 +531,20 @@ internal sealed class LogStore : ViewStore
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             BackendLog.Info("Log righe: via veloce non riuscita, storia completa: " + ex.Message.Split('\n')[0]);
+            return null;
+        }
+    }
+
+    /// <summary>Testo delle righe seguite (file di lavoro): serve a ritrovare il punto nel diff delle revisioni portate dai merge.</summary>
+    private static IReadOnlyList<string>? LineTexts(string file, int from, int to)
+    {
+        try
+        {
+            var all = System.IO.File.ReadAllLines(file);
+            return Enumerable.Range(from, Math.Max(0, to - from + 1)).Where(l => l >= 1 && l <= all.Length).Select(l => all[l - 1]).Where(x => x.Trim().Length > 2).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
             return null;
         }
     }
@@ -631,8 +656,9 @@ internal sealed class LogStore : ViewStore
                 var lineFilter = _filter with { StopOnCopy = false, IncludeMerged = true, Revisions = line.Revisions };
                 try
                 {
+                    var withKids = _includeMerged;   // "Includi revisioni unite": spento = solo le revisioni del ramo, senza quelle portate dai merge
                     entries = (await _svnService.GetLogAsync(line.Root, limit, lineFilter, ct))
-                        .Select(e => e with { Children = KeepTouching(e.Children, line.RelPath) }).ToList();
+                        .Select(e => e with { Children = withKids ? KeepTouching(e.Children, line.RelPath) : [] }).ToList();
                 }
                 catch (InvalidOperationException ex)
                 {
@@ -1151,6 +1177,8 @@ internal sealed class LogStore : ViewStore
                     diff = LineHistory.OnlyFile(diff, line.RelPath);
                     if (line.Lines?.TryGetValue(revision, out var mt) == true)
                         diff = LineHistory.FocusDiff(diff, mt);
+                    else if (line.Texts is { Count: > 0 } texts && LineHistory.MatchAdded(diff, texts) is { Count: > 0 } hit)
+                        diff = LineHistory.FocusDiff(diff, hit);   // revisione portata da un merge: si cerca nel suo diff il punto delle righe
                 }
                 else if (line.Lines?.TryGetValue(revision, out var touched) == true)
                     diff = LineHistory.FocusDiff(diff, touched);
