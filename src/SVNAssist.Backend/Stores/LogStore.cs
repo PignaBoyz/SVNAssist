@@ -413,7 +413,10 @@ internal sealed class LogStore : ViewStore
     /// toccato le righe <paramref name="from"/>..<paramref name="to"/> (1-based, del file di lavoro), merge compresi
     /// (<c>-g</c>: sotto il merge le revisioni originali e il ramo da cui arrivano). Nessuna finestra nuova: e' il Log di sempre.
     /// </summary>
-    internal async Task StartLineHistoryAsync(string file, int from, int to, CancellationToken ct)
+    internal Task StartLineHistoryAsync(string file, int from, int to, CancellationToken ct) => StartLineHistoryAsync(file, from, to, ct, fast: true);
+
+    /// <param name="fast">true = via veloce (blame: solo la revisione che ha scritto le righe); false = tutta la storia delle righe, merge compresi.</param>
+    internal async Task StartLineHistoryAsync(string file, int from, int to, CancellationToken ct, bool fast)
     {
         var root = SvnService.FindSvnRoot(System.IO.Path.GetDirectoryName(file)!) ?? throw new ArgumentException(SvnTarget.NotWorkingCopyMessage);
         var rel = System.IO.Path.GetRelativePath(root, file).Replace('\\', '/');
@@ -437,14 +440,14 @@ internal sealed class LogStore : ViewStore
         {
             // Via veloce: il blame dice subito quale revisione ha scritto la riga; si legge solo quella (non tutta la storia).
             Set(Loc.T("Passo 1 di 2: chi ha scritto queste righe (blame)…"), err: false, loading: true);
-            var fast = await FastLineAsync(file, from, to, ct);
-            if (fast is not null)
+            var quick = fast ? await FastLineAsync(file, from, to, ct) : null;
+            if (quick is not null)
             {
                 lock (_lock)
                 {
                     if (!string.Equals(_path, file, StringComparison.OrdinalIgnoreCase))
                         return;
-                    _line = new LineScope(file, root, rel, from, to, fast.Revisions, fast.LocalOnly, fast.Lines);
+                    _line = new LineScope(file, root, rel, from, to, quick.Revisions, quick.LocalOnly, quick.Lines);
                 }
 
                 await LoadAsync(PageSize, ct);

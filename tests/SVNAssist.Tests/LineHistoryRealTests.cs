@@ -78,7 +78,7 @@ public class LineHistoryRealTests : IDisposable
     {
         var host = new FakeHost();
         var log = new LogStore(new SvnService(_svn), new StubSettings(), host);
-        await log.StartLineHistoryAsync(File_, from, to, Ct);
+        await log.StartLineHistoryAsync(File_, from, to, Ct, fast: false);
         return ((LogState)log.GetSnapshot(), host);
     }
 
