@@ -429,6 +429,8 @@ public class SvnService : ISvnService
             {
                 // Update semplice: la working copy ha revisioni miste (i nostri commit sono piu' nuovi della radice), quindi il diff
                 // radice->HEAD conterrebbe anche i file appena committati, che l'update non scarica. "status -u" conta solo cio' che il server ha di nuovo.
+                if (!Directory.Exists(path) && !File.Exists(path))
+                    return null;   // percorso inesistente: svn status risponde senza errore, ma il totale non si sa
                 var xml = await SvnProgress.RunAsync(_ => { }, () => RunSvnAsync(["status", "-u", "--xml", SafeTarget(path)], workingDirectory: null, cts.Token));
                 var doc = System.Xml.Linq.XDocument.Parse(xml);
                 return doc.Descendants("repos-status").Count(r => ((string?)r.Attribute("item") ?? "none") != "none" || ((string?)r.Attribute("props") ?? "none") != "none");
