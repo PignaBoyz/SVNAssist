@@ -1018,6 +1018,20 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                 else
                     await Switch.OpenAsync(WorkingCopyPath, ct, mode: "merge");
                 break;
+            case "mergeOpenPartial":
+                if (string.IsNullOrWhiteSpace(WorkingCopyPath))
+                    SetStatus(Loc.T("Nessuna working copy configurata."));
+                else if (CurrentPendingMerge is not null)
+                    SetStatus(Loc.T("C'è un merge interrotto: continualo (\"Continua merge\"), annullalo o scartalo prima di iniziarne un altro."));
+                else if (await _host.PickFolderAsync(Loc.T("Scegli la cartella da unire (merge parziale)"), WorkingCopyPath) is { Length: > 0 } picked)
+                {
+                    if (!SetMergeScope(picked))
+                        SetStatus(Loc.T("La cartella scelta non è dentro la working copy: il merge di una cartella parte da una cartella della working copy."));
+                    else
+                        await Switch.OpenAsync(WorkingCopyPath, ct, mode: "merge");
+                }
+
+                break;
             case "mergeUndo":
                 await RunExclusiveAsync(() => UndoMergeCoreAsync(ct));
                 break;

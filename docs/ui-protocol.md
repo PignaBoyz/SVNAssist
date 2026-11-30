@@ -363,6 +363,7 @@ Integrazione spenta finche' l'utente non la configura con la procedura guidata (
 | `azBoxSuggest` | `query` | tendina dei work item mentre si scrive nella casella Work item (inizio del numero o parole del titolo; vuoto = i miei aperti) |
 | `logCancelLine` | — | annulla la ricerca in corso dello Show Log di una riga (il backend interrompe svn) |
 | `azLinkRev` | `on` | collega (o no) la revisione del prossimo commit ai work item del messaggio; di partenza vale l'opzione |
+| `mergeOpenPartial` | — | "SVN Merge parziale…" (menu ⋯ di Changes): il backend chiede all'host la cartella (`PickFolderAsync`) e prosegue come `mergeOpen` con `path` = la cartella scelta |
 | `azSuggestClose` | — | chiude la tendina dopo `#` |
 | `azOpen` | `id` | apre il work item (URL costruito dal backend); anche nel Log |
 | `azOpenPatPage` | `org` | apre la pagina di Azure per creare il token |

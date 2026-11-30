@@ -179,6 +179,7 @@
       { label: 'SVN Switch…', cmd: 'switchOpen', hint: t('Porta la working copy su un altro branch o tag (svn switch)') },
       { label: 'SVN Branch/Tag…', cmd: 'branchTagOpen', args: { kind: 'branch' }, hint: t('Crea sul server un branch o un tag dalla working copy (svn copy)') },
       { label: 'SVN Merge…', cmd: 'mergeOpen', hint: t('Unisce nella working copy le modifiche di un altro branch (svn merge)'), disabled: !mergeOk() },
+      { label: t('SVN Merge parziale…'), cmd: 'mergeOpenPartial', hint: t('Unisce solo una cartella a scelta: il ramo di riferimento viene cercato con la stessa struttura, dopo un controllo di compatibilità'), disabled: !mergeOk() },
       { label: 'SVN Update to revision…', cmd: 'updateToRevision', hint: t('Aggiorna a una revisione precisa (svn update -r)') },
       { label: 'SVN Cleanup', cmd: 'cleanup', hint: t("Ripulisce la working copy da un'operazione interrotta (svn cleanup)") }, { sep: true },
       { header: true, label: t('Vista') },

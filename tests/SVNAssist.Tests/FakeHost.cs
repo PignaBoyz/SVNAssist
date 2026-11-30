@@ -125,6 +125,10 @@ internal sealed class FakeHost : IHost
         return Task.FromResult(PickedFile);
     }
 
+    /// <summary>Cartella scelta nel dialogo "Scegli cartella" (null = annullato).</summary>
+    public string? PickedFolder { get; set; }
+    public Task<string?> PickFolderAsync(string title, string startDir) => Task.FromResult(PickedFolder);
+
     public int ChangesShown { get; private set; }
 
     public Task ShowChangesWindowAsync() { ChangesShown++; return Task.CompletedTask; }

@@ -396,6 +396,16 @@ namespace SVNAssist.Host
             }
         }
 
+        public async Task<string> PickFolderAsync(string title, string startDir)
+        {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            using (var d = new System.Windows.Forms.FolderBrowserDialog { Description = title ?? "", ShowNewFolderButton = false })
+            {
+                if (!string.IsNullOrEmpty(startDir) && System.IO.Directory.Exists(startDir)) d.SelectedPath = startDir;
+                return d.ShowDialog() == System.Windows.Forms.DialogResult.OK ? d.SelectedPath : null;
+            }
+        }
+
         public async Task<string[]> PromptCredentialsAsync(string detail, string defaultUser)
         {
             await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();

@@ -3351,6 +3351,27 @@
       }
     },
     {
+      "title": "mergeOpenPartial",
+      "description": "Merge parziale: il backend chiede all'host la cartella da unire e poi apre la scelta del ramo come per il merge di una cartella.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "args"
+      ],
+      "properties": {
+        "name": {
+          "const": "mergeOpenPartial"
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {}
+        }
+      }
+    },
+    {
       "title": "azBoxSuggest",
       "description": "Tendina dei work item mentre si scrive nella casella Work item: numero (inizio) o parole del titolo; vuoto = i miei aperti.",
       "type": "object",

@@ -505,6 +505,8 @@
     "Collega Azure DevOps": "Connect Azure DevOps",
     "Chiudi (Esc)": "Close (Esc)",
     "Fatto": "Done",
+    "SVN Merge parziale…": "SVN Partial merge…",
+    "Unisce solo una cartella a scelta: il ramo di riferimento viene cercato con la stessa struttura, dopo un controllo di compatibilità": "Merges only a folder of your choice: the source branch is searched for the same structure, after a compatibility check",
     "Collega la revisione": "Link the revision",
     "Aggiunge al work item il link a questa revisione (si vede nei collegamenti del work item)": "Adds a link to this revision on the work item (shown in its links)",
     "Annulla ricerca": "Cancel search",

@@ -30,6 +30,7 @@ public sealed class BackendProcessTests
         public Task<Dictionary<string, string>> GetSettingsAsync() => Task.FromResult(Settings);
         public Task SetSettingAsync(string key, string value) => Task.CompletedTask;
         public Task<string?> PickFileAsync(bool save, string title, string defaultName, string filter) => Task.FromResult<string?>(null);
+        public Task<string?> PickFolderAsync(string title, string startDir) => Task.FromResult<string?>(null);
         public Task OpenUrlAsync(string url) => Task.CompletedTask;
         public Task OpenSettingsAsync() => Task.CompletedTask;
         public Task<long> GetMainWindowHandleAsync() => Task.FromResult(0L);

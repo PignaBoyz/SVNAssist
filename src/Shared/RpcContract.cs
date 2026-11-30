@@ -145,6 +145,9 @@ namespace SVNAssist.Rpc
         /// <summary>Dialogo Salva con nome (save) / Apri file per le patch. Ritorna il percorso scelto, null se annullato.</summary>
         Task<string?> PickFileAsync(bool save, string title, string defaultName, string filter);
 
+        /// <summary>Dialogo "Scegli cartella" (merge parziale). Ritorna il percorso scelto, null se annullato.</summary>
+        Task<string?> PickFolderAsync(string title, string startDir);
+
         /// <summary>Lo stato SVN dei file e' cambiato: l'host rilegge GetSccStatesAsync e aggiorna i glifi di Solution Explorer.</summary>
         Task SccStatusChangedAsync();
     }
