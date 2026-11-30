@@ -498,3 +498,8 @@ button.lnk{background:none;border:0;padding:0;color:var(--acc2);text-decoration:
 
 /* l'intestazione dei percorsi (con "Solo percorsi interessati") resta visibile mentre si scorre il dettaglio */
 .ld-ph{position:sticky;top:0;z-index:3;background:var(--bg1);padding-bottom:2px}
+.ldet-btn{float:right;margin:4px 4px 0 8px}
+.ldet-btn .ldm-c{display:none}
+.log.ldet-max .ldet-btn .ldm-c{display:inline}
+.log.ldet-max .ldet-btn .ldm-o{display:none}
+.log.ldet-max .ldet{padding-top:0}

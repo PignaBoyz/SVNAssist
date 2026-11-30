@@ -181,7 +181,7 @@
       const cnt = ['A', 'M', 'D', 'R'].map(a => [a, rows.filter(x => x.p.a === a && x.p.k !== 'dir').length]).filter(x => x[1]).map(([a, n]) => `${n} ${esc(U.statusName(a))}`).join(' · ');
       const opt = s.base && s.base !== '/' ? `<label class="lo-c" title="${esc(t('Nasconde i percorsi della revisione fuori da {0} (come TortoiseSVN: Only affected paths)', s.base))}"><input type="checkbox" id="lonly"${onlyAffected ? ' checked' : ''}><span>${t('Solo percorsi interessati')}</span></label>` : '';
       return `<div class="ld-h"><b>r${e.rev}</b> · ${esc(e.author)} · <span class="muted">${U.fmtDate(e.date)}</span>${e.wi && e.wi.length ? `<div class="wi-d">${e.wi.map(w => `${U.wiBadges([w])}<span>${esc(w.title)}</span>`).join('<br>')}</div>` : ''}<p class="lmsg">${esc(e.msg)}</p>` +
-        `<div class="ld-ph"><div class="pth">${t('Percorsi modificati')} · ${t('{0} file', rows.length)}${cnt ? ' · ' + cnt : ''}${onlyAffected && rows.length < all.length ? ' · ' + t('{0} nascosti', all.length - rows.length) : ''}</div>${opt}</div>` +
+        `<div class="ld-ph"><button type="button" class="btn sm ldet-btn" data-ldet-max title="${esc(t('Apre il diff a tutto schermo; Esc o di nuovo il pulsante per chiudere'))}">${U.icon('diff')}<span class="ldm-o">${t('Diff a tutto schermo')}</span><span class="ldm-c">${t('Chiudi diff')}</span></button><div class="pth">${t('Percorsi modificati')} · ${t('{0} file', rows.length)}${cnt ? ' · ' + cnt : ''}${onlyAffected && rows.length < all.length ? ' · ' + t('{0} nascosti', all.length - rows.length) : ''}</div>${opt}</div>` +
         `<ul class="paths">${rows.map(x => U.logHTML.pathRow(x.p, 'logOpenFile', { rev: e.rev, i: x.i })).join('')}</ul></div>` + `<div class="ld-d">${U.diffHTML(s.diff)}</div>`;
     },
   };
@@ -209,7 +209,7 @@
   }
   U.views.log = {
     mount(root) {
-      root.innerHTML = `<div class="app log"><div class="prog" aria-hidden="true"></div><div id="ltop"></div><div class="lbody"><div class="llist" id="llist" role="grid" aria-label="${esc(t('Revisioni'))}"></div><div class="ldet" id="ldet"></div><button type="button" class="ib ldet-x" id="ldmax" data-ldet-max title="${esc(t('Diff a tutto schermo (Esc per chiudere)'))}" aria-label="${esc(t('Diff a tutto schermo (Esc per chiudere)'))}">${U.icon('diff')}</button></div><footer class="foot" id="lmsg" role="status"></footer></div><div id="ops"></div>`;
+      root.innerHTML = `<div class="app log"><div class="prog" aria-hidden="true"></div><div id="ltop"></div><div class="lbody"><div class="llist" id="llist" role="grid" aria-label="${esc(t('Revisioni'))}"></div><div class="ldet" id="ldet"></div></div><footer class="foot" id="lmsg" role="status"></footer></div><div id="ops"></div>`;
       root.addEventListener('submit', e => {
         if (e.target.id === 'logform') { e.preventDefault(); U.bridge.send('logLoad', { path: e.target.querySelector('input').value }); }
         else if (e.target.id === 'logfilter') { e.preventDefault(); const a = {}; for (const i of e.target.querySelectorAll('input')) a[i.name] = i.value; U.bridge.send('logFilter', a); }
