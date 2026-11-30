@@ -43,6 +43,7 @@ namespace SVNAssist.Host
         private SvnAssistOptions _options;
         private ConflictInfoBars _conflictBars; // InfoBar sui documenti in conflitto
         private IdeActivityTracker _activity;
+        private RenameTracker _renames;
         private string _cachedSolutionWcRoot;
         private readonly Dictionary<string, bool> _externalWcCache = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
@@ -102,6 +103,13 @@ namespace SVNAssist.Host
 
             try { _activity = new IdeActivityTracker(this, await GetServiceAsync(typeof(SVsSolutionBuildManager)) as IVsSolutionBuildManager2); }
             catch (Exception ex) { Log.Write("activity tracker: " + ex.Message); }
+
+            // rinomine e spostamenti fatti in VS: svn move per tenere la cronologia
+            try
+            {
+                if (await GetServiceAsync(typeof(SVsTrackProjectDocuments)) is IVsTrackProjectDocuments2 documents) _renames = new RenameTracker(this, documents);
+            }
+            catch (Exception ex) { Log.Write("rinomine non seguite: " + ex.Message); }
 
             Microsoft.VisualStudio.Shell.Events.SolutionEvents.OnAfterOpenSolution += OnAfterSolutionChanged;
             Microsoft.VisualStudio.Shell.Events.SolutionEvents.OnAfterCloseSolution += OnAfterSolutionChanged;
@@ -401,7 +409,7 @@ namespace SVNAssist.Host
             return p.StartsWith(r, StringComparison.OrdinalIgnoreCase) && (p.Length == r.Length || p[r.Length] == '\\' || p[r.Length] == '/');
         }
 
-        private bool InWorkingCopy(string path, bool isKnownFolder = false)
+        internal bool InWorkingCopy(string path, bool isKnownFolder = false)
         {
             if (string.IsNullOrEmpty(path)) return false;
             if (Scc != null && !string.IsNullOrEmpty(Scc.Root) && Scc.IsUnderWorkingCopyRoot(path))
@@ -572,6 +580,7 @@ namespace SVNAssist.Host
                 catch { }
                 _conflictBars?.Dispose();
                 _activity?.Dispose();
+                _renames?.Dispose();
                 Host?.Dispose();
             }
             base.Dispose(disposing);

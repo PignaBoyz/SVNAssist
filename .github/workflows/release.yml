@@ -54,6 +54,8 @@ jobs:
           Copy-Item $vsix.FullName dist/
           Compress-Archive -Path docs/demo/* -DestinationPath "dist/SVNAssist-demo-${{ github.ref_name }}.zip"
           $tag = "${{ github.ref_name }}"
+          # docs/release-notes/<tag>.prerelease (file vuoto): la Release esce come pre-release e non diventa "latest"
+          if (Test-Path "docs/release-notes/$tag.prerelease") { "PRERELEASE=true" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append }
           if (Test-Path "docs/release-notes/$tag.user.md") {
             node tools/build-release-body.mjs $tag "${{ github.sha }}" --out dist-body.md
             if ($LASTEXITCODE -ne 0) { throw 'build-release-body fallito' }
@@ -69,3 +71,4 @@ jobs:
           files: dist/*
           body_path: ${{ env.NOTES_FILE }}
           generate_release_notes: ${{ env.NOTES_FILE == '' }}
+          prerelease: ${{ env.PRERELEASE == 'true' }}

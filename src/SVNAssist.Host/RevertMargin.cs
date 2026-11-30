@@ -24,7 +24,7 @@ namespace SVNAssist.Host
     /// Margine sinistro del pannello DESTRO di un diff: un pulsante con l'icona "annulla" (KnownMonikers.Undo) accanto a ogni blocco
     /// modificato, come Git. Clic = annulla quel blocco (stesso percorso di "SVN: Revert Selected Changes": revertlines sul blocco).
     /// Non usa il glyph margin (non e' detto che il diff lo mostri): e' un margine nostro con un Canvas ricalcolato a ogni layout.
-    /// shortcut: solo pannello destro del diff, non l'editor normale (servirebbe un tagger sui blocchi del backend); upgrade se richiesto.
+    /// Nell'editor normale le barre (con la stessa voce di annullamento) sono di <see cref="ChangeMargin"/>.
     /// </summary>
     [Export(typeof(IWpfTextViewMarginProvider))]
     [Name(RevertMargin.MarginName)]

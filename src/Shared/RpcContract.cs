@@ -36,6 +36,9 @@ namespace SVNAssist.Rpc
         /// <summary>Righe iniziali (1-based, nel file di lavoro) dei blocchi modificati rispetto a BASE, per "prossima/precedente modifica" nell'editor. Vuoto se il file non e' versionato o non e' modificato.</summary>
         Task<int[]> GetChangedBlocksAsync(string file);
 
+        /// <summary>Contenuto BASE del file in base64 (<c>svn export -r BASE</c>, locale), per le barre di modifica dell'editor. "" = niente barre: non versionato, aggiunto, oltre 5 MB o errore.</summary>
+        Task<string> GetBaseContentAsync(string file, CancellationToken ct);
+
         /// <summary>
         /// "Chi ha toccato la riga" (blame acceso nell'editor): JSON <c>{"revs":[{"r","a","d"}],"lines":[indice in revs | -1]}</c>,
         /// lines[i] = riga i+1 del file su disco (-1 = modifica locale non committata), oppure <c>{"error":"..."}</c>.
@@ -64,6 +67,9 @@ namespace SVNAssist.Rpc
 
         /// <summary>L'editor di merge in-process di VS per <paramref name="filePath"/> è stato chiuso: verifica se il conflitto è stato risolto.</summary>
         Task OnMergeEditorClosedAsync(string filePath, int state);
+
+        /// <summary>Visual Studio ha rinominato/spostato file o cartelle (gli indici si corrispondono): gli elementi versionati si registrano con <c>svn move</c> per tenere la cronologia.</summary>
+        Task OnRenamedAsync(string[] oldPaths, string[] newPaths);
     }
 
     /// <summary>Metodi esposti dall'HOST, chiamati dal backend.</summary>

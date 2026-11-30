@@ -17,10 +17,13 @@ namespace SVNAssist.Models;
 /// <param name="IsSwitched">Attributo <c>switched</c> di <c>wc-status</c>: l'elemento sta su un ramo diverso dal padre.</param>
 /// <param name="IsWcLocked">Attributo <c>wc-locked</c>: lock della working copy lasciato da un'operazione interrotta (serve cleanup).</param>
 /// <param name="IsCopied">Aggiunto con storia (<c>copied</c>, <c>moved-from</c>, <c>moved-to</c>: svn copy/move, o file aggiunto da un merge): un revert e una patch non ne ricreano la storia.</param>
-public sealed record SvnFileStatus(string Path, SvnStatusKind Status, bool IsTreeConflict = false, bool IsLocked = false, bool IsSwitched = false, bool IsWcLocked = false, bool IsCopied = false);
+public sealed record SvnFileStatus(string Path, SvnStatusKind Status, bool IsTreeConflict = false, bool IsLocked = false, bool IsSwitched = false, bool IsWcLocked = false, bool IsCopied = false, string? Revision = null);
 
-/// <summary>Lock di un altro utente su un file (da <c>svn status -u</c>, <c>repos-status/lock</c>).</summary>
-public sealed record SvnRemoteLock(string Path, string Owner, string Comment, string Created);
+/// <summary>
+/// Novita' sul server per un file (da <c>svn status -u</c>, <c>repos-status</c>): lock di un altro utente (<paramref name="Owner"/> non nullo)
+/// e/o versione piu' recente (<paramref name="Changed"/>), valida finche' il file resta alla revisione <paramref name="Revision"/>.
+/// </summary>
+public sealed record SvnRemoteLock(string Path, string? Owner, string Comment, string Created, bool Changed = false, string? Revision = null);
 
 /// <summary>
 /// Enumerazione degli stati possibili di un file in SVN.

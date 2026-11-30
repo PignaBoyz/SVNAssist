@@ -28,7 +28,8 @@ internal sealed record ChangeEntry(
     SvnStatusKind Status,
     bool IsTreeConflict = false,
     bool IsDirectory = false,
-    bool IsLocked = false)
+    bool IsLocked = false,
+    string? Revision = null)
 {
     /// <summary>Nome dell'elemento (ultimo segmento del percorso).</summary>
     public string Name => ChangesTreeBuilder.SplitPath(RelativePath) is { Length: > 0 } s ? s[^1] : RelativePath;

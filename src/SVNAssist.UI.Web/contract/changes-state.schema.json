@@ -2016,6 +2016,10 @@
         "lockedBy": {
           "type": "string",
           "description": "Lock di un altro utente (svn status -u, letto nel controllo remoto periodico): 'Bloccato da <utente> (data): commento'. Mostrato come lucchetto con tooltip. Assente = nessun lock di altri."
+        },
+        "serverChanged": {
+          "type": "string",
+          "description": "File modificato in locale con una versione piu' recente sul server (stesso svn status -u dei lock): testo del tooltip del segnale. Assente = non risulta cambiato."
         }
       }
     }

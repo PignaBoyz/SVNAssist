@@ -34,7 +34,7 @@
     'Aggiunta a SVN in corso...': 'Adding to SVN...', 'Eliminazione in corso...': 'Deleting...', 'Lock in corso...': 'Locking...', 'Unlock in corso...': 'Unlocking...', 'Revert in corso...': 'Revert in progress...',
     'Risoluzione conflitto in corso...': 'Resolving the conflict...', 'Risoluzione conflitti ad albero in corso...': 'Resolving tree conflicts...', 'Nessun conflitto ad albero da risolvere.': 'No tree conflicts to resolve.', 'Aggiornamento ignore list in corso...': 'Updating the ignore list...',
     'Nessun elemento non versionato da aggiungere.': 'No unversioned item to add.', 'Seleziona un file da eliminare.': 'Select a file to delete.',
-    'Seleziona un file modificato non ancora bloccato.': 'Select a modified file that is not locked yet.', 'Seleziona un file bloccato da te.': 'Select a file locked by you.',
+    'Seleziona un file modificato non ancora bloccato.': 'Select a modified file that is not locked yet.', 'Seleziona un file bloccato da te.': 'Select a file locked by you.', 'Cambiato anche sul server': 'Also changed on the server',
     'Nessun elemento idoneo per SVN Revert.': 'No item suitable for SVN Revert.', 'Seleziona un file in conflitto da risolvere.': 'Select a conflicted file to resolve.',
     'Add to Ignore List è disponibile solo per elementi non versionati.': 'Add to Ignore List is only available for unversioned items.',
     'Nessuna modifica da confrontare in questa cartella.': 'No changes to compare in this folder.',
@@ -87,7 +87,7 @@
   function fileRow(sec, it, depth, list) {
     const par = parentDir(it.path);
     return { key: key(sec, it.path), kind: 'file', depth, name: it.path === '.' ? tr('. (cartella radice)') : base(it.path), detail: list && par !== '.' ? fwd(par) : '', dir: !!it.dir,
-      status: it.st, statusText: STN(it.st) + (sec === 'staged' && it.st === '?' ? ' ' + tr('(verrà aggiunto con il commit)') : ''), can: can(sec, it), tooltip: fwd(it.path) + ' — ' + STN(it.st), ...(it.locked ? { locked: true } : {}) };
+      status: it.st, statusText: STN(it.st) + (sec === 'staged' && it.st === '?' ? ' ' + tr('(verrà aggiunto con il commit)') : ''), can: can(sec, it), tooltip: fwd(it.path) + ' — ' + STN(it.st), ...(it.locked ? { locked: true } : {}), ...(S.env.colleague && S.headRev > S.wcRev && it.st === 'M' && /CartController\.cs$/.test(it.path) ? { serverChanged: tr('Cambiato anche sul server') } : {}) };
   }
   function rowsOf(sec, items) {
     const rows = [], v = S.vm;
@@ -262,6 +262,13 @@
     incomingFixModels: () => render(),
     updateToRevision: () => vmUpdateRev(),
     createPatch: () => { setStatus('Patch creata: C:\\Users\\demo\\changes.patch (demo: nessun file scritto).'); render(); },
+    repairMove: async a => {
+      const fs = a.keys.map(k => fileBy(k.slice(k.indexOf(':') + 1).replace(/\//g, '\\'))), old = fs.find(f => f && f.st === '!'), nu = fs.find(f => f && f.st === '?');
+      if (!old || !nu) { setStatus('Ripara spostamento: seleziona un elemento mancante (!) e uno non versionato (?).'); return render(); }
+      if (!await confirmBox(`Registrare in SVN che "${fwd(old.path)}" è diventato "${fwd(nu.path)}"? SVNAssist esegue svn move: Log e Blame restano.`)) return;
+      await svn(`move "${fwd(old.path)}" "${fwd(nu.path)}"`); old.st = 'D'; nu.st = 'A';
+      await vmRefresh(`Spostamento completato con la cronologia: ${fwd(old.path)} → ${fwd(nu.path)}`);
+    },
     revealInExplorer: (a) => { setStatus('Esplora file: ' + a.key.slice(a.key.indexOf(':') + 1) + ' (demo).'); render(); },
     applyPatch: () => { setStatus('Patch applicata: 0 file toccati (demo: nessun file scelto).'); render(); },
     shelve: async a => {   // la patch non si scrive: lo shelve tiene una copia dei file e, senza "keep", li toglie dalla working copy

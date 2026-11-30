@@ -306,7 +306,10 @@
   function multiMenu(keys, s0 = st) {
     const rows = keys.map(k => { for (const s of s0.sections) { const r = s.rows.find(z => z.key === k); if (r) return r; } return null; }).filter(Boolean), n = rows.length;
     const all = f => rows.every(r => r.can[f]), I = (label, cmd, args, can, why, kbd) => ({ label, cmd, args, disabled: !can, hint: can ? '' : why, kbd });
+    // come "Repair Move" di TortoiseSVN: esattamente un mancante e un non versionato
+    const repair = n === 2 && keys.length === 2 && rows.some(r => r.status === '!') && rows.some(r => r.status === '?');
     return [{ header: true, label: t('Selezione: {0} elementi', n) },
+      ...(repair ? [{ label: t('Ripara spostamento'), cmd: 'repairMove', args: { keys }, hint: t('Dice a SVN che l\'elemento mancante è diventato quello nuovo (svn move): Log e Blame restano') }, { sep: true }] : []),
       I(t('Aggiungi ai file da committare ({0})', n), 'stage', { keys }, all('stage'), t('Alcuni elementi sono già da committare o in conflitto'), t('Spazio')),
       I(t('Rimuovi dai file da committare ({0})', n), 'unstage', { keys }, all('unstage'), t('Alcuni elementi non sono tra i file da committare')),
       { sep: true }, I(t('Aggiungi alla ignore list ({0})', n), 'rowOp', { op: 'ignore', keys }, all('ignore'), t('Disponibile solo se tutti gli elementi sono non versionati')),

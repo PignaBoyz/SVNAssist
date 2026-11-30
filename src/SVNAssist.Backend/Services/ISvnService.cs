@@ -62,6 +62,12 @@ public interface ISvnService
     /// </param>
     Task DeleteAsync(IEnumerable<string> paths, CancellationToken ct, bool force = false);
 
+    /// <summary><c>svn move</c> di un solo elemento versionato (<paramref name="destination"/> non deve esistere, salvo cambio di sole maiuscole): la cronologia resta.</summary>
+    Task MoveAsync(string source, string destination, CancellationToken ct) => throw new NotSupportedException();
+
+    /// <summary>Tipo di un elemento versionato anche se manca su disco (<c>svn info --show-item kind</c>): "file" o "dir".</summary>
+    Task<string> GetNodeKindAsync(string path, CancellationToken ct) => throw new NotSupportedException();
+
     /// <summary>
     /// Annulla le modifiche locali su file/cartelle (<c>svn revert</c>).
     /// </summary>

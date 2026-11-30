@@ -68,6 +68,37 @@
       }
     },
     {
+      "title": "repairMove",
+      "description": "Ripara spostamento (menu contestuale con esattamente un elemento mancante '!' e uno non versionato '?' selezionati): dopo conferma rimette il nome vecchio e fa svn move, cosi' la cronologia resta; se svn fallisce torna il nome nuovo.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "args"
+      ],
+      "properties": {
+        "name": {
+          "const": "repairMove"
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "keys"
+          ],
+          "properties": {
+            "keys": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "title": "revealInExplorer",
       "description": "Apri in Esplora file: seleziona il file o la cartella della riga (se non esiste piu', apre la cartella piu' vicina). Solo dentro la working copy.",
       "type": "object",

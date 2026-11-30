@@ -624,6 +624,8 @@
     "Mostra o nasconde l'elenco dei conflitti ad albero": "Shows or hides the list of tree conflicts",
     "Rinomine o cancellazioni in conflitto: non ci sono versioni da scegliere. Dopo aver sistemato la struttura a mano si segnano risolti, di solito tutti insieme.": "Renames or deletions in conflict: there are no versions to choose from. After fixing the structure by hand they are marked as resolved, usually all together.",
     "Segna tutti come risolti": "Mark all as resolved",
+    "Ripara spostamento": "Repair move",
+    "Dice a SVN che l'elemento mancante è diventato quello nuovo (svn move): Log e Blame restano": "Tells SVN that the missing item became the new one (svn move): Log and Blame are kept",
     "Scegli la strategia di risoluzione…": "Choose resolution strategy…",
     "Risolvi come": "Resolve as",
     "Scegli la strategia per tutti i conflitti di testo…": "Choose strategy for all text conflicts…",

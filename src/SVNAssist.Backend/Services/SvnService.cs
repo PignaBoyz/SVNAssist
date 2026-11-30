@@ -148,16 +148,24 @@ public class SvnService : ISvnService
             .Where(p => p.Length > 0)
             .ToList();
 
-    /// <summary>Lock di altri: <c>repos-status/lock</c> senza <c>lock</c> in <c>wc-status</c> (quello e' nostro).</summary>
+    /// <summary>
+    /// Lock di altri (<c>repos-status/lock</c> senza <c>lock</c> in <c>wc-status</c>, che e' il nostro) e file cambiati sul server
+    /// (<c>repos-status</c> con <c>item</c> o <c>props</c> diversi da <c>none</c>).
+    /// </summary>
     internal static IReadOnlyList<SvnRemoteLock> ParseRemoteLocks(string xml) =>
         XDocument.Parse(xml).Descendants("entry")
-            .Where(e => e.Element("repos-status")?.Element("lock") is not null && e.Element("wc-status")?.Element("lock") is null)
             .Select(e =>
             {
-                var l = e.Element("repos-status")!.Element("lock")!;
-                return new SvnRemoteLock(e.Attribute("path")?.Value ?? string.Empty, l.Element("owner")?.Value ?? "?",
-                    l.Element("comment")?.Value ?? string.Empty, l.Element("created")?.Value ?? string.Empty);
-            }).ToList();
+                var wc = e.Element("wc-status");
+                var repos = e.Element("repos-status");
+                var l = wc?.Element("lock") is null ? repos?.Element("lock") : null;
+                var changed = (repos?.Attribute("item")?.Value ?? "none") != "none" || (repos?.Attribute("props")?.Value ?? "none") != "none";
+                return new SvnRemoteLock(e.Attribute("path")?.Value ?? string.Empty, l is null ? null : l.Element("owner")?.Value ?? "?",
+                    l?.Element("comment")?.Value ?? string.Empty, l?.Element("created")?.Value ?? string.Empty,
+                    changed, wc?.Attribute("revision")?.Value);
+            })
+            .Where(r => r.Owner is not null || r.Changed)
+            .ToList();
 
     /// <summary>
     /// Converte l'XML di <c>svn status --xml</c> in elenco di modifiche.
@@ -195,7 +203,8 @@ public class SvnService : ISvnService
 
             results.Add(new SvnFileStatus(path, kind, isTreeConflict, IsLocked: wcStatus?.Element("lock") is not null,
                 IsSwitched: wcStatus?.Attribute("switched")?.Value == "true", IsWcLocked: wcStatus?.Attribute("wc-locked")?.Value == "true",
-                IsCopied: wcStatus?.Attribute("copied")?.Value == "true" || wcStatus?.Attribute("moved-from") is not null || wcStatus?.Attribute("moved-to") is not null));
+                IsCopied: wcStatus?.Attribute("copied")?.Value == "true" || wcStatus?.Attribute("moved-from") is not null || wcStatus?.Attribute("moved-to") is not null,
+                Revision: wcStatus?.Attribute("revision")?.Value));
         }
 
         return results;
@@ -282,6 +291,18 @@ public class SvnService : ISvnService
 
         await RunSvnWithTargetsAsync(force ? ["delete", "--force"] : ["delete"], pathList, workingDirectory: null, ct);
     }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// <c>--allow-mixed-revisions</c>: senza, una cartella con dentro un commit recente non si sposta (E155040).
+    /// La peg revision (<c>@</c>) vale solo per l'origine: nella destinazione resterebbe nel nome. Senza timeout: fermare svn a meta' e' peggio.
+    /// </remarks>
+    public Task MoveAsync(string source, string destination, CancellationToken ct)
+        => RunSvnAsync(["move", "--allow-mixed-revisions", Peg(SafeTarget(source)), SafeTarget(destination)], workingDirectory: null, ct, applyTimeout: false);
+
+    /// <inheritdoc />
+    public async Task<string> GetNodeKindAsync(string path, CancellationToken ct)
+        => (await RunSvnAsync(["info", "--show-item", "kind", Peg(SafeTarget(path))], workingDirectory: null, ct)).Trim();
 
     /// <inheritdoc />
     public async Task RevertAsync(IEnumerable<string> paths, CancellationToken ct, bool recursive = true)

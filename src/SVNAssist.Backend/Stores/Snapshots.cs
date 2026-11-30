@@ -45,7 +45,8 @@ internal sealed record RowDto(
     CanDto Can,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Tooltip,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Locked = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LockedBy = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LockedBy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ServerChanged = null);
 
 /// <param name="Hidden">Righe non inviate alla UI (oltre <c>ChangesStore.RowCap</c>): la UI mostra "Mostra tutti (N nascosti)".</param>
 internal sealed record SectionDto(string Id, string Title, int Count, bool Expanded, IReadOnlyList<RowDto> Rows,

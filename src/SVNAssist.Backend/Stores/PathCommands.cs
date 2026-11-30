@@ -242,6 +242,35 @@ internal sealed class PathCommands
             .Select(h => h.NewCount > 0 ? h.NewStart : h.NewStart + 1).ToArray();
     }
 
+    /// <summary>BASE in base64 per le barre di modifica dell'editor; "" se non c'e' (non versionato, aggiunto), supera 5 MB o svn fallisce.</summary>
+    internal async Task<string> BaseContentAsync(string file, CancellationToken ct)
+    {
+        const long max = 5 * 1024 * 1024;
+        try
+        {
+            var t = SvnTarget.Resolve(file);
+            if (t is null || t.IsDirectory || t.WorkingCopyRoot is null || !File.Exists(t.Path) || new FileInfo(t.Path).Length > max) return string.Empty;
+            return await ReadBaseAsync(t.Path, ct) is { } data && data.Length <= max ? Convert.ToBase64String(data) : string.Empty;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            BackendLog.Info("Barre di modifica: " + ex.Message.Split('\n')[0]);
+            return string.Empty;
+        }
+    }
+
+    /// <summary>Byte della versione BASE (encoding, keyword e fine riga come nel file di lavoro); null se svn non esporta nulla (file aggiunto).</summary>
+    private async Task<byte[]?> ReadBaseAsync(string path, CancellationToken ct)
+    {
+        var baseFile = Path.Combine(Path.GetTempPath(), "SVNAssist_base_" + Guid.NewGuid().ToString("N") + Path.GetExtension(path));
+        try
+        {
+            await _svn.ExportBaseAsync(path, baseFile, ct);
+            return File.Exists(baseFile) ? await File.ReadAllBytesAsync(baseFile, ct) : null;
+        }
+        finally { try { File.Delete(baseFile); } catch { /* best effort */ } }
+    }
+
     /// <summary>Esito di revertlines: niente dialoghi (l'utente vede gia' il risultato nel diff), solo il messaggio di stato in Changes.</summary>
     private Task ToastAsync(string text) => _host.PushAsync("changes",
         System.Text.Json.JsonSerializer.Serialize(new { v = 1, type = "event", name = "toast", text }));
@@ -295,14 +324,7 @@ internal sealed class PathCommands
             var hunks = LineRevert.ParseHunks(await _svn.GetFileDiffAsync(t.Path, ct));
             if (hunks.Count == 0) { await ToastAsync(Loc.T("Il file non ha modifiche locali da annullare.")); return; }
 
-            var baseFile = Path.Combine(Path.GetTempPath(), "SVNAssist_base_" + Guid.NewGuid().ToString("N") + Path.GetExtension(t.Path));
-            string baseText;
-            try
-            {
-                await _svn.ExportBaseAsync(t.Path, baseFile, ct);
-                baseText = LineRevert.Decode(await File.ReadAllBytesAsync(baseFile, ct)).Text;
-            }
-            finally { try { File.Delete(baseFile); } catch { /* best effort */ } }
+            var baseText = LineRevert.Decode(await ReadBaseAsync(t.Path, ct) ?? throw new FileNotFoundException("BASE", t.Path)).Text;
 
             var (work, enc, bom) = LineRevert.Decode(await File.ReadAllBytesAsync(t.Path, ct));
             var (text, count) = LineRevert.Apply(work, baseText, hunks, from, to);

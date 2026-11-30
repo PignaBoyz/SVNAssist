@@ -225,7 +225,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
         return head;
     }
 
-    /// <summary>Lock di altri utenti per percorso completo. Si rileggono solo nel ciclo del controllo remoto (HEAD), mai a ogni refresh.</summary>
+    /// <summary>Lock di altri e file cambiati sul server, per percorso completo. Si rileggono solo nel ciclo del controllo remoto (HEAD), mai a ogni refresh.</summary>
     private Dictionary<string, SvnRemoteLock> _remoteLocks = new(StringComparer.OrdinalIgnoreCase);
 
     // shortcut: i lock di altri si mostrano solo sui file gia' nell'albero (modificati); quelli su file non toccati non si elencano.
@@ -891,11 +891,22 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             if (entry.IsLocked && entry.Status != SvnStatusKind.Normal)
                 statusText += " — " + Loc.T("bloccato (lock)");
             string? lockedBy = null;
+            string? serverChanged = null;
             if (_remoteLocks.TryGetValue(entry.FullPath, out var rl))
             {
-                lockedBy = Loc.T("Bloccato da {0}", rl.Owner) + (rl.Created.Length >= 10 ? " (" + rl.Created[..10] + ")" : "")
-                    + (rl.Comment.Length > 0 ? ": " + rl.Comment : "");
-                statusText += " — " + lockedBy;
+                if (rl.Owner is not null)
+                {
+                    lockedBy = Loc.T("Bloccato da {0}", rl.Owner) + (rl.Created.Length >= 10 ? " (" + rl.Created[..10] + ")" : "")
+                        + (rl.Comment.Length > 0 ? ": " + rl.Comment : "");
+                    statusText += " — " + lockedBy;
+                }
+
+                // Revisione diversa da quella del controllo (update, commit, anche fatti fuori da VS) = esito superato: niente segnale.
+                if (rl.Changed && entry.Status != SvnStatusKind.Normal && rl.Revision == entry.Revision)
+                {
+                    serverChanged = Loc.T("Cambiato anche sul server");
+                    statusText += " — " + serverChanged;
+                }
             }
             if (section == ChangeSection.Staged && entry.Status == SvnStatusKind.Unversioned)
                 statusText += " " + Loc.T("(verrà aggiunto con il commit)");
@@ -920,7 +931,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                     Lock: !entry.IsDirectory && !entry.IsLocked && entry.Status == SvnStatusKind.Modified,
                     Unlock: !entry.IsDirectory && entry.IsLocked),
                 Tooltip: $"{entry.RelativePath} — {statusText}",
-                Locked: entry.IsLocked ? true : null, LockedBy: lockedBy));
+                Locked: entry.IsLocked ? true : null, LockedBy: lockedBy, ServerChanged: serverChanged));
         }
     }
 
@@ -1370,6 +1381,9 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                 break;
             case "showFolderDiff":
                 await ShowFolderDiffAsync(Args.Str(args, "key"), ct);
+                break;
+            case "repairMove":
+                await RepairMoveAsync(Args.Keys(args), ct);
                 break;
             case "rowOp":
                 await RowOpAsync(Args.OneOf(args, "op", "add", "ignore", "revert", "resolve", "deleteFile", "lock", "unlock"), Args.Keys(args), ct);
@@ -1822,6 +1836,9 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                     _repoRoot = b.Root;
                     urlChanged = !string.Equals(_branchUrl, b.Url, StringComparison.Ordinal);
                     _branchUrl = b.Url;
+                    // Switch: l'esito del ramo vecchio non vale, anche a parita' di revisione.
+                    if (urlChanged)
+                        _remoteLocks = new Dictionary<string, SvnRemoteLock>(StringComparer.OrdinalIgnoreCase);
                 }
 
                 // La working copy puo' essere cambiata mentre svn girava: il risultato vecchio si scarta.
@@ -1956,7 +1973,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             }
         }
 
-        return new ChangeEntry(fullPath, relative, status.Status, status.IsTreeConflict, IsDirectory(fullPath), status.IsLocked);
+        return new ChangeEntry(fullPath, relative, status.Status, status.IsTreeConflict, IsDirectory(fullPath), status.IsLocked, status.Revision);
     }
 
     /// <summary>Come Git: nulla entra in Staged da solo (restano in Modifiche); si tiene la scelta dell'utente e si tolgono i percorsi spariti.</summary>

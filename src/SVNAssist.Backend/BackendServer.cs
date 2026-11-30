@@ -347,6 +347,19 @@ internal sealed class BackendServer : IBackend, IDisposable
     public Task OnMergeEditorClosedAsync(string filePath, int state)
         => Changes.OnMergeEditorClosedAsync(filePath, state, _lifetime.Token);
 
+    public async Task OnRenamedAsync(string[] oldPaths, string[] newPaths)
+    {
+        try
+        {
+            await ApplyLanguageAsync(); // il backend puo' essere appena partito, senza nessuna vista aperta
+            await Changes.MoveWithHistoryAsync(oldPaths.Zip(newPaths).ToList(), quiet: true, _lifetime.Token);
+        }
+        catch (Exception ex)
+        {
+            BackendLog.Error("OnRenamedAsync", ex);
+        }
+    }
+
     public async Task<string> GetBlameAsync(string file, CancellationToken ct)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
@@ -381,6 +394,12 @@ internal sealed class BackendServer : IBackend, IDisposable
     {
         try { return await _pathCommands.ChangedBlocksAsync(file, _lifetime.Token); }
         catch (Exception ex) { BackendLog.Error("GetChangedBlocksAsync", ex); return []; }
+    }
+
+    public async Task<string> GetBaseContentAsync(string file, CancellationToken ct)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _lifetime.Token);
+        return await _pathCommands.BaseContentAsync(file, linked.Token);
     }
 
     // ── Invio all'host ───────────────────────────────────────────────

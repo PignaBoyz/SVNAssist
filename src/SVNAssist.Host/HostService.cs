@@ -131,6 +131,14 @@ namespace SVNAssist.Host
             return await b.GetBlameMessageAsync(file, revision, ct).ConfigureAwait(false) ?? string.Empty;
         }
 
+        public async Task<string> GetBaseContentAsync(string file, System.Threading.CancellationToken ct)
+        {
+            // aprire un file non deve far comparire la richiesta di installare .NET: senza runtime niente barre
+            if (!_backend.CanStartSilently()) throw new InvalidOperationException("runtime .NET 10 assente");
+            var b = await _backend.GetAsync().ConfigureAwait(false);
+            return await b.GetBaseContentAsync(file, ct).ConfigureAwait(false) ?? string.Empty;
+        }
+
         public async Task<int[]> GetChangedBlocksAsync(string file)
         {
             var b = await _backend.GetAsync().ConfigureAwait(false);
@@ -180,6 +188,19 @@ namespace SVNAssist.Host
                 await (await _backend.GetAsync().ConfigureAwait(false)).OnMergeEditorClosedAsync(filePath, state).ConfigureAwait(false);
             }
             catch (Exception ex) { Log.Write("merge closed: " + ex.Message); }
+        }
+
+        /// <summary>Rinomina/spostamento in Visual Studio. Se il backend parte adesso, prima riceve la solution (per il refresh di Changes).</summary>
+        public async Task OnRenamedAsync(string[] oldPaths, string[] newPaths)
+        {
+            try
+            {
+                var starting = !_backend.IsRunning;
+                var b = await _backend.GetAsync().ConfigureAwait(false);
+                if (starting) await SendSolutionAsync(b).ConfigureAwait(false);
+                await b.OnRenamedAsync(oldPaths, newPaths).ConfigureAwait(false);
+            }
+            catch (Exception ex) { Log.Write("rinomina: " + ex.Message); }
         }
 
         public async Task RunPathCommandAsync(string command, string[] paths)

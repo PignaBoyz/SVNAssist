@@ -53,6 +53,8 @@ internal sealed class ReloadableSvnService : ISvnService
     public Task DeleteAsync(IEnumerable<string> paths, CancellationToken ct, bool force = false) => Current.DeleteAsync(paths, ct, force);
     public Task<string> GetPatchAsync(string workingCopyPath, IEnumerable<string> paths, CancellationToken ct) => Current.GetPatchAsync(workingCopyPath, paths, ct);
     public Task<string> ApplyPatchAsync(string workingCopyPath, string patchFile, bool dryRun, CancellationToken ct) => Current.ApplyPatchAsync(workingCopyPath, patchFile, dryRun, ct);
+    public Task MoveAsync(string source, string destination, CancellationToken ct) => Current.MoveAsync(source, destination, ct);
+    public Task<string> GetNodeKindAsync(string path, CancellationToken ct) => Current.GetNodeKindAsync(path, ct);
     public Task RevertAsync(IEnumerable<string> paths, CancellationToken ct, bool recursive = true) => Current.RevertAsync(paths, ct, recursive);
     public Task ResolveAsync(string path, SvnConflictChoice accept, CancellationToken ct) => Current.ResolveAsync(path, accept, ct);
     public Task AddToIgnoreListAsync(string path, CancellationToken ct) => Current.AddToIgnoreListAsync(path, ct);
