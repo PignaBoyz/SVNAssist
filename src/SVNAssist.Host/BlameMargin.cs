@@ -66,6 +66,10 @@ namespace SVNAssist.Host
         private JArray _revs;
         private int[] _lines;
         private int _lastLine = -1;
+        private DateTime _t0;
+        private int _secs;                                   // secondi del calcolo appena finito (mostrato in verde per qualche istante)
+        private bool _justDone;
+        private System.Windows.Threading.DispatcherTimer _tick;
 
         public BlameMargin(IWpfTextView view, ITextDocument doc)
         {
@@ -103,7 +107,7 @@ namespace SVNAssist.Host
         {
             _on = !_on;
             if (_on) Load();
-            else { _revs = null; _lines = null; _messages.Clear(); _origins.Clear(); _loading = false; }
+            else { _revs = null; _lines = null; _messages.Clear(); _origins.Clear(); _loading = false; _justDone = false; StopTick(); }
             Render();
         }
 
@@ -111,7 +115,9 @@ namespace SVNAssist.Host
         {
             var pkg = SVNAssistPackage.Instance;
             if (pkg?.Host == null) return;
-            _loading = true; Render();
+            _loading = true; _justDone = false; _t0 = DateTime.UtcNow;
+            StartTick();
+            Render();
             var file = _doc.FilePath;
             pkg.JoinableTaskFactory.RunAsync(async () =>
             {
@@ -121,6 +127,7 @@ namespace SVNAssist.Host
                 await pkg.JoinableTaskFactory.SwitchToMainThreadAsync();
                 if (_disposed || !_on) return;
                 _loading = false;
+                StopTick();
                 var o = JObject.Parse(raw);
                 if (o["error"] != null)
                 {
@@ -134,6 +141,11 @@ namespace SVNAssist.Host
                 _lines = o["lines"].ToObject<int[]>();
                 _lastLine = -1;
                 _origins.Clear();
+                _secs = (int)(DateTime.UtcNow - _t0).TotalSeconds;
+                _justDone = true;
+                var hold = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+                hold.Tick += (s2, e2) => { hold.Stop(); _justDone = false; if (!_disposed) { _lastLine = -1; Render(); } };
+                hold.Start();
                 Render();
             }).FileAndForget("SVNAssist/BlameMargin/Load");
         }
@@ -163,13 +175,13 @@ namespace SVNAssist.Host
             }
             else if (_loading)
             {
-                _text.Text = Loc.T("Blame: calcolo...");
+                _text.Text = Loc.T("Blame: calcolo... {0} s", (int)(DateTime.UtcNow - _t0).TotalSeconds);
                 _btn.ToolTip = Loc.T("svn blame in corso: sui file con lunga storia puo' richiedere qualche secondo.");
             }
             else if (_lines != null)
             {
                 var line = CaretLine();
-                if (line == _lastLine) return;
+                if (line == _lastLine && !_justDone) return;
                 _lastLine = line;
                 var i = line >= 0 && line < _lines.Length ? _lines[line] : -1;
                 if (i < 0 || _revs == null || i >= _revs.Count)
@@ -183,6 +195,7 @@ namespace SVNAssist.Host
                     var rev = (long)r["r"];
                     var head = string.Format("r{0} · {1} · {2}", rev, (string)r["a"], (string)r["d"]);
                     _text.Text = _messages.TryGetValue(rev, out var m) && m.Length > 0 ? head + " · " + m : head;
+                    if (_justDone) _text.Text = Loc.T("Blame pronto ({0} s)", _secs) + " · " + _text.Text;
                     _btn.ToolTip = Loc.T("Riga {0}: ultima modifica in r{1}. Clic per spegnere il blame. Tasto destro: Show Log della riga.", line + 1, rev);
                     if (!_messages.ContainsKey(rev)) FetchMessage(rev);
                     // Arrivata per merge? Si mostra chi l'ha scritta davvero (cercato solo per questa riga, poi in cache).
@@ -245,9 +258,29 @@ namespace SVNAssist.Host
             }).FileAndForget("SVNAssist/BlameMargin/Message");
         }
 
+        private void StartTick()
+        {
+            StopTick();
+            _tick = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _tick.Tick += (s, e) => { if (_loading && !_disposed) Render(); };
+            _tick.Start();
+        }
+
+        private void StopTick() { if (_tick != null) { _tick.Stop(); _tick = null; } }
+
         private void UpdateLook()
         {
-            if (_on)
+            if (_on && _loading)
+            {
+                _btn.Background = new SolidColorBrush(Color.FromRgb(0xB4, 0x6A, 0x00));   // arancione: sta macinando
+                _btn.Foreground = Brushes.White;
+            }
+            else if (_on && _justDone)
+            {
+                _btn.Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x7E, 0x34));   // verde: finito
+                _btn.Foreground = Brushes.White;
+            }
+            else if (_on)
             {
                 _btn.SetResourceReference(Control.BackgroundProperty, EnvironmentColors.SystemHighlightBrushKey);
                 _btn.SetResourceReference(Control.ForegroundProperty, EnvironmentColors.SystemHighlightTextBrushKey);
@@ -278,6 +311,7 @@ namespace SVNAssist.Host
         {
             if (_disposed) return;
             _disposed = true;
+            StopTick();
             _view.Caret.PositionChanged -= OnCaret;
             _doc.FileActionOccurred -= OnFileAction;
         }
