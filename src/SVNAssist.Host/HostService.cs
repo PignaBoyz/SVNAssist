@@ -211,6 +211,12 @@ namespace SVNAssist.Host
             return await b.GetBlameAsync(file).ConfigureAwait(false) ?? "{}";
         }
 
+        public async Task<string> GetBlameOriginAsync(string file, int line, long revision)
+        {
+            var b = await _backend.GetAsync().ConfigureAwait(false);
+            return await b.GetBlameOriginAsync(file, line, revision).ConfigureAwait(false) ?? string.Empty;
+        }
+
         public async Task<string> GetBlameMessageAsync(string file, long revision)
         {
             var b = await _backend.GetAsync().ConfigureAwait(false);

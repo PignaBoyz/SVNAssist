@@ -23,6 +23,7 @@ internal sealed class LogStore : ViewStore
     private static readonly Regex RepositoryUrl = new(@"^(https?|svn|svn\+ssh|file)://", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private readonly ISvnService _svnService;
+    private readonly LineOrigin _origin;
     private readonly ISvnAssistSettings _settings;
     private readonly object _lock = new();
     private readonly SemaphoreSlim _loadGate = new(1, 1);
@@ -86,6 +87,7 @@ internal sealed class LogStore : ViewStore
         }
 
         _svnService = svnService;
+        _origin = new LineOrigin(svnService);
         _settings = settings;
         _host = host;
         if (host is not null)
@@ -517,9 +519,23 @@ internal sealed class LogStore : ViewStore
             var committed = range.Where(x => x is { Rev: > 0 }).Select(x => x!.Value).ToList();
             if (committed.Count == 0)
                 return null;
-            var pick = committed.OrderByDescending(x => x.ViaRev > 0 ? x.ViaRev : x.Rev).First();
-            long orig = pick.Rev, outer = pick.ViaRev > 0 ? pick.ViaRev : pick.Rev;
+            var pick = committed.OrderByDescending(x => x.Rev).First();
+            long orig = pick.Rev, outer = pick.Rev;
             var texts = Enumerable.Range(from, Math.Max(0, to - from + 1)).Where(l => l >= 1 && l <= working.Length).Select(l => working[l - 1]).ToList();
+            // La riga e' arrivata per merge? Il blame normale dice solo il merge: l'origine vera si cerca solo per questa riga.
+            var pickLine = Enumerable.Range(from, Math.Max(0, to - from + 1)).FirstOrDefault(l => l >= 1 && l <= mapped.Length && mapped[l - 1] is { } m && m.Rev == pick.Rev);
+            if (pickLine >= 1 && pickLine <= working.Length)
+            {
+                Set(Loc.T("Cerco chi ha scritto davvero la riga…"), err: false, loading: true);
+                var o = await _origin.ResolveAsync(file, pick.Rev, working[pickLine - 1],
+                    (d, n) => Set(Loc.T("Cerco chi ha scritto davvero la riga: {0} di {1}…", d, n), err: false, loading: true), ct);
+                if (o is not null)
+                {
+                    orig = o.Rev;
+                    pick = pick with { Rev = o.Rev, ViaRev = pick.Rev };
+                }
+            }
+
             string diff;
             if (pick.ViaRev > 0)   // scritta su un altro ramo: il diff dell'origine si chiede alla radice del repository
                 diff = LineHistory.OnlyFile(await _svnService.GetDiffAsync(await RepoRootAsync(file, ct), orig, ct), rel);

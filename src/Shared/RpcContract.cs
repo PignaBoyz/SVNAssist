@@ -45,6 +45,9 @@ namespace SVNAssist.Rpc
         /// <summary>Prima riga del messaggio di una revisione del file (per il testo del blame), "" se non disponibile.</summary>
         Task<string> GetBlameMessageAsync(string file, long revision);
 
+        /// <summary>Se la riga <paramref name="line"/> (0-based) del blame e' arrivata per merge: <c>{"r":..,"a":..,"d":..,"m":..,"via":..}</c> con chi l'ha scritta davvero; "" se non e' un merge o non si trova.</summary>
+        Task<string> GetBlameOriginAsync(string file, int line, long revision);
+
         /// <summary>Visual Studio e' diventata l'applicazione attiva (true) o ha perso il primo piano (false): il controllo delle nuove revisioni si ferma in secondo piano.</summary>
         Task IdeActiveChangedAsync(bool active);
 

@@ -733,6 +733,8 @@ namespace SVNAssist
             ["Solo per la finestra Log (Show Log): ad esempio chiara anche con Visual Studio scuro. Come le altre finestre SVNAssist segue il tema qui sopra."] = "Only for the Log window (Show Log): for example light even with a dark Visual Studio. Same as the other SVNAssist windows follows the theme above.",
             ["Passo 1 di 2: chi ha scritto queste righe (blame)…"] = "Step 1 of 2: who wrote these lines (blame)…",
             ["Controllo le revisioni unite: {0} di {1}…"] = "Checking merged revisions: {0} of {1}…",
+            ["Cerco chi ha scritto davvero la riga…"] = "Finding who really wrote the line…",
+            ["Cerco chi ha scritto davvero la riga: {0} di {1}…"] = "Finding who really wrote the line: {0} of {1}…",
             ["Passo 1 di 3: leggo le modifiche locali del file…"] = "Step 1 of 3: reading the file's local changes…",
             ["Passo 2 di 3: leggo la storia del file con i diff (è il passo lungo)…"] = "Step 2 of 3: reading the file history with diffs (the long step)…",
             ["Passo 3 di 3: cerco le revisioni che hanno toccato le righe {0}…"] = "Step 3 of 3: finding the revisions that touched lines {0}…",

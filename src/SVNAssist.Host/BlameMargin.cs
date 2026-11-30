@@ -61,6 +61,7 @@ namespace SVNAssist.Host
         private readonly Button _btn;
         private readonly TextBlock _text;
         private readonly Dictionary<long, string> _messages = new Dictionary<long, string>();
+        private readonly Dictionary<int, JObject> _origins = new Dictionary<int, JObject>();   // riga (0-based) -> chi l'ha scritta davvero (null = non e' un merge / non trovato)
         private bool _on, _loading, _disposed;
         private JArray _revs;
         private int[] _lines;
@@ -102,7 +103,7 @@ namespace SVNAssist.Host
         {
             _on = !_on;
             if (_on) Load();
-            else { _revs = null; _lines = null; _messages.Clear(); _loading = false; }
+            else { _revs = null; _lines = null; _messages.Clear(); _origins.Clear(); _loading = false; }
             Render();
         }
 
@@ -132,6 +133,7 @@ namespace SVNAssist.Host
                 _revs = (JArray)o["revs"];
                 _lines = o["lines"].ToObject<int[]>();
                 _lastLine = -1;
+                _origins.Clear();
                 Render();
             }).FileAndForget("SVNAssist/BlameMargin/Load");
         }
@@ -183,9 +185,38 @@ namespace SVNAssist.Host
                     _text.Text = _messages.TryGetValue(rev, out var m) && m.Length > 0 ? head + " · " + m : head;
                     _btn.ToolTip = Loc.T("Riga {0}: ultima modifica in r{1}. Clic per spegnere il blame. Tasto destro: Show Log della riga.", line + 1, rev);
                     if (!_messages.ContainsKey(rev)) FetchMessage(rev);
+                    // Arrivata per merge? Si mostra chi l'ha scritta davvero (cercato solo per questa riga, poi in cache).
+                    if (_origins.TryGetValue(line, out var org))
+                    {
+                        if (org != null)
+                        {
+                            var om = (string)org["m"] ?? "";
+                            _text.Text = string.Format("r{0} · {1} · {2}", (long)org["r"], (string)org["a"], (string)org["d"]) + (om.Length > 0 ? " · " + om : "");
+                            _btn.ToolTip = Loc.T("Riga {0}: scritta in r{1}, arrivata con il merge r{2}. Clic per spegnere il blame. Tasto destro: Show Log della riga.", line + 1, (long)org["r"], rev);
+                        }
+                    }
+                    else FetchOrigin(line, rev);
                 }
             }
             UpdateLook();
+        }
+
+        private void FetchOrigin(int line, long rev)
+        {
+            var pkg = SVNAssistPackage.Instance;
+            if (pkg?.Host == null) return;
+            _origins[line] = null; // una richiesta per riga
+            var file = _doc.FilePath;
+            pkg.JoinableTaskFactory.RunAsync(async () =>
+            {
+                string raw;
+                try { raw = await pkg.Host.GetBlameOriginAsync(file, line, rev); } catch (Exception) { raw = string.Empty; }
+                await pkg.JoinableTaskFactory.SwitchToMainThreadAsync();
+                if (_disposed || !_on) return;
+                _origins[line] = string.IsNullOrWhiteSpace(raw) ? null : JObject.Parse(raw);
+                _lastLine = -1;
+                Render();
+            }).FileAndForget("SVNAssist/BlameMargin/Origin");
         }
 
         private void FetchMessage(long rev)

@@ -91,6 +91,7 @@ internal sealed class BackendServer : IBackend, IDisposable
     private readonly ISvnAssistSettings _settings;
     private readonly PathCommands _pathCommands;
     private readonly Blame _blame;
+    private readonly LineOrigin _origin;
     private readonly IAiModelCatalog _modelCatalog;
 
     /// <summary>Una vista collegata a uno store, con il suo contatore di revisione e l'ultimo snapshot inviato.</summary>
@@ -128,6 +129,7 @@ internal sealed class BackendServer : IBackend, IDisposable
             Changes.PendingMerges = new PendingMerge(PendingMerge.DefaultFile); // come il watcher: spento nei test, che non devono scrivere in %LOCALAPPDATA%
         Changes.MergeUndone = ct => Log.Merge?.RefreshAsync(ct) ?? Task.CompletedTask;
         _blame = new Blame(services.Svn);
+        _origin = new LineOrigin(services.Svn);
         _pathCommands = new PathCommands(services.Svn, host, () => Changes.RefreshAsync(_lifetime.Token), Changes.TempRoot,
             (targets, ct) => Changes.OpenRevisionPickerAsync(targets, ct), Log.StartLineHistoryAsync);
         _channels = new Dictionary<string, Channel>
@@ -362,6 +364,23 @@ internal sealed class BackendServer : IBackend, IDisposable
     public Task<string> GetBlameAsync(string file) => _blame.GetJsonAsync(file, _lifetime.Token);
 
     public Task<string> GetBlameMessageAsync(string file, long revision) => _blame.GetMessageAsync(file, revision, _lifetime.Token);
+
+    public async Task<string> GetBlameOriginAsync(string file, int line, long revision)
+    {
+        try
+        {
+            var all = await System.IO.File.ReadAllLinesAsync(file, _lifetime.Token);
+            if (line < 0 || line >= all.Length)
+                return string.Empty;
+            var o = await _origin.ResolveAsync(file, revision, all[line], null, _lifetime.Token);
+            return o is null ? string.Empty : System.Text.Json.JsonSerializer.Serialize(new { r = o.Rev, a = o.Author, d = o.Date?.ToString("yyyy-MM-dd") ?? string.Empty, m = o.Message, via = o.ViaRev });
+        }
+        catch (Exception ex) when (!_lifetime.Token.IsCancellationRequested)
+        {
+            BackendLog.Info("Blame, origine riga: " + ex.Message.Split('\n')[0]);
+            return string.Empty;
+        }
+    }
 
     public async Task<int[]> GetChangedBlocksAsync(string file)
     {
