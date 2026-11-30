@@ -9,6 +9,7 @@ using Microsoft.VisualStudio.PlatformUI;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Text;
 using Microsoft.VisualStudio.Text.Editor;
+using Microsoft.VisualStudio.Text.Formatting;
 using Microsoft.VisualStudio.Utilities;
 using Newtonsoft.Json.Linq;
 using Task = System.Threading.Tasks.Task;
@@ -30,6 +31,12 @@ namespace SVNAssist.Host
     [TextViewRole(PredefinedTextViewRoles.Document)]
     internal sealed class BlameMarginProvider : IWpfTextViewMarginProvider
     {
+        /// <summary>Livello dove il blame scrive, leggibile, in fondo alla riga del cursore (la barra in basso e' troppo stretta).</summary>
+        [Export(typeof(AdornmentLayerDefinition))]
+        [Name(BlameMargin.LayerName)]
+        [Order(After = PredefinedAdornmentLayers.Text)]
+        internal AdornmentLayerDefinition BlameLayer = null;
+
         [Import] internal ITextDocumentFactoryService Documents { get; set; }
 
         public IWpfTextViewMargin CreateMargin(IWpfTextViewHost host, IWpfTextViewMargin parent)
@@ -56,6 +63,9 @@ namespace SVNAssist.Host
     internal sealed class BlameMargin : Border, IWpfTextViewMargin
     {
         internal const string MarginName = "SVNAssist.BlameMargin";
+        internal const string LayerName = "SVNAssist.BlameLayer";
+        private IAdornmentLayer _layer;
+        private readonly TextBlock _inline = new TextBlock { FontStyle = FontStyles.Italic, Opacity = 0.75, Padding = new Thickness(0, 0, 0, 0), Cursor = System.Windows.Input.Cursors.Hand };
         private readonly IWpfTextView _view;
         private readonly ITextDocument _doc;
         private readonly Button _btn;
@@ -83,6 +93,14 @@ namespace SVNAssist.Host
             _btn.SetResourceReference(Control.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             _btn.Click += (s, e) => Toggle();
             _btn.ContextMenu = BuildMenu();
+            // La barra in basso apre un suo menu (zoom, indicatori...) sul tasto destro: lo si intercetta e si apre il nostro.
+            _btn.PreviewMouseRightButtonUp += (s, e) => { _btn.ContextMenu.PlacementTarget = _btn; _btn.ContextMenu.IsOpen = true; e.Handled = true; };
+            MouseRightButtonUp += (s, e) => e.Handled = true;
+            try { _layer = _view.GetAdornmentLayer(LayerName); } catch (Exception) { _layer = null; }
+            _inline.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            _inline.ContextMenu = BuildMenu();
+            _inline.MouseLeftButtonUp += (s, e) => { ShowLineLog(); e.Handled = true; };
+            _view.LayoutChanged += (s, e) => UpdateInline();
             Child = _btn;
             _view.Caret.PositionChanged += OnCaret;
             _doc.FileActionOccurred += OnFileAction;
@@ -220,6 +238,7 @@ namespace SVNAssist.Host
                 }
             }
             UpdateLook();
+            UpdateInline();
         }
 
         private void FetchOrigin(int line, long rev)
@@ -267,6 +286,22 @@ namespace SVNAssist.Host
         }
 
         private void StopTick() { if (_tick != null) { _tick.Stop(); _tick = null; } }
+
+        /// <summary>Scrive il blame in fondo alla riga del cursore (leggibile, senza il limite di spazio della barra in basso).</summary>
+        private void UpdateInline()
+        {
+            if (_layer == null || _disposed) return;
+            _layer.RemoveAllAdornments();
+            if (!_on || _loading || _lines == null) return;
+            var p = _view.Caret.Position.BufferPosition;
+            var tl = _view.TextViewLines?.GetTextViewLineContainingBufferPosition(p);
+            if (tl == null || tl.VisibilityState == VisibilityState.Hidden) return;
+            _inline.Text = _text.Text;
+            _inline.ToolTip = _btn.ToolTip;
+            Canvas.SetLeft(_inline, tl.TextRight + 24);
+            Canvas.SetTop(_inline, tl.TextTop);
+            _layer.AddAdornment(AdornmentPositioningBehavior.TextRelative, tl.Extent, null, _inline, null);
+        }
 
         private void UpdateLook()
         {
