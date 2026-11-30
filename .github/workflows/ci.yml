@@ -35,7 +35,9 @@ jobs:
         run: |
           $m = 'src/SVNAssist.Host/source.extension.vsixmanifest'
           (Get-Content $m -Raw) -replace 'Id="SVNAssist" Version="[0-9.]+"', "Id=`"SVNAssist`" Version=`"0.8.0.${{ github.run_number }}`"" | Set-Content $m -NoNewline
-          Select-String -Path $m -Pattern 'Identity'
+          $b = 'Directory.Build.props'
+          (Get-Content $b -Raw) -replace '<Version>[0-9.]+</Version>', "<Version>0.8.0.${{ github.run_number }}</Version>" | Set-Content $b -NoNewline
+          Select-String -Path $m,$b -Pattern 'Version="0|<Version>'
 
       - name: Build e publish backend
         run: |
