@@ -1233,6 +1233,9 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             case "azState":
                 Azure.SetTargetState(Args.Str(args, "state"));
                 break;
+            case "azBoxSuggest":
+                await Azure.SuggestAsync(Args.Str(args, "query").Trim().TrimStart('#'), ct);
+                break;
             case "azSuggestClose":
                 Azure.CloseSuggest();
                 break;

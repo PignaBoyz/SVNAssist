@@ -360,6 +360,7 @@ Integrazione spenta finche' l'utente non la configura con la procedura guidata (
 | `azLink` | `id, text` | intestazione del work item in cima a `text` (toglie `#cifre` in fondo); carica gli stati con la strada e la verifica di ogni primo passaggio |
 | `azUnlink` | `id, text` | toglie l'intestazione |
 | `azState` | `state` (vuoto = invariato) | stato dopo il commit (solo uno permesso) |
+| `azBoxSuggest` | `query` | tendina dei work item mentre si scrive nella casella Work item (inizio del numero o parole del titolo; vuoto = i miei aperti) |
 | `azSuggestClose` | — | chiude la tendina dopo `#` |
 | `azOpen` | `id` | apre il work item (URL costruito dal backend); anche nel Log |
 | `azOpenPatPage` | `org` | apre la pagina di Azure per creare il token |

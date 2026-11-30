@@ -18,7 +18,7 @@
       `<option value="">${esc(t('Invariato'))}</option>` +
       states.map(s => `<option value="${esc(s.name)}"${s.ok || !s.note ? '' : ' title="' + esc(s.note) + '"'}${s.ok ? '' : ' disabled'}${az.targetState === s.name ? ' selected' : ''}>${esc(s.name)}${s.via.length ? ' ' + esc(t('(passa per {0})', s.via.join(' → '))) : ''}${s.ok ? '' : ' ' + esc(t('— non permesso'))}</option>`).join('') +
       `</select></label>` : '';
-    return mc + `<div class="az-row"><input id="az-id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="${esc(t('Work item n.'))}" aria-label="${esc(t('Numero del work item'))}">` +
+    return mc + `<div class="az-row"><input id="az-id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="${esc(t('Numero o parole del titolo'))}" aria-label="${esc(t('Numero del work item'))}">` +
       `<button type="button" class="btn sm" data-az-find ${az.busy ? 'disabled' : ''} title="${esc(t('Cerca il work item in Azure DevOps e mette tipo, numero, titolo e link in cima al messaggio'))}">${az.busy ? '<span class="spin"></span>' : ''}<span>${t('Cerca')}</span></button>` +
       chips + sel + `</div>` +
       (az.error ? `<div class="az-err" role="alert">${U.icon('warn')}<span>${esc(az.error)}</span></div>` : '');
@@ -163,6 +163,10 @@
       const cp = e.target.closest('[data-az-copy]'); if (cp) { A.copy(cp.dataset.azCopy); U.toast && U.toast(t('Comando copiato')); return; }
       if (e.target.closest('[data-az-patpage]')) send('azOpenPatPage', { org: (root.querySelector('#az-org') || { value: '' }).value });
     });
+    let boxTimer = 0;
+    const boxSuggest = () => { clearTimeout(boxTimer); boxTimer = setTimeout(() => { const i = root.querySelector('#az-id'); if (i) { A.sel = 0; send('azBoxSuggest', { query: i.value }); } }, 150); };
+    root.addEventListener('input', e => { if (e.target.id === 'az-id') boxSuggest(); });
+    root.addEventListener('focusin', e => { if (e.target.id === 'az-id') boxSuggest(); });
     root.addEventListener('change', e => {
       if (e.target.id === 'az-state') send('azState', { state: e.target.value });
       else if (e.target.name === 'az-auth') { A.authPick = e.target.value; A.render(root, getState().azure); A.discover(root, getState); }
@@ -170,15 +174,17 @@
       else if (e.target.dataset && e.target.dataset.azOpt) send('azOption', { key: e.target.dataset.azOpt, on: e.target.checked });
     });
     root.addEventListener('keydown', e => {
+      const sg0 = getState() && getState().azure, inBox = e.target.id === 'az-id';
+      if (inBox && e.key === 'Enter' && sg0 && sg0.suggest && sg0.suggest.length) { e.preventDefault(); link(sg0.suggest[Math.min(A.sel, sg0.suggest.length - 1)].id); const i = root.querySelector('#az-id'); if (i) i.value = ''; return; }
       if (e.target.id === 'az-id' && e.key === 'Enter') { e.preventDefault(); find(); return; }
       if (e.target.id === 'azp-id' && e.key === 'Enter') { e.preventDefault(); A.bnum(); return; }
       const az = getState() && getState().azure;
       if (az && az.pick && e.key === 'Escape') { e.preventDefault(); send('azBranchClose'); return; }
       if (az && az.wizard && e.key === 'Escape') { e.preventDefault(); send('azWizardClose'); return; }
-      if (e.target !== msg() || !az || !az.suggest || !az.suggest.length) return;
+      if ((e.target !== msg() && !inBox) || !az || !az.suggest || !az.suggest.length) return;
       const n = az.suggest.length;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); A.sel = (Math.min(A.sel, n - 1) + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; A.render(root, az); }
-      else if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) { e.preventDefault(); link(az.suggest[Math.min(A.sel, n - 1)].id); }
+      else if (e.key === 'Enter' && !inBox && !e.ctrlKey && !e.metaKey) { e.preventDefault(); link(az.suggest[Math.min(A.sel, n - 1)].id); }
       else if (e.key === 'Escape') { e.preventDefault(); A.sel = 0; send('azSuggestClose'); }
     }, true);
   };

@@ -248,7 +248,11 @@ internal sealed class AzureStore
                 }
             }
 
-            var list = mine.Where(w => w.Id.ToString(System.Globalization.CultureInfo.InvariantCulture).StartsWith(query, StringComparison.Ordinal)).Take(8).ToList();
+            // l'inizio del numero oppure le parole scritte nel titolo (cosi' si trova il work item anche senza ricordare il numero)
+            var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var list = mine.Where(w => query.Length == 0
+                || w.Id.ToString(System.Globalization.CultureInfo.InvariantCulture).StartsWith(query, StringComparison.Ordinal)
+                || words.All(x => w.Title.Contains(x, StringComparison.OrdinalIgnoreCase))).Take(8).ToList();
             if (query.Length >= 4 && int.TryParse(query, out var exact) && list.All(w => w.Id != exact))
                 list.InsertRange(0, await GetItemsAsync([exact], ct));
             lock (_lock)

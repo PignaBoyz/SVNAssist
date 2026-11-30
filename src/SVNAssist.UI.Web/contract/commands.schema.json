@@ -3324,6 +3324,33 @@
       }
     },
     {
+      "title": "azBoxSuggest",
+      "description": "Tendina dei work item mentre si scrive nella casella Work item: numero (inizio) o parole del titolo; vuoto = i miei aperti.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "args"
+      ],
+      "properties": {
+        "name": {
+          "const": "azBoxSuggest"
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "query"
+          ],
+          "properties": {
+            "query": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
       "title": "azSuggestClose",
       "description": "Chiude la tendina dei work item.",
       "type": "object",
