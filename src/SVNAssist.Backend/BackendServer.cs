@@ -373,7 +373,7 @@ internal sealed class BackendServer : IBackend, IDisposable
             if (line < 0 || line >= all.Length)
                 return string.Empty;
             var o = await _origin.ResolveAsync(file, revision, all[line], null, _lifetime.Token);
-            return o is null ? string.Empty : System.Text.Json.JsonSerializer.Serialize(new { r = o.Rev, a = o.Author, d = o.Date?.ToString("yyyy-MM-dd") ?? string.Empty, m = o.Message, via = o.ViaRev });
+            return o is null ? string.Empty : System.Text.Json.JsonSerializer.Serialize(new { r = o.Rev, a = o.Author, d = o.Date?.ToString("yyyy-MM-dd") ?? string.Empty, m = o.Message, via = o.ViaRev, fm = o.FullMessage, b = o.Branch });
         }
         catch (Exception ex) when (!_lifetime.Token.IsCancellationRequested)
         {

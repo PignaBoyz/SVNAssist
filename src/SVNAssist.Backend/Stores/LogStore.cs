@@ -529,7 +529,7 @@ internal sealed class LogStore : ViewStore
                 Set(Loc.T("Cerco chi ha scritto davvero la riga…"), err: false, loading: true);
                 var o = await _origin.ResolveAsync(file, pick.Rev, working[pickLine - 1],
                     (d, n) => Set(Loc.T("Cerco chi ha scritto davvero la riga: {0} di {1}…", d, n), err: false, loading: true), ct);
-                if (o is not null)
+                if (o is { ViaRev: > 0 })
                 {
                     orig = o.Rev;
                     pick = pick with { Rev = o.Rev, ViaRev = pick.Rev };

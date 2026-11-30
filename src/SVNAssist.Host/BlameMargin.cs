@@ -191,8 +191,16 @@ namespace SVNAssist.Host
                         if (org != null)
                         {
                             var om = (string)org["m"] ?? "";
-                            _text.Text = string.Format("r{0} · {1} · {2}", (long)org["r"], (string)org["a"], (string)org["d"]) + (om.Length > 0 ? " · " + om : "");
-                            _btn.ToolTip = Loc.T("Riga {0}: scritta in r{1}, arrivata con il merge r{2}. Clic per spegnere il blame. Tasto destro: Show Log della riga.", line + 1, (long)org["r"], rev);
+                            var br = (string)org["b"] ?? "";
+                            var brShort = br.Length > 0 ? br.Substring(br.LastIndexOf('/') + 1) : "";
+                            var via = (long)org["via"];
+                            _text.Text = string.Format("r{0} · {1} · {2}", (long)org["r"], (string)org["a"], (string)org["d"]) + (brShort.Length > 0 ? " · " + brShort : "") + (om.Length > 0 ? " · " + om : "");
+                            var tip = string.Format("r{0} · {1} · {2}", (long)org["r"], (string)org["a"], (string)org["d"]);
+                            if (br.Length > 0) tip += "\n" + Loc.T("Ramo: {0}", br);
+                            if (via > 0) tip += "\n" + Loc.T("Arrivata con il merge r{0}", via);
+                            var fm = (string)org["fm"] ?? "";
+                            if (fm.Length > 0) tip += "\n\n" + fm;
+                            _btn.ToolTip = tip + "\n\n" + Loc.T("Clic per spegnere il blame. Tasto destro: Show Log della riga.");
                         }
                     }
                     else FetchOrigin(line, rev);

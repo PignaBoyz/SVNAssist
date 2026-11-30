@@ -13,7 +13,7 @@ namespace SVNAssist.Services;
 internal sealed class LineOrigin
 {
     /// <summary>Origine trovata: revisione, autore, data, prima riga del messaggio; <paramref name="ViaRev"/> = il merge con cui e' arrivata.</summary>
-    internal sealed record Origin(long Rev, string Author, DateTimeOffset? Date, string Message, long ViaRev);
+    internal sealed record Origin(long Rev, string Author, DateTimeOffset? Date, string Message, long ViaRev, string FullMessage = "", string Branch = "");
 
     private const int MaxRevisions = 80;
     private readonly ISvnService _svn;
@@ -22,7 +22,7 @@ internal sealed class LineOrigin
 
     public LineOrigin(ISvnService svn) => _svn = svn;
 
-    /// <summary>null = non e' un merge (la revisione del blame e' gia' l'origine) o l'origine non si trova: si tiene la revisione del blame.</summary>
+    /// <summary>Dati della revisione che ha scritto la riga: se non e' un merge la revisione del blame stessa, altrimenti l'origine trovata (con <c>ViaRev</c> = il merge). null solo se svn non risponde.</summary>
     public async Task<Origin?> ResolveAsync(string file, long mergeRev, string text, Action<int, int>? progress, CancellationToken ct)
     {
         var key = (file, mergeRev, text.TrimEnd());
@@ -33,7 +33,7 @@ internal sealed class LineOrigin
         try
         {
             var root = SvnService.FindSvnRoot(Path.GetDirectoryName(file)!);
-            if (root is not null && text.Trim().Length > 2)
+            if (root is not null)
             {
                 var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
                 result = await FindAsync(root, rel, mergeRev, text, progress, ct);
@@ -63,15 +63,18 @@ internal sealed class LineOrigin
         }
 
         var top = entries.FirstOrDefault(e => e.Revision == mergeRev);
-        var kids = LogStore.KeepTouching(top?.Children, rel);
-        if (top is null || kids is not { Count: > 0 })
+        if (top is null)
             return null;
+        var self = Make(top, 0, rel);
+        var kids = LogStore.KeepTouching(top.Children, rel);
+        if (kids is not { Count: > 0 } || text.Trim().Length <= 2)
+            return self;
 
         var revs = new HashSet<long>();
         void Collect(IReadOnlyList<SvnLogEntry>? k) { foreach (var c in k ?? []) { revs.Add(c.Revision); Collect(c.Children); } }
         Collect(kids);
         if (revs.Count > MaxRevisions)
-            return null;
+            return self;
 
         var rootUrl = (await _svn.GetRepositoryRootAsync(root, ct)).TrimEnd('/');
         var texts = new[] { text };
@@ -115,9 +118,16 @@ internal sealed class LineOrigin
         }
 
         Walk(kids);
-        if (best is null)
-            return null;
-        var msg = (best.Message ?? string.Empty).Replace("\r", string.Empty).Split('\n').FirstOrDefault(l => l.Trim().Length > 0)?.Trim() ?? string.Empty;
-        return new Origin(best.Revision, best.Author, best.Date, msg, mergeRev);
+        return best is null ? self : Make(best, mergeRev, rel);
+    }
+
+    private static Origin Make(SvnLogEntry e, long via, string rel)
+    {
+        var full = (e.Message ?? string.Empty).Replace("\r", string.Empty).Trim();
+        var first = full.Split('\n').FirstOrDefault(l => l.Trim().Length > 0)?.Trim() ?? string.Empty;
+        var suffix = "/" + rel.TrimStart('/');
+        var path = (e.Paths ?? []).Select(p => p.Path).FirstOrDefault(p => p.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
+        var branch = path is null ? string.Empty : path[..^suffix.Length];
+        return new Origin(e.Revision, e.Author, e.Date, first, via, full, branch);
     }
 }
