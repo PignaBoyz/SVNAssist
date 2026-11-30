@@ -505,6 +505,8 @@
     "In corso": "In progress",
     "Collega Azure DevOps": "Connect Azure DevOps",
     "Chiudi (Esc)": "Close (Esc)",
+    "Fatto": "Done",
+    "Chiude la procedura: le impostazioni sono già salvate": "Closes the wizard: settings are already saved",
     "Facoltativo: collega i commit ai work item. Il messaggio resta leggibile anche senza estensione. Se non lo configuri resta spento.": "Optional: links commits to work items. The message stays readable without the extension. If you don't configure it, it stays off.",
     "Organizzazione": "Organization",
     "Progetto": "Project",

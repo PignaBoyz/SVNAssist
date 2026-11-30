@@ -115,6 +115,7 @@
       (z.enabled
         ? `<span class="chip ok">${t('Attiva')}</span>${U.btn('btn ghost', t('Disattiva'), null, 'azOption', { key: 'azEnabled', on: false }, t('Spegne l\'integrazione: nessuna chiamata ad Azure'))}`
         : U.btn('btn primary', t('Attiva integrazione'), 'check', 'azOption', { key: 'azEnabled', on: true }, z.canEnable ? t('Organizzazione, token, progetto e lettura verificati') : t('Prima premi Verifica: servono organizzazione, token, progetto e lettura a posto'), z.canEnable && !z.busy ? '' : 'disabled')) +
+      U.btn(z.enabled ? 'btn primary' : 'btn', t('Fatto'), 'check', 'azWizardClose', null, t('Chiude la procedura: le impostazioni sono già salvate')) +
       `</div></div></div>`;
   };
 
