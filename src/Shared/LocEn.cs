@@ -735,6 +735,7 @@ namespace SVNAssist
             ["Controllo le revisioni unite: {0} di {1}…"] = "Checking merged revisions: {0} of {1}…",
             ["Cerco chi ha scritto davvero la riga…"] = "Finding who really wrote the line…",
             ["Cerco chi ha scritto davvero la riga: {0} di {1}…"] = "Finding who really wrote the line: {0} of {1}…",
+            ["Riga {0}: scritta in r{1}, arrivata con il merge r{2}. Clic per spegnere il blame. Tasto destro: Show Log della riga."] = "Line {0}: written in r{1}, brought in by merge r{2}. Click to turn blame off. Right-click: Show Log of the line.",
             ["Passo 1 di 3: leggo le modifiche locali del file…"] = "Step 1 of 3: reading the file's local changes…",
             ["Passo 2 di 3: leggo la storia del file con i diff (è il passo lungo)…"] = "Step 2 of 3: reading the file history with diffs (the long step)…",
             ["Passo 3 di 3: cerco le revisioni che hanno toccato le righe {0}…"] = "Step 3 of 3: finding the revisions that touched lines {0}…",
