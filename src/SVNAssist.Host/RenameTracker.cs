@@ -41,6 +41,8 @@ namespace SVNAssist.Host
                 {
                     string from = oldNames[i]?.TrimEnd('\\', '/'), to = newNames[i]?.TrimEnd('\\', '/');
                     if (string.IsNullOrEmpty(from) || string.IsNullOrEmpty(to) || !_pkg.InWorkingCopy(from) || !_pkg.InWorkingCopy(to)) continue;
+                    // il backend rimette per un attimo il nome vecchio: con modifiche non salvate non si tocca nulla ("Ripara spostamento" dopo aver salvato)
+                    if (HasUnsaved(from, to)) { Log.Write("rinomina non registrata in SVN, documento non salvato: " + to); continue; }
                     olds.Add(from);
                     news.Add(to);
                 }
@@ -52,6 +54,19 @@ namespace SVNAssist.Host
                     }).FileAndForget("SVNAssist/rename");
             }
             catch (Exception ex) { Log.Write("rinomina: " + ex.Message); }
+        }
+
+        /// <summary>Un documento aperto con modifiche non salvate e' (o sta dentro) uno dei due percorsi.</summary>
+        private bool HasUnsaved(string from, string to)
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            bool Under(string doc, string path) => string.Equals(doc, path, StringComparison.OrdinalIgnoreCase)
+                || doc.StartsWith(path + "\\", StringComparison.OrdinalIgnoreCase);
+            foreach (var d in new RunningDocumentTable(_pkg))
+                if (d.Moniker != null && (Under(d.Moniker, to) || Under(d.Moniker, from))
+                    && d.DocData is IVsPersistDocData data && data.IsDocDataDirty(out int dirty) == VSConstants.S_OK && dirty != 0)
+                    return true;
+            return false;
         }
 
         public int OnAfterRenameFiles(int cProjects, int cFiles, IVsProject[] rgpProjects, int[] rgFirstIndices, string[] rgszMkOldNames, string[] rgszMkNewNames, VSRENAMEFILEFLAGS[] rgFlags)

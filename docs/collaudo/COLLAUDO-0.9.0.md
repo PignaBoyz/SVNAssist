@@ -1,15 +1,65 @@
-# Collaudo SVNAssist 0.8.1
+# Collaudo SVNAssist 0.9.0 (pre-release)
 
-Prove da fare a banco con la VSIX di questo artifact. Per ogni prova segna **OK / KO / Saltato**; nei KO scrivi cosa è successo (meglio con uno screenshot).
+Segna per ogni prova **OK**, **KO** o **Saltato**; nei KO scrivi: cosa fai, cosa succede, cosa ti aspettavi. Parti dall'alto: le prime prove sono le piu' rischiose.
 
-Prima di partire:
-- Visual Studio 2026 (VS 2022 non è più supportato).
-- Una working copy SVN con almeno un ramo (es. `core19`) e un ramo figlio (es. `core19_feature`).
-- Per Azure DevOps: accesso al progetto con un account che può modificare i work item, e almeno un work item assegnato a te.
+Prima di partire: **fai le prove su una working copy di prova**, o con tutto committato. Installa la VSIX della release (se hai una VSIX `0.8.x.N` o `0.9.0.N` della CI, disinstallala prima).
+
+## A. Rinomina e sposta (nuovo, tocca i tuoi file)
+
+| # | Cosa fare | Risultato atteso |
+|---|---|---|
+| A1 | Rinomina in Esplora soluzioni un file versionato **aperto e salvato**. | Nessun avviso strano, il file resta aperto col nome nuovo; in Changes compare lo spostamento (non "!" + "?"). |
+| A2 | Rinomina un file **aperto con modifiche non salvate**. | Le modifiche **non si perdono**. In Changes restano "!" e "?"; salva, seleziona le due righe > **Ripara spostamento**. |
+| A3 | Rinomina una classe con il refactoring di VS (cambia anche il nome del file). | Come A1. |
+| A4 | Dopo A1 fai commit, poi **Show Log** e blame sul nome nuovo (togli "Ferma alla copia/rinomina"). | Si vede tutta la storia di prima. |
+| A5 | Rinomina una **cartella** con dentro file, anche modificati; poi commit. | Lo spostamento resta unico. Se il commit dice "out of date": SVN Update e ripeti il commit. |
+| A6 | Sposta un file trascinandolo in un'altra cartella del progetto, anche nuova. | Come A1. |
+| A7 | Cambia **solo maiuscole/minuscole** del nome di un file. | Il file resta uno, col nome nuovo. |
+| A8 | Rinomina da Esplora file di Windows, poi **Ripara spostamento**. | La storia viene conservata. |
+| A9 | Rinomina un file non versionato. | Non succede nulla di diverso da prima. |
+| A10 | Dopo un **Revert** di massa, rinomina un file, poi usa **Ripristina modifiche**. | Il ripristino e' ancora disponibile (se un file e' stato spostato, lo segnala). |
+
+## B. Barre di modifica nell'editor (nuovo)
+
+| # | Cosa fare | Risultato atteso |
+|---|---|---|
+| B1 | Con il pannello SVN gia' attivo apri un file modificato. | Barre verdi (aggiunte), blu (modificate), triangolo rosso (cancellate) sulle righe giuste. |
+| B2 | Apri un file **non modificato**, anche con accenti o salvato non in UTF-8, o con `$Id$`. | **Nessuna** barra. |
+| B3 | Scrivi velocemente in un file grande (oltre 5.000 righe), meglio su un PC vecchio. | Nessun ritardo nella digitazione; le barre arrivano dopo una breve pausa. |
+| B4 | Click su una barra, poi tasto destro > **Annulla questa modifica**. | Mostra le righe di prima; annulla solo quel blocco, dopo conferma. |
+| B5 | Commit, Update, Revert con il file aperto. | Le barre si aggiornano. |
+| B6 | Apri 10 file insieme e guarda Gestione attivita'. | Pochi `svn.exe`, uno alla volta, poi nessuno. |
+| B7 | Lascia VS fermo, poi scrivi senza salvare. | Nessun `svn.exe`. |
+| B8 | Apri un diff, il blame e il Log insieme alle barre; prova zoom, regioni chiuse, a capo automatico. | Nessuna sovrapposizione; nessuna barra nei diff. |
+| B9 | Modalita' leggera accesa, riapri un file. | Nessuna barra. |
+| B10 | Disattiva i glifi SCC, riavvia, apri un file senza aprire pannelli SVN. | Nessuna barra (SVNAssist non e' attivo): dopo aver aperto SVN Changes compaiono cliccando nell'editor. |
+
+## C. File cambiato sul server (nuovo)
+
+| # | Cosa fare | Risultato atteso |
+|---|---|---|
+| C1 | Modifica un file; da un'altra copia committa lo stesso file; torna in VS e attendi il controllo (o riapri VS). | Segno "cambiato anche sul server" sul file. |
+| C2 | SVN Update. | Il segno sparisce. |
+| C3 | File modificato che nessun altro ha toccato. | Nessun segno. |
+| C4 | Modalita' leggera accesa. | Nessun segno (previsto). |
+
+## D. Pannello piu' compatto (nuovo)
+
+| # | Cosa fare | Risultato atteso |
+|---|---|---|
+| D1 | Pannello stretto: guarda la barra in alto. | Una riga sola; **Merge** e' nel menu ⋯. |
+| D2 | **Tools > Options > SVNAssist**: cambia il tema senza uscire da VS. | Il pannello cambia **subito** (se no, segnalo: rimetto le voci nel menu). |
+| D3 | Provoca un conflitto di testo. | Una riga con **Apri editor di merge** e **Segna come risolto**; aprendo la riga: **Risolvi come** e file di appoggio. |
+| D4 | Log: pulsante **Filtri**, applica un filtro, poi **Azzera**. | I filtri si aprono, restano visibili se attivi, **Azzera** li toglie. |
+| D5 | Con e senza Azure attivo. | Le tab compaiono solo con Azure attivo. |
 
 ---
 
-## 1. Installazione e opzioni
+# Prove delle versioni 0.8.0 e 0.8.1 (mai provate in Visual Studio)
+
+Nota 0.9.0: nelle prove sotto, **Merge** si apre dal menu ⋯ e la versione da installare e' la 0.9.0.
+
+## 0.8 · 1. Installazione e opzioni
 
 | # | Cosa fare | Risultato atteso |
 |---|---|---|
@@ -17,7 +67,7 @@ Prima di partire:
 | 2 | Strumenti > Opzioni > SVNAssist. | Opzioni moderne dentro la finestra di VS, nessun popup. Le impostazioni di prima (provider AI, layout repository, ecc.) ci sono ancora. |
 | 3 | Cambia un'opzione, chiudi e riapri VS. | L'opzione resta salvata. |
 
-## 2. Show Log della riga
+## 0.8 · 2. Show Log della riga
 
 | # | Cosa fare | Risultato atteso |
 |---|---|---|
@@ -26,7 +76,7 @@ Prima di partire:
 | 6 | Seleziona un blocco di più righe e ripeti, poi **Mostra tutta la storia**. | Prima l'ultima modifica, poi tutte le revisioni delle righe. |
 | 7 | Riga modificata in locale e non committata. | Il Log lo segnala (modifica solo locale) senza errori. |
 
-## 3. Log
+## 0.8 · 3. Log
 
 | # | Cosa fare | Risultato atteso |
 |---|---|---|
@@ -34,7 +84,7 @@ Prima di partire:
 | 9 | Muoviti tra le revisioni con frecce e clic, anche velocemente. | Selezione immediata, nessun salto né blocco. |
 | 10 | Nel Log cambia il tema: segue l'estensione / chiaro / scuro. | Cambia solo la finestra del Log; la scelta resta dopo il riavvio. |
 
-## 4. Blame
+## 0.8 · 4. Blame
 
 | # | Cosa fare | Risultato atteso |
 |---|---|---|
@@ -44,7 +94,7 @@ Prima di partire:
 | 14 | Con il blame acceso modifica il file senza salvare. | Il blame resta allineato alle righe giuste. |
 | 15 | Menu del margine: Show Log della riga, Ricalcola, Spegni. | Ogni voce fa quello che dice. |
 
-## 5. Update to revision
+## 0.8 · 5. Update to revision
 
 | # | Cosa fare | Risultato atteso |
 |---|---|---|
@@ -52,7 +102,7 @@ Prima di partire:
 | 17 | Stessa cosa su un singolo file. | Cambia solo quel file. |
 | 18 | SVN Update normale. | Si torna all'ultima revisione. |
 
-## 6. Azure DevOps: configurazione
+## 0.8 · 6. Azure DevOps: configurazione
 
 | # | Cosa fare | Risultato atteso |
 |---|---|---|
@@ -65,7 +115,7 @@ Prima di partire:
 | 25 | Utente che può leggere ma non modificare. | Controllo scrittura rosso: cosa chiedere all'amministratore del progetto. |
 | 26 | **Attiva integrazione**. | Sotto il messaggio di commit compare la riga Work item. |
 
-## 7. Azure DevOps: commit
+## 0.8 · 7. Azure DevOps: commit
 
 | # | Cosa fare | Risultato atteso |
 |---|---|---|
@@ -78,7 +128,7 @@ Prima di partire:
 | 33 | Apri il link dal work item in Azure. | Porta alla revisione nel repository. |
 | 34 | Collega Bug A, committa; poi ricollega Bug A da un'altra revisione. | Il link su Azure punta alla revisione nuova (sostituito, non duplicato). |
 
-## 8. Azure DevOps: rami collegati
+## 0.8 · 8. Azure DevOps: rami collegati
 
 | # | Cosa fare | Risultato atteso |
 |---|---|---|
@@ -97,7 +147,7 @@ Prima di partire:
 | 47 | Crea `core20` da `core19` (che è ramo di rilascio). | `core20` non eredita il ruolo: etichetta “Collega work item”. |
 | 48 | Merge fatto da un collega senza estensione. | Nessun errore; il messaggio resta leggibile, nessun link creato. |
 
-## 9. Chi non ha l'estensione
+## 0.8 · 9. Chi non ha l'estensione
 
 | # | Cosa fare | Risultato atteso |
 |---|---|---|
@@ -108,7 +158,7 @@ Prima di partire:
 
 Note per chi collauda: la configurazione automatica di Azure (prove 19–25) e il rientro dei rami (42–46) non sono ancora stati provati contro un Azure DevOps vero: sono i primi punti da guardare.
 
-## 10. Correzioni 0.8.1
+## 0.8 · 10. Correzioni 0.8.1
 
 | # | Cosa fare | Risultato atteso |
 |---|---|---|

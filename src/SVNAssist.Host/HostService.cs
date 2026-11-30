@@ -133,8 +133,8 @@ namespace SVNAssist.Host
 
         public async Task<string> GetBaseContentAsync(string file, System.Threading.CancellationToken ct)
         {
-            // aprire un file non deve far comparire la richiesta di installare .NET: senza runtime niente barre
-            if (!_backend.CanStartSilently()) throw new InvalidOperationException("runtime .NET 10 assente");
+            // aprire un file non deve avviare il backend (PC datati): finche' non gira niente barre, si riprova al prossimo evento
+            if (!_backend.IsRunning) throw new OperationCanceledException();
             var b = await _backend.GetAsync().ConfigureAwait(false);
             return await b.GetBaseContentAsync(file, ct).ConfigureAwait(false) ?? string.Empty;
         }

@@ -2,6 +2,31 @@
 
 Elenco delle modifiche di SVNAssist per versione, dalla più recente alla più vecchia. I nomi di pulsanti, menu e finestre sono quelli dell'interfaccia, in inglese.
 
+## 0.9.0 (2026-12-01)
+
+Contenuti: rinomina e spostamento con la cronologia, file cambiato sul server, barre di modifica nell'editor, pannello più compatto.
+
+Installazione: sostituisce la 0.8.1. Pre-release per il collaudo.
+
+### Novità
+
+- **Rinomina e spostamento con la cronologia.** Rinominando o spostando in Visual Studio un file o una cartella versionati, SVNAssist registra l'operazione con SVN: **Show Log** e blame del nuovo nome conservano la storia.
+  - Se un documento coinvolto ha modifiche non salvate, o è in corso un'altra operazione, non viene registrato nulla: in **SVN Changes** si selezionano l'elemento mancante e quello nuovo e si usa **Ripara spostamento**.
+  - **Ripara spostamento** vale anche per le rinomine fatte fuori da Visual Studio e non ancora committate.
+  - Dopo lo spostamento di una cartella il commit può richiedere prima **SVN Update**.
+- **File cambiato anche sul server.** In **SVN Changes** un segno indica i file modificati in locale che hanno una versione più recente sul server. Si aggiorna con il controllo periodico delle nuove revisioni; con la modalità leggera è spento.
+- **Barre di modifica nell'editor.** A sinistra del testo: verde per le righe aggiunte, blu per le modificate, un triangolo rosso per quelle cancellate, rispetto alla versione BASE.
+  - Click su una barra mostra le righe precedenti; tasto destro > **Annulla questa modifica (riporta a BASE)**.
+  - Compaiono quando SVNAssist è già attivo; sono spente in modalità leggera e sui file molto grandi.
+
+### Modifiche
+
+- **Barra del pannello su una riga.** Il pulsante **Merge** non è più in alto: **SVN Merge…** è nel menu **⋯**.
+- **Conflitti compatti.** Ogni conflitto occupa una riga con **Apri editor di merge** e **Segna come risolto**; **Risolvi come** e i file di appoggio si vedono aprendo la riga.
+- **Menu ⋯.** Comandi raggruppati in **SVN**, **Vista** e **Configura**. Il tema si sceglie in **Tools > Options > SVNAssist**.
+- **Tab.** Le tab compaiono solo con Azure DevOps attivo.
+- **Filtri del Log.** Si aprono con il pulsante **Filtri** e restano visibili quando un filtro è attivo.
+
 ## 0.8.1 (2026-11-30)
 
 Contenuti: operazioni annullabili, blame e Show Log delle righe, correzioni di Azure DevOps.

@@ -113,7 +113,6 @@ internal sealed partial class ChangesStore
                     continue;
                 }
 
-                DiscardBackup();
                 await ApplyMoveAsync(found.From, to, found.Loose, added);
                 lock (_stateLock)
                 {

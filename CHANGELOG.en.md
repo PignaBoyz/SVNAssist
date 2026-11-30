@@ -2,6 +2,31 @@
 
 List of SVNAssist changes by version, from the most recent to the oldest. Button, menu and window names are those of the interface, in English.
 
+## 0.9.0 (2026-12-01)
+
+Contents: rename and move with history, file changed on the server, change bars in the editor, a more compact panel.
+
+Installation: replaces 0.8.1. Pre-release for testing.
+
+### New
+
+- **Rename and move keep the history.** When a versioned file or folder is renamed or moved in Visual Studio, SVNAssist records it in SVN: **Show Log** and blame of the new name keep the history.
+  - If a document involved has unsaved changes, or another operation is running, nothing is recorded: in **SVN Changes** select the missing item and the new one and use **Repair move**.
+  - **Repair move** also works for renames made outside Visual Studio and not committed yet.
+  - After moving a folder the commit may require **SVN Update** first.
+- **File also changed on the server.** In **SVN Changes** a mark shows the locally modified files that have a newer version on the server. It is refreshed by the periodic check for new revisions; it is off in lightweight mode.
+- **Change bars in the editor.** On the left of the text: green for added lines, blue for changed ones, a red triangle for deleted ones, compared with the BASE version.
+  - Click a bar to see the previous lines; right-click > **Revert this change (back to BASE)**.
+  - They appear when SVNAssist is already running; they are off in lightweight mode and on very large files.
+
+### Changes
+
+- **Panel toolbar on one row.** The **Merge** button is no longer at the top: **SVN Merge…** is in the **⋯** menu.
+- **Compact conflicts.** Each conflict takes one row with **Open merge editor** and **Mark as resolved**; **Resolve as** and the helper files appear when the row is opened.
+- **⋯ menu.** Commands grouped in **SVN**, **View** and **Set up**. The theme is chosen in **Tools > Options > SVNAssist**.
+- **Tabs.** Tabs appear only when Azure DevOps is on.
+- **Log filters.** They open with the **Filters** button and stay visible while a filter is active.
+
 ## 0.8.1 (2026-11-30)
 
 Contents: cancellable operations, blame and Show Log for lines, Azure DevOps fixes.

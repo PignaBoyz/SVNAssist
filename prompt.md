@@ -1,5 +1,7 @@
 # Prompt di ripresa — SVNAssist 0.7.2 rilasciata (2026-11-25)
 
+**DA QUI (2026-12-01): 0.9.0 pubblicata come pre-release** (https://github.com/PignaBoyz/SVNAssist/releases/tag/v0.9.0). Aspetta il feedback dell'utente sulle prove di `docs/collaudo/COLLAUDO-0.9.0.md`; correzioni = 0.9.1. Dettagli in HANDOFF.md.
+
 ```
 Sei l'ORCHESTRATORE del progetto SVNAssist (estensione Visual Studio per SVN, C#). La 0.5.0 è USCITA il 2026-11-18
 (Release v0.5.0 su GitHub, tag su main d14091b). PRIMA COSA: la 0.6.0 va DISCUSSA con l'utente (elenco voci sotto, nulla è deciso:

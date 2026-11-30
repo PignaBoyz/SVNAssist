@@ -98,8 +98,6 @@ namespace SVNAssist.Host
         private static readonly string UserDotnetDir =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "dotnet");
 
-        /// <summary>Avviato, o avviabile senza il dialogo del runtime mancante: per le funzioni passive (barre di modifica). Non sul thread UI.</summary>
-        internal bool CanStartSilently() => IsRunning || FindRuntimeRoot() != null;
 
         /// <summary>Radice dotnet con Microsoft.NETCore.App 10.x (anche se dotnet non e' nel PATH), o null.</summary>
         private static string FindRuntimeRoot()

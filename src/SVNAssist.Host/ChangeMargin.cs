@@ -231,6 +231,8 @@ namespace SVNAssist.Host
                 Children.Clear();
                 if (_disposed || _hunks.Length == 0 || _diffed == null || _view.IsClosed || _view.InLayout || _view.TextViewLines == null) return;
                 var zoom = _view.ZoomLevel / 100.0;
+                Rectangle last_ = null; // righe consecutive dello stesso blocco: un solo rettangolo
+                var lastHunk = -1;
                 foreach (var line in _view.TextViewLines)
                 {
                     if (line.VisibilityState == VisibilityState.Hidden || line.VisibilityState == VisibilityState.Unattached) continue;
@@ -241,7 +243,12 @@ namespace SVNAssist.Host
                     var h = _hunks[i];
                     var top = (line.Top - _view.ViewportTop) * zoom;
                     if (h.Kind != ChangeKind.Deleted)
-                        Add(new Rectangle { Width = 4, Height = line.Height * zoom, Fill = h.Kind == ChangeKind.Added ? AddedBrush : ModifiedBrush }, 1, top, h);
+                    {
+                        if (i == lastHunk && last_ != null) { last_.Height = top + line.Height * zoom - GetTop(last_); continue; }
+                        last_ = new Rectangle { Width = 4, Height = line.Height * zoom, Fill = h.Kind == ChangeKind.Added ? AddedBrush : ModifiedBrush };
+                        lastHunk = i;
+                        Add(last_, 1, top, h);
+                    }
                     else if (line.IsFirstTextViewLineForSnapshotLine)
                     {
                         var points = new PointCollection { new Point(0, 0), new Point(MarginWidth, 4), new Point(0, 8) };
