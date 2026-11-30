@@ -16,12 +16,11 @@
     const states = az.states || [];
     const sel = states.length ? `<label class="az-st"><span>${t('Stato dopo il commit')}</span><select id="az-state">` +
       `<option value="">${esc(t('Invariato'))}</option>` +
-      states.map(s => `<option value="${esc(s.name)}"${s.ok ? '' : ' disabled'}${az.targetState === s.name ? ' selected' : ''}>${esc(s.name)}${s.via.length ? ' ' + esc(t('(passa per {0})', s.via.join(' → '))) : ''}${s.ok ? '' : ' ' + esc(t('— non permesso'))}</option>`).join('') +
+      states.map(s => `<option value="${esc(s.name)}"${s.ok || !s.note ? '' : ' title="' + esc(s.note) + '"'}${s.ok ? '' : ' disabled'}${az.targetState === s.name ? ' selected' : ''}>${esc(s.name)}${s.via.length ? ' ' + esc(t('(passa per {0})', s.via.join(' → '))) : ''}${s.ok ? '' : ' ' + esc(t('— non permesso'))}</option>`).join('') +
       `</select></label>` : '';
-    const blocked = states.filter(s => !s.ok && s.note).map(s => `<div class="muted small">${U.icon('warn')} ${esc(s.note)}</div>`).join('');
     return mc + `<div class="az-row"><input id="az-id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="${esc(t('Work item n.'))}" aria-label="${esc(t('Numero del work item'))}">` +
       `<button type="button" class="btn sm" data-az-find ${az.busy ? 'disabled' : ''} title="${esc(t('Cerca il work item in Azure DevOps e mette tipo, numero, titolo e link in cima al messaggio'))}">${az.busy ? '<span class="spin"></span>' : ''}<span>${t('Cerca')}</span></button>` +
-      chips + sel + `</div>` + blocked +
+      chips + sel + `</div>` +
       (az.error ? `<div class="az-err" role="alert">${U.icon('warn')}<span>${esc(az.error)}</span></div>` : '');
   };
 
