@@ -198,7 +198,7 @@
     "svnAssist.azure.azEnabled": {
       "type": "boolean",
       "title": "Integrazione attiva / Integration on",
-      "description": "Si configura con la procedura guidata nel pannello (Changes > menu > Collega Azure DevOps): lì si inserisce il token. / Set up with the panel wizard, where the token goes.",
+      "description": "La configurazione è automatica nel pannello: SVN Changes > menu ⋯ > Collega Azure DevOps (accesso, organizzazione e progetto rilevati da soli). Spuntando qui senza configurazione la procedura si apre nel pannello. / Setup is automatic in the panel: SVN Changes > ⋯ menu > Connect Azure DevOps. Ticking this without setup opens the wizard in the panel.",
       "default": false,
       "order": 0
     },

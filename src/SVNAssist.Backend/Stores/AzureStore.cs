@@ -87,7 +87,7 @@ internal sealed class AzureStore
     private string _pickError = string.Empty;
     private (int Id, string From, string Into)? _mergeClose;
 
-    private bool _wizOpen, _wizBusy;
+    private bool _wizOpen, _wizBusy, _autoWizard;
     private IReadOnlyList<AzCheckDto> _checks = [];
     private AzureSettings _wizSettings = AzureSettings.Off;
 
@@ -109,6 +109,18 @@ internal sealed class AzureStore
     internal async Task RefreshReadyAsync(CancellationToken ct)
     {
         var s = await SettingsAsync(ct);
+        // "Integrazione attiva" spuntata in Tools > Options ma non ancora configurata: apre da sola la procedura guidata (una volta).
+        bool openWizard;
+        lock (_lock)
+        {
+            openWizard = s.Enabled && !s.Ready && !_wizOpen && !_autoWizard;
+            if (openWizard) _autoWizard = true;
+            if (!s.Enabled) _autoWizard = false;
+        }
+
+        if (openWizard)
+            _ = Task.Run(() => OpenWizardAsync(CancellationToken.None), CancellationToken.None);
+
         lock (_lock)
         {
             if (_ready == s.Ready)
