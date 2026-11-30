@@ -181,7 +181,7 @@
       const cnt = ['A', 'M', 'D', 'R'].map(a => [a, rows.filter(x => x.p.a === a && x.p.k !== 'dir').length]).filter(x => x[1]).map(([a, n]) => `${n} ${esc(U.statusName(a))}`).join(' · ');
       const opt = s.base && s.base !== '/' ? `<label class="lo-c" title="${esc(t('Nasconde i percorsi della revisione fuori da {0} (come TortoiseSVN: Only affected paths)', s.base))}"><input type="checkbox" id="lonly"${onlyAffected ? ' checked' : ''}><span>${t('Solo percorsi interessati')}</span></label>` : '';
       return `<div class="ld-h"><b>r${e.rev}</b> · ${esc(e.author)} · <span class="muted">${U.fmtDate(e.date)}</span>${e.wi && e.wi.length ? `<div class="wi-d">${e.wi.map(w => `${U.wiBadges([w])}<span>${esc(w.title)}</span>`).join('<br>')}</div>` : ''}<p class="lmsg">${esc(e.msg)}</p>` +
-        `<div class="pth">${t('Percorsi modificati')} · ${t('{0} file', rows.length)}${cnt ? ' · ' + cnt : ''}${onlyAffected && rows.length < all.length ? ' · ' + t('{0} nascosti', all.length - rows.length) : ''}</div>${opt}` +
+        `<div class="ld-ph"><div class="pth">${t('Percorsi modificati')} · ${t('{0} file', rows.length)}${cnt ? ' · ' + cnt : ''}${onlyAffected && rows.length < all.length ? ' · ' + t('{0} nascosti', all.length - rows.length) : ''}</div>${opt}</div>` +
         `<ul class="paths">${rows.map(x => U.logHTML.pathRow(x.p, 'logOpenFile', { rev: e.rev, i: x.i })).join('')}</ul></div>` + `<div class="ld-d">${U.diffHTML(s.diff)}</div>`;
     },
   };
