@@ -633,6 +633,7 @@ namespace SVNAssist
             ["Scarica il runtime Evergreen"] = "Download the Evergreen runtime",
             [", installalo e riapri la finestra."] = ", install it and reopen the window.",
             ["Intervallo di righe non valido."] = "Invalid line range.",
+            ["Manca il client id dell'app Entra ID."] = "The Entra ID app client id is missing.",
             ["Accesso come {0}. L'elenco delle organizzazioni non è disponibile: scrivi l'indirizzo come lo vedi nel browser (es. https://dev.azure.com/nome), i progetti compariranno in tendina."] = "Signed in as {0}. The organization list isn't available: type the address as you see it in the browser (e.g. https://dev.azure.com/name), projects will appear in the list.",
             ["Il ramo è collegato a {0}, che è già {1}.\n\nSe ci stai ancora lavorando: collega il work item nel messaggio e scegli lo stato per riaprirlo, oppure cambia il collegamento del ramo (pulsante accanto al nome del ramo)."] = "The branch is linked to {0}, which is already {1}.\n\nIf you are still working on it: link the work item in the message and pick a state to reopen it, or change the branch link (button next to the branch name).",
             ["Ramo collegato al work item {0}: il collegamento entra nel tuo prossimo commit."] = "Branch linked to work item {0}: the link goes into your next commit.",
