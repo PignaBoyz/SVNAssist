@@ -624,6 +624,7 @@ internal sealed class AzureStore
             lock (_lock)
             {
                 if (pick is not null) _targetState = pick.Name;
+                _linkRev = true;   // la chiusura porta anche il link alla revisione del merge (si puo' togliere con la casella)
                 _mergeClose = null;
             }
         }

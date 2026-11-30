@@ -76,7 +76,7 @@
     const m = az && az.ready && az.mergeClose;
     if (!m) return '';
     return `<div class="az-mc" role="status">${U.icon('branch')}<span>${esc(t('Rientro completo di {0} in {1}: chiudere {2}?', m.from, m.into, `${m.item.type} ${m.item.id} - ${m.item.title}`))} <span class="muted">(${esc(m.item.state)})</span></span><span class="fill"></span>` +
-      `<button type="button" class="btn sm primary" data-az-mc title="${esc(t('Mette intestazione e link nel messaggio e sceglie lo stato di consegna: al commit il work item viene aggiornato'))}">${t('Prepara la chiusura')}</button>${U.btn('btn sm ghost', t('No'), null, 'azMergeCloseNo', null, t('Committa il merge senza toccare il work item'))}</div>`;
+      `<button type="button" class="btn sm primary" data-az-mc title="${esc(t('Mette intestazione e link nel messaggio, sceglie lo stato di consegna e collega la revisione del merge: al commit il work item viene aggiornato'))}">${t('Prepara la chiusura')}</button>${U.btn('btn sm ghost', t('No'), null, 'azMergeCloseNo', null, t('Committa il merge senza toccare il work item'))}</div>`;
   };
 
   /** Tendina dopo #: i miei work item aperti che iniziano con le cifre scritte. */

@@ -460,7 +460,7 @@
     "Nessun collegamento": "No link",
     "Il ramo non è collegato a nulla": "The branch is not linked to anything",
     "Rientro completo di {0} in {1}: chiudere {2}?": "{0} fully merged back into {1}: close {2}?",
-    "Mette intestazione e link nel messaggio e sceglie lo stato di consegna: al commit il work item viene aggiornato": "Puts header and link in the message and picks the delivery state: the work item is updated on commit",
+    "Mette intestazione e link nel messaggio, sceglie lo stato di consegna e collega la revisione del merge: al commit il work item viene aggiornato": "Puts header and link in the message, picks the delivery state and links the merge revision: the work item is updated on commit",
     "Prepara la chiusura": "Prepare closing",
     "No": "No",
     "Committa il merge senza toccare il work item": "Commit the merge without touching the work item",
