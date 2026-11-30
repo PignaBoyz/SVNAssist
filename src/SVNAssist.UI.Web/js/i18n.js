@@ -505,6 +505,8 @@
     "Collega Azure DevOps": "Connect Azure DevOps",
     "Chiudi (Esc)": "Close (Esc)",
     "Fatto": "Done",
+    "Annulla ricerca": "Cancel search",
+    "Interrompe la ricerca in corso": "Stops the search in progress",
     "Numero o parole del titolo": "Number or words of the title",
     "Diff a tutto schermo": "Full-screen diff",
     "Chiudi diff": "Close diff",

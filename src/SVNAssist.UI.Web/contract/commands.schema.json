@@ -3351,6 +3351,27 @@
       }
     },
     {
+      "title": "logCancelLine",
+      "description": "Annulla la ricerca in corso dello Show Log di una riga.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "args"
+      ],
+      "properties": {
+        "name": {
+          "const": "logCancelLine"
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {}
+        }
+      }
+    },
+    {
       "title": "azSuggestClose",
       "description": "Chiude la tendina dei work item.",
       "type": "object",

@@ -298,7 +298,11 @@ namespace SVNAssist.Host
             var line = CaretLine() + 1;
             if (pkg?.Host == null || line < 1) return;
             var file = _doc.FilePath;
-            pkg.JoinableTaskFactory.RunAsync(() => pkg.Host.RunPathCommandAsync("linelog", new[] { file, line + "-" + line })).FileAndForget("SVNAssist/BlameMargin/LineLog");
+            // se l'origine vera e' gia' nota (mostrata nel margine) la si passa: il Log va dritto a quel commit
+            var range = line + "-" + line;
+            if (_origins.TryGetValue(line - 1, out var org) && org != null)
+                range += "@" + (long)org["r"] + "," + (long)org["via"];
+            pkg.JoinableTaskFactory.RunAsync(() => pkg.Host.RunPathCommandAsync("linelog", new[] { file, range })).FileAndForget("SVNAssist/BlameMargin/LineLog");
         }
 
         // ---- IWpfTextViewMargin ----

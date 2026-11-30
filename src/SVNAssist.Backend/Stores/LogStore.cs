@@ -39,6 +39,8 @@ internal sealed class LogStore : ViewStore
     private string _diff = string.Empty;
     private IReadOnlyList<LogEntryDto> _entries = [];
     private bool _initialized;
+    private readonly object _lineLock = new();
+    private CancellationTokenSource? _lineCts;
     private volatile bool _lineStarting;   // Show Log delle righe in corso: l'auto-rilevamento della working copy non deve sostituirlo col log intero
     private string? _solutionRoot;
     private LogFilterDto _filterText = new("", "", "", "", "");
@@ -207,6 +209,11 @@ internal sealed class LogStore : ViewStore
             case "progressClose":
                 if (_changes is not null)
                     await _changes.CloseProgressAsync(Args.Bool(args, "conflicts"));
+                break;
+            case "logCancelLine":
+                lock (_lineLock)
+                    _lineCts?.Cancel();
+                Set(Loc.T("Ricerca annullata."), err: false);
                 break;
             case "opCancel":
                 _changes?.Progress.Cancel();
@@ -423,9 +430,24 @@ internal sealed class LogStore : ViewStore
     /// <param name="fast">true = via veloce (blame: solo la revisione che ha scritto le righe); false = tutta la storia delle righe, merge compresi.</param>
     internal async Task StartLineHistoryAsync(string file, int from, int to, CancellationToken ct, bool fast)
     {
+        // un nuovo Show Log annulla quello ancora in corso (altro file o altra riga): niente ricerche vecchie che macinano
+        CancellationTokenSource mine;
+        lock (_lineLock)
+        {
+            _lineCts?.Cancel();
+            mine = _lineCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        }
+
         _lineStarting = true;
-        try { await StartLineHistoryCoreAsync(file, from, to, ct, fast); }
-        finally { _lineStarting = false; }
+        try { await StartLineHistoryCoreAsync(file, from, to, mine.Token, fast); }
+        catch (OperationCanceledException) when (mine.IsCancellationRequested && !ct.IsCancellationRequested) { /* annullato dall'utente o sostituito da un Show Log piu' recente */ }
+        finally
+        {
+            _lineStarting = false;
+            lock (_lineLock)
+                if (ReferenceEquals(_lineCts, mine)) _lineCts = null;
+            mine.Dispose();
+        }
     }
 
     private async Task StartLineHistoryCoreAsync(string file, int from, int to, CancellationToken ct, bool fast)
@@ -510,10 +532,21 @@ internal sealed class LogStore : ViewStore
     {
         try
         {
+            var working = await System.IO.File.ReadAllLinesAsync(file, ct);
+            if (LineHint.Take(file, from) is { } hint && from == to)
+            {
+                // Origine gia' nota dal blame del margine: si va dritti al diff di quella revisione.
+                Set(Loc.T("Leggo la revisione r{0}…", hint.OrigRev), err: false, loading: true);
+                var hd = hint.ViaRev > 0
+                    ? LineHistory.OnlyFile(await _svnService.GetDiffAsync(await RepoRootAsync(file, ct), hint.OrigRev, ct), rel)
+                    : LineHistory.ParseLogDiff(await _svnService.GetLogWithDiffAsync(file, hint.OrigRev, ct)).FirstOrDefault(d => d.Revision == hint.OrigRev).Diff ?? string.Empty;
+                var ht = Enumerable.Range(from, 1).Where(l => l >= 1 && l <= working.Length).Select(l => working[l - 1]).ToList();
+                return (new LineHistory.Result([hint.ViaRev > 0 ? hint.ViaRev : hint.OrigRev], 0, new Dictionary<long, IReadOnlyList<int>> { [hint.OrigRev] = LineHistory.MatchAdded(hd, ht) }), hint.OrigRev);
+            }
+
             var baseLines = Blame.Parse(await _svnService.GetBlameXmlAsync(file, ct));
             if (baseLines.Length == 0)
                 return null;
-            var working = await System.IO.File.ReadAllLinesAsync(file, ct);
             var mapped = Blame.Map(baseLines, await _svnService.GetFileDiffAsync(file, ct), working.Length);
             var range = Enumerable.Range(from, Math.Max(0, to - from + 1)).Where(l => l >= 1 && l <= mapped.Length).Select(l => mapped[l - 1]).ToList();
             var committed = range.Where(x => x is { Rev: > 0 }).Select(x => x!.Value).ToList();

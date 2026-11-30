@@ -718,6 +718,8 @@ namespace SVNAssist
             ["Blame"] = "Blame",
             ["Chi ha toccato la riga del cursore: clic per accendere (svn blame del file, calcolato una volta), di nuovo per spegnere. Tasto destro: Show Log della riga."] = "Who changed the caret line: click to turn on (svn blame of the file, computed once), click again to turn off. Right-click: Show Log of the line.",
             ["Blame: calcolo... {0} s"] = "Blame: computing... {0} s",
+            ["Ricerca annullata."] = "Search cancelled.",
+            ["Leggo la revisione r{0}…"] = "Reading revision r{0}…",
             ["Blame pronto ({0} s)"] = "Blame ready ({0} s)",
             ["svn blame in corso: sui file con lunga storia puo' richiedere qualche secondo."] = "svn blame running: files with a long history may take a few seconds.",
             ["Riga {0}: modifica locale non committata"] = "Line {0}: local change not committed",
