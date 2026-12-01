@@ -409,6 +409,7 @@ namespace SVNAssist
             ["Ostruito"] = "Obstructed",
             ["Incompleto"] = "Incomplete",
             ["Bloccato (lock)"] = "Locked (lock)",
+            ["Contenuto di una cartella nuova"] = "Content of a new folder",
             ["Sconosciuto"] = "Unknown",
             ["Lingua non valida: {0}"] = "Invalid language: {0}",
             ["Miglioramento in corso..."] = "Improving...",

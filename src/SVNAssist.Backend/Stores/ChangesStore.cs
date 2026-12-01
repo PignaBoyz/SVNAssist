@@ -98,10 +98,12 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
     private bool _loading = true;
     private string _branchName = string.Empty;
     private string? _svnVersion;
-    private string? _branchUrl, _repoRoot, _lastCommitWc;
+    private string? _branchUrl, _repoRoot;
+    private Dictionary<string, IReadOnlyList<NewFolderContents.Item>> _folderContents = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Messaggio di stato che mostra il pulsante "SVN Update ora" anche se non e' un errore (commit con working copy indietro).</summary>
     private string? _updateHint;
-    private long? _wcRev, _lastCommitRev;
+    private long? _wcRev, _rootRev;
+    private readonly CommitFloor _commitFloor;
     private int _statusSeq;
     private string _themeMode = "auto";
     private string _vsThemeKind = "dark";
@@ -163,6 +165,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
         Progress.Changed += NotifyChanged;
         // Accanto agli ultimi usati (nei test: un file temporaneo per test).
         _pendingSwitch = new PendingSwitch(recentTargetsFile is null ? null : recentTargetsFile + ".pending-switch.json");
+        _commitFloor = new CommitFloor(recentTargetsFile is null ? null : recentTargetsFile + ".commit-floor.json");
         PendingMerges = new PendingMerge(recentTargetsFile is null ? null : recentTargetsFile + ".pending-merge.json");
         Switch.PendingUrl = wc => _pendingSwitch.Get(wc)?.Url;
         _debouncer = new RefreshDebouncer(RefreshQuietPeriod, AutoRefreshAsync, AdaptiveQuietPeriod);
@@ -932,7 +935,22 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                     Unlock: !entry.IsDirectory && entry.IsLocked),
                 Tooltip: $"{entry.RelativePath} — {statusText}",
                 Locked: entry.IsLocked ? true : null, LockedBy: lockedBy, ServerChanged: serverChanged));
+
+            if (entry.IsDirectory && entry.Status == SvnStatusKind.Unversioned && _folderContents.TryGetValue(entry.FullPath, out var contents))
+                AddFolderContents(rows, node.Key, contents, depth + 1);
         }
+    }
+
+    /// <summary>Righe di sola lettura sotto una cartella nuova: le azioni restano sulla cartella.</summary>
+    private static void AddFolderContents(List<RowDto> rows, string folderKey, IReadOnlyList<NewFolderContents.Item> contents, int depth)
+    {
+        var none = new CanDto(Diff: false, Stage: false, Unstage: false, Add: false, Ignore: false, Revert: false, Resolve: false,
+            DeleteFile: false, Lock: false, Unlock: false);
+        var text = Loc.T("Contenuto di una cartella nuova");
+        foreach (var item in contents)
+            rows.Add(new RowDto(folderKey + "/" + item.RelativePath, "file", depth, item.RelativePath,
+                Detail: string.Empty, Dir: item.IsDirectory, Expanded: null, Count: null,
+                Status: "?", StatusText: text, Can: none, Tooltip: $"{item.RelativePath} — {text}"));
     }
 
     private static bool CanDiff(ChangeEntry e) => e.Status is not (SvnStatusKind.Unversioned or SvnStatusKind.Normal) && !e.IsDirectory;
@@ -1823,6 +1841,9 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                 newEntries.RemoveAll(e => e.Status == SvnStatusKind.Unversioned && auxFiles.Contains(e.FullPath));
 
             var shelves = ShelveFiles.List(path);
+            // fuori dal lock: legge il disco
+            var folderContents = newEntries.Where(e => e.Status == SvnStatusKind.Unversioned && e.IsDirectory)
+                .ToDictionary(e => e.FullPath, e => NewFolderContents.List(e.FullPath), StringComparer.OrdinalIgnoreCase);
             lock (_stateLock)
             {
                 if (branch is { } b)
@@ -1831,7 +1852,9 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                     _svnVersion = b.Version;
                     _branchLoadedFor = path;
                     // La revisione di un nostro commit conta come minimo: il commit non porta la radice della working copy alla nuova revisione.
-                    var floor = string.Equals(_lastCommitWc, path, StringComparison.OrdinalIgnoreCase) ? _lastCommitRev : null;
+                    // Su disco: deve valere anche dopo il riavvio di VS.
+                    _rootRev = b.Rev;
+                    var floor = _commitFloor.Get(path, b.Url, b.Rev);
                     _wcRev = b.Rev is null ? null : Math.Max(b.Rev.Value, floor ?? 0);
                     _repoRoot = b.Root;
                     urlChanged = !string.Equals(_branchUrl, b.Url, StringComparison.Ordinal);
@@ -1846,6 +1869,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                     return;
 
                 _entries = newEntries;
+                _folderContents = folderContents;
                 _shelves = shelves;
                 _conflictInfo = conflictInfo;
                 // Una working copy digitata a mano resta modificabile; una rilevata dalla solution nasconde il campo.
@@ -2349,8 +2373,10 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             {
                 repo = _repoRoot;
                 // Indietro: niente "minimo = revisione del commit", cosi' l'indicatore resta arancio finche' non si fa Update.
-                _lastCommitWc = behind ? null : _workingCopyPath;
-                _lastCommitRev = behind ? null : revision;
+                if (behind || revision is not { } committedRev)
+                    _commitFloor.Clear(_workingCopyPath);
+                else if (_branchUrl is { } floorUrl && _rootRev is { } floorRoot)
+                    _commitFloor.Set(_workingCopyPath, floorUrl, committedRev, floorRoot);
             }
 
             if (!string.IsNullOrEmpty(repo))

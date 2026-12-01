@@ -47,12 +47,16 @@ namespace SVNAssist.Host
             try
             {
                 var view = host.TextView;
+                Log.Write("diag barre: richiesta margine, ruoli=" + string.Join(",", view.Roles));
                 // nei diff (ruoli DIFF, LEFTDIFF, RIGHTDIFF...) ci sono gia' i colori del viewer e RevertMargin
-                if (view.Roles.Any(r => r.IndexOf("DIFF", StringComparison.OrdinalIgnoreCase) >= 0)) return null;
-                if (!Documents.TryGetTextDocument(view.TextDataModel.DocumentBuffer, out var doc) || string.IsNullOrEmpty(doc.FilePath)) return null;
+                // confronto sui ruoli esatti: VS 2026 da' UBIDIFF e UBIRIGHTDIFF anche agli editor normali
+                if (view.Roles.ContainsAny(new[] { DifferenceViewerRoles.DiffTextViewRole, DifferenceViewerRoles.LeftViewTextViewRole,
+                    DifferenceViewerRoles.RightViewTextViewRole, "INLINEDIFF" })) { Log.Write("diag barre: saltato, vista diff"); return null; }
+                if (!Documents.TryGetTextDocument(view.TextDataModel.DocumentBuffer, out var doc) || string.IsNullOrEmpty(doc.FilePath)) { Log.Write("diag barre: saltato, nessun documento o percorso"); return null; }
                 var pkg = SVNAssistPackage.Instance; // null per i documenti ripristinati prima del caricamento del package
-                if (pkg != null && pkg.Options.LightweightMode) return null;
-                if (!(pkg?.InWorkingCopy(doc.FilePath) ?? BlameMarginProvider.InWorkingCopy(doc.FilePath))) return null;
+                if (pkg != null && pkg.Options.LightweightMode) { Log.Write("diag barre: saltato, modalita' leggera, " + doc.FilePath); return null; }
+                if (!(pkg?.InWorkingCopy(doc.FilePath) ?? BlameMarginProvider.InWorkingCopy(doc.FilePath))) { Log.Write("diag barre: saltato, fuori da una working copy (package=" + (pkg != null) + "), " + doc.FilePath); return null; }
+                Log.Write("diag barre: margine creato (package=" + (pkg != null) + "), " + doc.FilePath);
                 return new ChangeMargin(view, doc, this);
             }
             catch (Exception ex) { Log.Write("barre di modifica: " + ex.Message); return null; }
@@ -112,6 +116,17 @@ namespace SVNAssist.Host
             return brush;
         }
 
+        // diagnostica 0.9.1: una riga solo quando il messaggio cambia (Start e Draw girano spesso)
+        private string _lastDiag, _lastDrawDiag;
+        private void Diag(string msg) => DiagOnce(ref _lastDiag, msg);
+        private void DrawDiag(string msg) => DiagOnce(ref _lastDrawDiag, msg);
+        private void DiagOnce(ref string last, string msg)
+        {
+            if (msg == last) return;
+            last = msg;
+            Log.Write("diag barre [" + System.IO.Path.GetFileName(_doc.FilePath) + "]: " + msg);
+        }
+
         private void Schedule()
         {
             if (_disposed) return;
@@ -146,13 +161,14 @@ namespace SVNAssist.Host
 
         private void Start()
         {
-            if (_disposed || !_view.VisualElement.IsVisible) return; // schede nascoste: si calcola quando tornano visibili
+            if (_disposed || !_view.VisualElement.IsVisible) { Diag("attesa: editor non visibile o chiuso"); return; } // schede nascoste: si calcola quando tornano visibili
             var pkg = SVNAssistPackage.Instance;
-            if (pkg?.Host == null) { if (_waits-- > 0) _timer.Start(); return; }
-            if (pkg.IsSolutionLoading) { _timer.Start(); return; }
+            if (pkg?.Host == null) { Diag("attesa: package=" + (pkg != null) + ", host non pronto"); if (_waits-- > 0) _timer.Start(); return; }
+            if (pkg.IsSolutionLoading) { Diag("attesa: solution in caricamento"); _timer.Start(); return; }
             var snapshot = _doc.TextBuffer.CurrentSnapshot;
             if (pkg.Options.LightweightMode || snapshot.LineCount > ChangeBars.MaxLines || snapshot.Length > ChangeBars.MaxChars)
             {
+                Diag("saltato: leggera=" + pkg.Options.LightweightMode + ", righe=" + snapshot.LineCount + ", caratteri=" + snapshot.Length);
                 _cts?.Cancel(); _cts = null;
                 Clear();
                 return;
@@ -180,6 +196,7 @@ namespace SVNAssist.Host
                         await Gate.WaitAsync(token);
                         try { raw = await pkg.Host.GetBaseContentAsync(file, token); }
                         finally { Gate.Release(); }
+                        Log.Write("diag barre [" + System.IO.Path.GetFileName(file) + "]: BASE ricevuta, caratteri base64=" + raw.Length + ", stamp=" + stamp);
                         b = new BaseText { File = file, Stamp = stamp, Encoding = encoding, Text = raw.Length == 0 ? null : ChangeBars.Normalize(ChangeBars.Decode(Convert.FromBase64String(raw), encoding)) };
                     }
                     else if (done == snapshot) return; // stessa BASE, stesso testo: niente da rifare
@@ -188,9 +205,11 @@ namespace SVNAssist.Host
                     await pkg.JoinableTaskFactory.SwitchToMainThreadAsync(token);
                     if (_disposed || cts != _cts) return;
                     _base = b; _hunks = hunks; _diffed = snapshot;
+                    Log.Write("diag barre [" + System.IO.Path.GetFileName(file) + "]: confronto finito, BASE presente=" + (b.Text != null) + ", blocchi=" + hunks.Length
+                        + string.Concat(hunks.Take(5).Select(h => " [" + h.Kind + " riga " + (h.Start + 1) + " x" + h.Count + "]")));
                     Draw();
                 }
-                catch (OperationCanceledException) { }
+                catch (OperationCanceledException) { Log.Write("diag barre [" + System.IO.Path.GetFileName(file) + "]: calcolo annullato, richiesto da noi=" + token.IsCancellationRequested + " (se False: backend non avviato)"); }
                 catch (Exception ex)
                 {
                     Log.Write("barre di modifica: " + ex.Message);
@@ -229,7 +248,12 @@ namespace SVNAssist.Host
             {
                 if (_openTip != null) { _openTip.IsOpen = false; _openTip = null; }
                 Children.Clear();
-                if (_disposed || _hunks.Length == 0 || _diffed == null || _view.IsClosed || _view.InLayout || _view.TextViewLines == null) return;
+                if (_disposed || _hunks.Length == 0 || _diffed == null || _view.IsClosed || _view.InLayout || _view.TextViewLines == null)
+                {
+                    DrawDiag("niente disegno: blocchi=" + _hunks.Length + ", confrontato=" + (_diffed != null) + ", chiuso=" + _view.IsClosed
+                        + (_view.IsClosed ? "" : ", inLayout=" + _view.InLayout));
+                    return;
+                }
                 var zoom = _view.ZoomLevel / 100.0;
                 Rectangle last_ = null; // righe consecutive dello stesso blocco: un solo rettangolo
                 var lastHunk = -1;
@@ -255,8 +279,17 @@ namespace SVNAssist.Host
                         Add(new Polygon { Points = points, Fill = DeletedBrush }, 0, Math.Max(0, (h.AtEnd ? (line.Bottom - _view.ViewportTop) * zoom : top) - 4), h);
                     }
                 }
+                DrawDiag("disegnate forme=" + Children.Count + ", blocchi=" + _hunks.Length + ", margine visibile=" + IsVisible
+                    + ", dimensioni=" + (int)ActualWidth + "x" + (int)ActualHeight + ", sinistra=" + LeftInView());
             }
             catch (Exception ex) { Children.Clear(); Log.Write("barre di modifica: " + ex.Message); }
+        }
+
+        /// <summary>Diagnostica: distanza orizzontale del margine dall'area di testo (negativa = a sinistra).</summary>
+        private string LeftInView()
+        {
+            try { return ((int)TranslatePoint(new Point(0, 0), _view.VisualElement).X).ToString(); }
+            catch (Exception) { return "?"; }
         }
 
         /// <summary>Riga (nel testo confrontato) di un punto della vista; -1 se il punto non e' del documento (proiezioni).</summary>
