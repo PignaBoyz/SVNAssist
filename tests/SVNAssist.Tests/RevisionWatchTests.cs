@@ -272,11 +272,12 @@ public class RevisionWatchTests
     {
         var f = new Fixture();
         f.Svn.Statuses.Add(new SvnFileStatus("a.txt", SvnStatusKind.Modified, IsTreeConflict: false));
+        f.Svn.InfoRevision = 40;  // WC vecchia (mista): il commit di soli file non muove la radice
+        f.Svn.HeadRevision = 40;  // prima del commit il ramo non ha revisioni che ci mancano
         await f.Store.RefreshAsync(Ct, reloadBranch: true);
         f.Store.CommitMessage.Text = "msg";
 
-        await f.Cmd("commit");   // FakeSvnService.CommitAsync -> r42; svn info continua a dire 1234, ma 42 < 1234: resta 1234
-        f.Svn.InfoRevision = 40;  // WC vecchia (mista): dopo il commit la radice resta alla r40, il commit e' r42
+        await f.Cmd("commit");   // FakeSvnService.CommitAsync -> r42
         await f.Store.RefreshAsync(Ct, reloadBranch: true);
         f.Svn.HeadRevision = 42;  // il server: l'ultima modifica del ramo e' proprio il nostro commit
         await f.Store.HeadCheck.CheckAsync(Ct);
