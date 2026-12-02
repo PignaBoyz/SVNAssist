@@ -1281,6 +1281,10 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             case "azBoxSuggest":
                 await Azure.SuggestAsync(Args.Str(args, "query").Trim().TrimStart('#'), ct);
                 break;
+            case "azApplyState":
+                if (await Azure.ApplyStateNowAsync(ct) is { } applied)
+                    SetStatus(applied);
+                break;
             case "azLinkRev":
                 Azure.SetLinkRev(Args.Bool(args, "on"));
                 break;
@@ -2351,6 +2355,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                 // Indietro: niente "minimo = revisione del commit", cosi' l'indicatore resta arancio finche' non si fa Update.
                 _lastCommitWc = behind ? null : _workingCopyPath;
                 _lastCommitRev = behind ? null : revision;
+                LogStore.OwnCommit = behind || revision is not { } r0 || _workingCopyPath is null ? null : (_workingCopyPath, r0);
             }
 
             if (!string.IsNullOrEmpty(repo))

@@ -1060,13 +1060,21 @@ internal sealed class LogStore : ViewStore
     }
 
     /// <summary>Revisione della working copy (<c>svn info</c>: quella dell'ultimo update della cartella o del file); null per un URL o se non si legge.</summary>
+    /// <summary>Ultimo commit fatto da qui (working copy e revisione), se nessun altro ha committato prima: lo scrive ChangesStore.</summary>
+    internal static (string Wc, long Rev)? OwnCommit { get; set; }
+
     private async Task<long?> WorkingRevisionAsync(string path, CancellationToken ct)
     {
         if (RepositoryUrl.IsMatch(path))
             return null;
         try
         {
-            return (await _svnService.GetInfoAsync(File.Exists(path) ? System.IO.Path.GetDirectoryName(path)! : path, ct)).Revision;
+            var dir = File.Exists(path) ? System.IO.Path.GetDirectoryName(path)! : path;
+            var rev = (await _svnService.GetInfoAsync(dir, ct)).Revision;
+            // Dopo un nostro commit la radice della working copy resta alla revisione di prima (revisioni miste): "sei qui" segue il commit.
+            var own = OwnCommit;
+            return own is { } o && string.Equals(o.Wc.TrimEnd('\\', '/'), dir.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)
+                ? Math.Max(rev ?? 0, o.Rev) : rev;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

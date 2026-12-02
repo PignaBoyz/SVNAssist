@@ -202,7 +202,11 @@ internal sealed class AzureStore
     {
         try
         {
-            await GetItemsAsync(ids, ct);
+            var items = await GetItemsAsync(ids, ct);
+            bool need;
+            lock (_lock) need = items.Count > 0 && !ids.Contains(_statesId);
+            if (need)
+                await LoadStatesAsync(items[0], ct); // messaggio con intestazione gia' dentro (Recent, messaggio conservato): niente Cerca, ma la tendina serve
             Notify();
         }
         catch (AzureDevOpsException ex)
@@ -360,6 +364,7 @@ internal sealed class AzureStore
     {
         var s = await SettingsAsync(ct);
         var states = await TypeStatesAsync(s, item.Type, ct);
+        BackendLog.Info($"Azure: work item {item.Id} tipo '{item.Type}' stato '{item.State}': {states.Count} stati del tipo ({string.Join(", ", states.Select(x => x.Name))})");
         var options = new List<AzStateDto>();
         foreach (var st in states.Where(x => !string.Equals(x.Name, item.State, StringComparison.OrdinalIgnoreCase)))
         {
@@ -375,6 +380,8 @@ internal sealed class AzureStore
             _statesId = item.Id;
             _states = options;
         }
+
+        BackendLog.Info($"Azure: work item {item.Id}: {options.Count} stati proposti, {options.Count(o => o.Ok)} permessi");
     }
 
     /// <summary>"Collega la revisione al work item" per il prossimo commit (la casella accanto al work item).</summary>
@@ -425,6 +432,27 @@ internal sealed class AzureStore
 
         lock (_lock) _cache.Remove(id); // lo stato e' cambiato: il prossimo badge lo rilegge
         return null;
+    }
+
+    /// <summary>"Applica ora": porta il work item scelto allo stato scelto senza commit (working copy pulita). null = niente da fare, altrimenti l'esito.</summary>
+    internal async Task<string?> ApplyStateNowAsync(CancellationToken ct)
+    {
+        int id;
+        string target;
+        lock (_lock) { id = _statesId; target = _targetState; }
+        if (id == 0 || target.Length == 0)
+            return null;
+        var s = await SettingsAsync(ct);
+        if (!s.Ready)
+            return null;
+        string? stuck;
+        try { stuck = await MoveToStateAsync(s, id, target, ct); }
+        catch (AzureDevOpsException ex) { stuck = ex.Message; }
+        lock (_lock) { _targetState = string.Empty; _states = []; _statesId = 0; }
+        Expire(id);
+        _ = EnsureCachedAsync([id], ct);
+        Notify();
+        return stuck is null ? Loc.T("Azure DevOps aggiornato: #{0} è ora {1}.", id, target) : Loc.T("Problemi con Azure DevOps: {0}", $"#{id}: {stuck}");
     }
 
     internal void CloseSuggest()

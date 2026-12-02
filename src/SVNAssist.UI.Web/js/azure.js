@@ -17,7 +17,7 @@
     const sel = states.length ? `<label class="az-st"><span>${t('Stato dopo il commit')}</span><select id="az-state">` +
       `<option value="">${esc(t('Invariato'))}</option>` +
       states.map(s => `<option value="${esc(s.name)}"${s.ok || !s.note ? '' : ' title="' + esc(s.note) + '"'}${s.ok ? '' : ' disabled'}${az.targetState === s.name ? ' selected' : ''}>${esc(s.name)}${s.via.length ? ' ' + esc(t('(passa per {0})', s.via.join(' → '))) : ''}${s.ok ? '' : ' ' + esc(t('— non permesso'))}</option>`).join('') +
-      `</select></label>` : '';
+      `</select>${az.targetState ? `<button type="button" class="btn sm" data-az-apply title="${esc(t('Cambia lo stato adesso, senza fare un commit'))}">${t('Applica ora')}</button>` : ''}</label>` : '';
     return mc + `<div class="az-row"><input id="az-id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="${esc(t('Numero o parole del titolo'))}" aria-label="${esc(t('Numero del work item'))}">` +
       `<button type="button" class="btn sm" data-az-find ${az.busy ? 'disabled' : ''} title="${esc(t('Cerca il work item in Azure DevOps e mette tipo, numero, titolo e link in cima al messaggio'))}">${az.busy ? '<span class="spin"></span>' : ''}<span>${t('Cerca')}</span></button>` +
       chips + ((az.linked || []).length ? `<label class="az-st" title="${esc(t('Aggiunge al work item il link a questa revisione (si vede nei collegamenti del work item)'))}"><input type="checkbox" id="az-linkrev"${az.linkRev === false ? '' : ' checked'}><span>${t('Collega la revisione')}</span></label>` : '') + sel + `</div>` +
@@ -150,6 +150,7 @@
     const find = () => { const i = root.querySelector('#az-id'); const v = i ? i.value.trim().replace(/^#/, '') : ''; if (/^\d{1,9}$/.test(v)) { i.value = ''; link(v); } };
     root.addEventListener('click', e => {
       if (e.target.closest('[data-az-find]')) { find(); return; }
+      if (e.target.closest('[data-az-apply]')) { send('azApplyState'); return; }
       const u = e.target.closest('[data-az-unlink]'); if (u) { flush(); send('azUnlink', { id: +u.dataset.azUnlink, text: msg().value }); return; }
       const p = e.target.closest('[data-az-pick]'); if (p) { link(p.dataset.azPick); msg().focus(); return; }
       const clear = !!e.target.closest('[data-az-clearpat]');

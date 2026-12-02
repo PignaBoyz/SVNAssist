@@ -697,6 +697,7 @@ namespace SVNAssist
             ["su {0}"] = "on {0}",
             ["{0} ha committato r{1} {2}: {3}"] = "{0} committed r{1} {2}: {3}",
             ["Azure DevOps aggiornato: {0}."] = "Azure DevOps updated: {0}.",
+            ["Azure DevOps aggiornato: #{0} è ora {1}."] = "Azure DevOps updated: #{0} is now {1}.",
             ["Problemi con Azure DevOps: {0}"] = "Azure DevOps problems: {0}",
             ["Organizzazione e token PAT"] = "Organization and PAT token",
             ["Progetto"] = "Project",
