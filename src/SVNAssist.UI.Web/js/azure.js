@@ -8,6 +8,10 @@
 
   const label = wi => (wi.type ? wi.type + ' ' : '#') + wi.id;
 
+  /** "Collega la revisione": accanto a Commit All, sempre in vista quando c'e' un work item nel messaggio. */
+  A.linkRevHTML = az => (az && az.ready && (az.linked || []).length)
+    ? `<label class="az-lr" title="${esc(t('Aggiunge al work item il link a questa revisione (si vede nei collegamenti del work item)'))}"><input type="checkbox" id="az-linkrev"${az.linkRev === false ? '' : ' checked'}><span>${t('Collega la revisione')}</span></label>` : '';
+
   /** Riga sotto il messaggio: casella numero + Cerca, work item collegati (chip), stato dopo il commit, errore. */
   A.commitHTML = az => {
     if (!az || !az.ready) return '';
@@ -20,7 +24,7 @@
       `</select>${az.targetState ? `<button type="button" class="btn sm" data-az-apply title="${esc(t('Cambia lo stato adesso, senza fare un commit'))}">${t('Applica ora')}</button>` : ''}</label>` : '';
     return mc + `<div class="az-row"><input id="az-id" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="${esc(t('Numero o parole del titolo'))}" aria-label="${esc(t('Numero del work item'))}">` +
       `<button type="button" class="btn sm" data-az-find ${az.busy ? 'disabled' : ''} title="${esc(t('Cerca il work item in Azure DevOps e mette tipo, numero, titolo e link in cima al messaggio'))}">${az.busy ? '<span class="spin"></span>' : ''}<span>${t('Cerca')}</span></button>` +
-      chips + ((az.linked || []).length ? `<label class="az-st" title="${esc(t('Aggiunge al work item il link a questa revisione (si vede nei collegamenti del work item)'))}"><input type="checkbox" id="az-linkrev"${az.linkRev === false ? '' : ' checked'}><span>${t('Collega la revisione')}</span></label>` : '') + sel + `</div>` +
+      chips + sel + `</div>` +
       (az.error ? `<div class="az-err" role="alert">${U.icon('warn')}<span>${esc(az.error)}</span></div>` : '');
   };
 

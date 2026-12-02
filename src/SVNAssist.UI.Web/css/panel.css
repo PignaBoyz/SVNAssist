@@ -433,7 +433,8 @@ progress.obar::-webkit-progress-value{background:var(--acc2);border-radius:3px;t
 .az-st{display:inline-flex;align-items:center;gap:6px;margin-left:auto}
 .az-st select{background:var(--bg1);border:1px solid var(--bd2);border-radius:4px;padding:3px 6px;max-width:22em}
 .az-err{display:flex;gap:6px;align-items:center;margin-top:4px;padding:3px 8px;border-radius:4px;background:var(--chip-fail-bg);color:var(--chip-fail-fg)}
-.az-sug{position:absolute;left:0;right:0;top:100%;z-index:40;background:var(--bg2);border:1px solid var(--bd2);border-radius:6px;box-shadow:0 8px 20px var(--shadow);max-height:260px;overflow:auto}
+.az-lr{display:inline-flex;align-items:center;gap:4px;margin-left:8px;white-space:nowrap}
+.az-sug{position:static;margin-top:2px;background:var(--bg2);border:1px solid var(--bd2);border-radius:6px;box-shadow:0 8px 20px var(--shadow);max-height:260px;overflow:auto}
 .az-opt{display:flex;gap:8px;align-items:baseline;padding:5px 8px;cursor:pointer;border-bottom:1px solid var(--bd)}
 .az-opt:hover,.az-opt.sel{background:var(--acc-bg)}
 .az-opt b{flex:none}.az-opt .muted{flex:none}
