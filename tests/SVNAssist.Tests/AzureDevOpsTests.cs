@@ -316,6 +316,16 @@ public class AzureDevOpsTests
     }
 
     [Fact]
+    public async Task StatiDelTipo_ElencoVuoto_SiLeggonoDallaSchedaDelTipo()
+    {
+        var h = new FakeAzureHandler().On(HttpMethod.Get, "/states", """{"value":[]}""")
+            .On(HttpMethod.Get, "workitemtypes/Specifica?", """{"states":[{"name":"Proposed","category":"Proposed"},{"name":"Active","category":"InProgress"},{"name":"Closed","category":"Completed"}]}""");
+        var client = new AzureDevOpsClient(new HttpClient(h));
+        var states = await client.StatesAsync(S, "Specifica", Ct);
+        Assert.Equal(["Proposed", "Active", "Closed"], states.Select(x => x.Name).ToArray());
+    }
+
+    [Fact]
     public async Task AzureLentoORispostaNonValida_ErroreDiAzure_AnnulloDellUtenteResta()
     {
         var slow = new AzureDevOpsClient(new HttpClient(new HangingHandler()), timeout: TimeSpan.FromMilliseconds(50));

@@ -376,10 +376,17 @@ internal sealed class AzureDevOpsClient(HttpClient http, IAzureTokens? tokens = 
     /// <summary>Stati di un tipo di work item, nell'ordine del processo, con la categoria (per la tendina "Stato dopo il commit").</summary>
     public async Task<IReadOnlyList<WorkItemState>> StatesAsync(AzureSettings s, string type, CancellationToken ct)
     {
-        var json = await SendAsync(Request(HttpMethod.Get, $"{Proj(s)}/_apis/wit/workitemtypes/{Uri.EscapeDataString(type)}/states?{Api}", s), ct);
-        return (json?["value"]?.AsArray() ?? [])
+        static List<WorkItemState> Parse(JsonArray? a) => (a ?? [])
             .Select(v => new WorkItemState(v?["name"]?.GetValue<string>() ?? string.Empty, v?["category"]?.GetValue<string>() ?? string.Empty))
             .Where(n => n.Name.Length > 0).ToList();
+
+        var json = await SendAsync(Request(HttpMethod.Get, $"{Proj(s)}/_apis/wit/workitemtypes/{Uri.EscapeDataString(type)}/states?{Api}", s), ct);
+        var states = Parse(json?["value"]?.AsArray());
+        if (states.Count > 0)
+            return states;
+        // Alcuni tipi (personalizzati/ereditati, es. "Specifica") non elencano gli stati da qui: li dà la scheda del tipo.
+        var typeJson = await SendAsync(Request(HttpMethod.Get, $"{Proj(s)}/_apis/wit/workitemtypes/{Uri.EscapeDataString(type)}?{Api}", s), ct);
+        return Parse(typeJson?["states"]?.AsArray());
     }
 
     /// <summary>Il passaggio allo stato e' permesso dalle regole? Prova con validateOnly (Azure non salva): null se si', altrimenti il motivo.</summary>
