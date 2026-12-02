@@ -1074,7 +1074,7 @@ internal sealed class LogStore : ViewStore
             // Dopo un nostro commit la radice della working copy resta alla revisione di prima (revisioni miste): "sei qui" segue il commit.
             var own = OwnCommit;
             return own is { } o && string.Equals(o.Wc.TrimEnd('\\', '/'), dir.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)
-                ? Math.Max(rev ?? 0, o.Rev) : rev;
+                ? Math.Max(rev, o.Rev) : rev;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
