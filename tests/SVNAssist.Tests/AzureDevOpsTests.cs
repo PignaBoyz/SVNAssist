@@ -312,7 +312,7 @@ public class AzureDevOpsTests
         store.SetTargetState("Closed");
         await store.OnMessageChangedAsync(WorkItemText.WithoutHeader(msg, 81020), Ct);
         Assert.Equal(string.Empty, store.GetSnapshot().TargetState);
-        Assert.Empty(store.GetSnapshot().States);
+        Assert.NotEmpty(store.GetSnapshot().States); // la tendina passa al work item rimasto nel messaggio (81018)
     }
 
     [Fact]
