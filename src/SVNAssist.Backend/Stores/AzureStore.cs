@@ -38,7 +38,7 @@ internal sealed record AzureDto(bool Ready, bool Busy, string Error, IReadOnlyLi
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AzBranchDto? Branch = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AzPickDto? Pick = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] AzMergeCloseDto? MergeClose = null,
-    bool LinkRev = true);
+    bool LinkRev = false, bool Comment = false);
 
 /// <summary>
 /// Collegamento del ramo della working copy (vedi <see cref="BranchLinks"/>). Role: none | workitem | release.
@@ -56,7 +56,7 @@ internal sealed record AzMergeCloseDto(AzItemDto Item, string From, string Into)
 /// Integrazione facoltativa con Azure DevOps (protocollo: comandi <c>az*</c> di Changes; badge nel Log).
 /// Spenta finche' l'utente non la configura con la procedura guidata: allora nessuna chiamata parte.
 /// Il messaggio di commit resta testo leggibile ("Bug 81018 - titolo" + link, <see cref="WorkItemText"/>); dopo il commit
-/// si aggiunge al work item un link alla revisione e, se scelto, si cambia lo stato. I fallimenti verso Azure non bloccano mai il commit.
+/// si cambia lo stato (se scelto), poi si scrivono link alla revisione e commento (spuntati da soli se il work item risulta consegnato o chiuso). I fallimenti verso Azure non bloccano mai il commit.
 /// </summary>
 internal sealed class AzureStore
 {
@@ -95,8 +95,7 @@ internal sealed class AzureStore
     private bool _wizOpen, _wizBusy, _autoWizard;
     private IReadOnlyList<AzCheckDto> _checks = [];
     private AzureSettings _wizSettings = AzureSettings.Off;
-    private bool _linkDefault = true;   // Opzioni: "collega la revisione al work item"
-    private bool? _linkRev;              // scelta per il prossimo commit (null = come da Opzioni)
+    private bool? _linkRev, _comment;    // scelta a mano per il prossimo commit (null = automatico: stato consegnato o chiuso)
 
     public AzureStore(ISvnAssistSettings settings, HttpClient http, IAzureTokens? tokens = null, Func<DateTime>? now = null)
     {
@@ -116,7 +115,6 @@ internal sealed class AzureStore
     internal async Task RefreshReadyAsync(CancellationToken ct)
     {
         var s = await SettingsAsync(ct);
-        lock (_lock) _linkDefault = s.LinkOnCommit;
         // "Integrazione attiva" spuntata in Tools > Options ma non ancora configurata: apre da sola la procedura guidata (una volta).
         bool openWizard;
         lock (_lock)
@@ -160,9 +158,21 @@ internal sealed class AzureStore
                 ? new AzPickDto(_pickBusy, (_mine is { Task.IsCompletedSuccessfully: true } m ? m.Task.Result : []).Select(Dto).ToList(), _pickError)
                 : null;
             var close = _ready && _mergeClose is { } mc && _cache.TryGetValue(mc.Id, out var cc) ? new AzMergeCloseDto(Dto(cc.Item), mc.From, mc.Into) : null;
-            return new AzureDto(_ready, _busy, _error, linked, _suggest, _states, _targetState, wiz, branch, pick, close, _linkRev ?? _linkDefault);
+            var auto = AutoWrite();
+            return new AzureDto(_ready, _busy, _error, linked, _suggest, _states, _targetState, wiz, branch, pick, close, _linkRev ?? auto, _comment ?? auto);
         }
     }
+
+    /// <summary>
+    /// Le caselle Link e Commento partono spuntate se almeno un work item del messaggio, dopo il commit, e' consegnato o chiuso
+    /// (categoria Resolved o Completed, letta da Azure: nessun nome di stato scritto qui). Se non si sa, spente. Solo dentro <c>lock (_lock)</c>.
+    /// </summary>
+    private bool AutoWrite() => _linkedIds.Any(id =>
+        _cache.TryGetValue(id, out var c) && _typeStates.TryGetValue(c.Item.Type, out var states)
+        && IsDelivered(states, id == _statesId && _targetState.Length > 0 ? _targetState : c.Item.State));
+
+    private static bool IsDelivered(IReadOnlyList<WorkItemState> states, string state)
+        => states.FirstOrDefault(x => string.Equals(x.Name, state, StringComparison.OrdinalIgnoreCase))?.Category is "Resolved" or "Completed";
 
     private static AzItemDto Dto(WorkItemInfo w) => new(w.Id, w.Type, w.Title, w.State, w.Url);
 
@@ -207,6 +217,12 @@ internal sealed class AzureStore
             lock (_lock) need = items.Count > 0 && !ids.Contains(_statesId);
             if (need)
                 await LoadStatesAsync(items[0], ct); // messaggio con intestazione gia' dentro (Recent, messaggio conservato): niente Cerca, ma la tendina serve
+            if (items.Count > 1)
+            {
+                var s = await SettingsAsync(ct);
+                foreach (var type in items.Select(i => i.Type).Distinct())
+                    await TypeStatesAsync(s, type, ct);   // servono per le caselle Link e Commento
+            }
             Notify();
         }
         catch (AzureDevOpsException ex)
@@ -384,20 +400,27 @@ internal sealed class AzureStore
         BackendLog.Info($"Azure: work item {item.Id}: {options.Count} stati proposti, {options.Count(o => o.Ok)} permessi");
     }
 
-    /// <summary>"Collega la revisione al work item" per il prossimo commit (la casella accanto al work item).</summary>
+    /// <summary>Casella "Link" per il prossimo commit.</summary>
     internal void SetLinkRev(bool on)
     {
         lock (_lock) _linkRev = on;
         Notify();
     }
 
-    /// <summary>La scelta per il commit appena fatto; si azzera (poi vale di nuovo quanto scelto nelle Opzioni).</summary>
-    internal bool TakeLinkRev()
+    /// <summary>Casella "Commento" per il prossimo commit.</summary>
+    internal void SetComment(bool on)
+    {
+        lock (_lock) _comment = on;
+        Notify();
+    }
+
+    /// <summary>Le scelte a mano per il commit appena fatto (null = automatico); si azzerano.</summary>
+    internal (bool? Link, bool? Comment) TakeWriteChoices()
     {
         lock (_lock)
         {
-            var v = _linkRev ?? _linkDefault;
-            _linkRev = null;
+            var v = (_linkRev, _comment);
+            _linkRev = _comment = null;
             return v;
         }
     }
@@ -468,9 +491,9 @@ internal sealed class AzureStore
     }
 
     /// <summary>
-    /// Dopo un commit riuscito: per ogni work item collegato un link alla revisione (con ramo e ramo di origine nel commento),
-    /// lo stato scelto (solo al work item per cui e' stato scelto) e, se attivo, un commento. Solo i work item delle intestazioni:
-    /// un merge non tocca quelli citati nei messaggi delle revisioni che porta.
+    /// Dopo un commit riuscito, per ogni work item delle intestazioni (un merge non tocca quelli citati nei messaggi che porta):
+    /// prima lo stato scelto (solo al work item per cui e' stato scelto); se riesce, link alla revisione e commento. Senza una scelta a mano
+    /// si scrivono solo se il work item risulta consegnato o chiuso. Entrambi sostituiscono quelli precedenti.
     /// Restituisce un riepilogo (null se non c'era nulla da fare); gli errori finiscono nel riepilogo, il commit resta valido.
     /// </summary>
     internal async Task<string?> AfterCommitAsync(CommitInfo c, CancellationToken ct)
@@ -486,16 +509,34 @@ internal sealed class AzureStore
         foreach (var id in ids)
         {
             var target = id == c.TargetId ? c.TargetState : string.Empty;
-            if (!c.LinkRev && !s.Comment && target.Length == 0)
+            if (target.Length == 0 && c.LinkRev == false && c.Comment == false)
                 continue; // niente da fare su questo work item: non si dice "aggiornato"
             try
             {
-                if (c.LinkRev)
-                    await _client.AddLinkAsync(s, id, c.RevisionUrl, $"SVN r{c.Revision} {where} · {c.Author}" + (summary.Length > 0 ? " · " + summary : ""), ct);
                 if (target.Length > 0 && await MoveToStateAsync(s, id, target, ct) is { } stuck)
+                {
                     errors.Add($"#{id}: {stuck}");
-                if (s.Comment)
-                    await _client.AddCommentAsync(s, id, Loc.T("{0} ha committato r{1} {2}: {3}", c.Author, c.Revision, where, summary), ct);
+                    continue; // lo stato non e' cambiato: niente link ne' commento
+                }
+
+                var item = c.LinkRev == false && c.Comment == false ? null : (await _client.GetAsync(s, [id], ct)).FirstOrDefault();
+                var auto = item is not null && (c.LinkRev is null || c.Comment is null)
+                    && IsDelivered(await TypeStatesAsync(s, item.Type, ct), target.Length > 0 ? target : item.State);
+                var link = c.LinkRev ?? auto;
+                var comment = (c.Comment ?? auto) && item is not null;
+                if (!link && !comment && target.Length == 0)
+                    continue;
+                if (link)
+                    await _client.AddLinkAsync(s, id, c.RevisionUrl, $"SVN r{c.Revision} {where} · {c.Author}" + (summary.Length > 0 ? " · " + summary : ""), ct, c.RepositoryRoot);
+                if (comment)
+                {
+                    // Prima il nuovo, poi via i vecchi: se qualcosa fallisce ne resta almeno uno.
+                    var old = await _client.OurCommentsAsync(s, id, ct);
+                    await _client.AddCommentAsync(s, id, ResolutionComment(item!.Type, c.Revision, c.Branch), ct);
+                    foreach (var commentId in old)
+                        await _client.DeleteCommentAsync(s, id, commentId, ct);
+                }
+
                 done.Add("#" + id);
             }
             catch (AzureDevOpsException ex)
@@ -512,11 +553,20 @@ internal sealed class AzureStore
         return text;
     }
 
+    /// <summary>Il commento nella Discussion: sempre in italiano (lo legge il team), senza link ne' messaggio di commit.</summary>
+    internal static string ResolutionComment(string type, long revision, string branch)
+    {
+        var feminine = type.EndsWith('a') || type is "Feature" or "User Story";
+        var name = branch.TrimEnd('/').Split('/').Last();
+        return $"{type} {(feminine ? "risolta" : "risolto")} dalla revisione r{revision} del ramo {name}.";
+    }
+
     /// <summary>Dati del commit per i link in Azure.</summary>
     /// <param name="RevisionUrl">URL https del ramo alla revisione (<c>...?p=N</c>): nel browser mostra la cartella com'era.</param>
     /// <param name="TargetState">"Stato dopo il commit" scelto (vuoto = invariato), preso con <see cref="TakeTargetState"/> prima di svuotare il messaggio.</param>
     /// <param name="TargetId">Il work item a cui va <paramref name="TargetState"/>.</param>
-    internal sealed record CommitInfo(long Revision, string Message, string Author, string Branch, string Origin, string RevisionUrl, string TargetState = "", bool LinkRev = true, int TargetId = 0);
+    internal sealed record CommitInfo(long Revision, string Message, string Author, string Branch, string Origin, string RevisionUrl, string TargetState = "", bool? LinkRev = null, int TargetId = 0,
+        bool? Comment = null, string RepositoryRoot = "");
 
     /// <summary>Lo stato scelto per il commit appena fatto; la scelta si azzera (vale per un commit).</summary>
     internal (int Id, string State) TakeTargetState()

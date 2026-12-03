@@ -55,8 +55,6 @@ namespace SVNAssist.Host
             ("azEnabled", "svnAssist.azure.azEnabled", Kind.Bool, "false"),
             ("azOrg", "svnAssist.azure.azOrg", Kind.Text, ""),
             ("azProject", "svnAssist.azure.azProject", Kind.Text, ""),
-            ("azLinkOnCommit", "svnAssist.azure.azLinkOnCommit", Kind.Bool, "true"),
-            ("azComment", "svnAssist.azure.azComment", Kind.Bool, "false"),
             ("azAuth", "svnAssist.azure.azAuth", Kind.Text, "pat"),
             ("azClientId", "svnAssist.azure.azClientId", Kind.Text, ""),
             ("azTenant", "svnAssist.azure.azTenant", Kind.Text, ""),

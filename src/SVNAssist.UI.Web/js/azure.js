@@ -8,9 +8,13 @@
 
   const label = wi => (wi.type ? wi.type + ' ' : '#') + wi.id;
 
-  /** "Collega la revisione": accanto a Commit All, sempre in vista quando c'e' un work item nel messaggio. */
-  A.linkRevHTML = az => (az && az.ready && (az.linked || []).length)
-    ? `<label class="az-lr" title="${esc(t('Aggiunge al work item il link a questa revisione (si vede nei collegamenti del work item)'))}"><input type="checkbox" id="az-linkrev"${az.linkRev === false ? '' : ' checked'}><span>${t('Collega la revisione')}</span></label>` : '';
+  /** Caselle "Link" e "Commento" accanto a Commit All, sempre in vista quando c'e' un work item nel messaggio. */
+  A.linkRevHTML = az => {
+    if (!az || !az.ready || !(az.linked || []).length) return '';
+    const box = (id, on, text, tip) => `<label class="az-lr" title="${esc(tip)}"><input type="checkbox" id="${id}"${on ? ' checked' : ''}><span>${esc(text)}</span></label>`;
+    return box('az-linkrev', az.linkRev, t('Link'), t('Mette sul work item il link a questa revisione (sostituisce il precedente)')) +
+      box('az-comment', az.comment, t('Commento'), t('Scrive nella Discussion che il work item è risolto da questa revisione'));
+  };
 
   /** Riga sotto il messaggio: casella numero + Cerca, work item collegati (chip), stato dopo il commit, errore. */
   A.commitHTML = az => {
@@ -109,7 +113,6 @@
   A.wizardHTML = az => {
     const z = az && az.wizard;
     if (!z) return '';
-    const opt = (key, on, text, tip) => `<label class="az-o" title="${esc(tip)}"><input type="checkbox" data-az-opt="${key}"${on ? ' checked' : ''}> <span>${text}</span></label>`;
     return `<div class="wiz-scrim"><div class="wiz az-wiz" role="dialog" aria-modal="true" aria-labelledby="az-t"><div class="wiz-h"><h3 id="az-t" tabindex="-1">${t('Collega Azure DevOps')}</h3><span class="fill"></span>${U.btn('ib', '', 'x', 'azWizardClose', null, t('Chiudi (Esc)'))}</div>` +
       `<div class="wiz-b"><p class="muted">${t('Facoltativo: collega i commit ai work item. Il messaggio resta leggibile anche senza estensione. Se non lo configuri resta spento.')}</p>` +
       (z.who ? `<div class="small"><span class="chip ok">${U.icon('check')} ${esc(t('Accesso come {0}', z.who))}</span></div>` : '') +
@@ -128,7 +131,7 @@
         `<div class="muted small">${t('Permesso: Work Items (Read & write). Salvato cifrato in Windows, mai in chiaro.')} <button type="button" class="lnk" data-az-patpage>${t('Crea un token in Azure DevOps')}</button>${z.hasPat ? ` <button type="button" class="lnk" data-az-clearpat>${t('Cancella token')}</button>` : ''}</div>` : '') +
       (z.feedback ? `<div class="small fb" role="status">${esc(z.feedback)}</div>` : '') +
       (z.checks.length ? `<div class="az-checks">${z.checks.map(checkRow).join('')}</div>` : '') +
-      `<div class="az-opts">${opt('azLinkOnCommit', z.linkOnCommit, t('Link sul work item dopo il commit'), t('Revisione, ramo e ramo di origine nel commento del link'))}${opt('azComment', z.comment, t('Commento nella discussione'), t('Manda una notifica a chi segue il work item'))}</div></div>` +
+      `</div>` +
       `<div class="wiz-f"><button type="button" class="btn" data-az-check ${z.busy ? 'disabled' : ''}>${z.busy ? '<span class="spin"></span>' : U.icon('refresh')}<span>${t('Verifica')}</span></button><span class="fill"></span>` +
       (z.enabled
         ? `<span class="chip ok">${t('Attiva')}</span>${U.btn('btn ghost', t('Disattiva'), null, 'azOption', { key: 'azEnabled', on: false }, t('Spegne l\'integrazione: nessuna chiamata ad Azure'))}`
@@ -186,6 +189,7 @@
     root.addEventListener('change', e => {
       if (e.target.id === 'az-state') send('azState', { state: e.target.value });
       else if (e.target.id === 'az-linkrev') send('azLinkRev', { on: e.target.checked });
+      else if (e.target.id === 'az-comment') send('azComment', { on: e.target.checked });
       else if (e.target.name === 'az-auth') { A.authPick = e.target.value; A.render(root, getState().azure); A.discover(root, getState); }
       else if (e.target.id === 'az-org') A.discover(root, getState);
       else if (e.target.dataset && e.target.dataset.azOpt) send('azOption', { key: e.target.dataset.azOpt, on: e.target.checked });

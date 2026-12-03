@@ -3382,6 +3382,33 @@
       }
     },
     {
+      "title": "azComment",
+      "description": "Scrive (o no) il commento sui work item del messaggio al prossimo commit.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "args"
+      ],
+      "properties": {
+        "name": {
+          "const": "azComment"
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "on"
+          ],
+          "properties": {
+            "on": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    {
       "title": "mergePickFolder",
       "description": "Dal selettore del merge: il backend chiede all'host la cartella da unire (merge parziale).",
       "type": "object",

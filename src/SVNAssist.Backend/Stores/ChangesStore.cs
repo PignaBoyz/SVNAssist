@@ -98,10 +98,10 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
     private bool _loading = true;
     private string _branchName = string.Empty;
     private string? _svnVersion;
-    private string? _branchUrl, _repoRoot, _lastCommitWc;
+    private string? _branchUrl, _repoRoot;
     /// <summary>Messaggio di stato che mostra il pulsante "SVN Update ora" anche se non e' un errore (commit con working copy indietro).</summary>
     private string? _updateHint;
-    private long? _wcRev, _lastCommitRev;
+    private long? _wcRev, _rootRev;   // _wcRev: cosa si ha davvero; _rootRev: quella che svn info da' per la radice
     private int _statusSeq;
     private string _themeMode = "auto";
     private string _vsThemeKind = "dark";
@@ -221,8 +221,34 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             url = _branchUrl;
         long? head = string.IsNullOrEmpty(url) ? null : await _svnService.GetHeadRevisionAsync(url, ct);
         if (head is not null)
+        {
+            var wc = WorkingCopyPath;
+            if (head > _rootRev && await EffectiveRevisionAsync(wc, url!, head, ct) is { } effective)
+                lock (_stateLock)
+                    if (string.Equals(_workingCopyPath, wc, StringComparison.OrdinalIgnoreCase) && string.Equals(_branchUrl, url, StringComparison.Ordinal))
+                        _wcRev = effective;
             await FetchRemoteLocksAsync(ct);
+        }
+
         return head;
+    }
+
+    /// <summary>Revisione della working copy contando anche quello che ha gia' (es. i propri commit); null se non si sa (head ignota, errore).</summary>
+    private async Task<long?> EffectiveRevisionAsync(string wc, string url, long? head, CancellationToken ct)
+    {
+        if (head is null || string.IsNullOrWhiteSpace(wc))
+            return null;
+        try
+        {
+            var info = await _svnService.GetInfoAsync(wc, ct);
+            // Altro ramo (switch appena fatto): la head nota non vale.
+            return SameUrl(info.Url, url) ? (await WorkingRevision.ResolveAsync(_svnService, wc, info, head.Value, ct)).Effective : null;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            BackendLog.Info("Revisione della working copy non calcolata: " + ex.Message.Split('\n')[0]);
+            return null;
+        }
     }
 
     /// <summary>Lock di altri e file cambiati sul server, per percorso completo. Si rileggono solo nel ciclo del controllo remoto (HEAD), mai a ogni refresh.</summary>
@@ -1288,6 +1314,9 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             case "azLinkRev":
                 Azure.SetLinkRev(Args.Bool(args, "on"));
                 break;
+            case "azComment":
+                Azure.SetComment(Args.Bool(args, "on"));
+                break;
             case "azSuggestClose":
                 Azure.CloseSuggest();
                 break;
@@ -1808,6 +1837,10 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             if (branchTask is not null)
                 branch = await branchTask;
             var urlChanged = false;
+            var effectiveRev = branch?.Rev;
+            // Head gia' nota (dello stesso ramo) e oltre la radice: si conta anche cio' che la working copy ha gia'.
+            if (branch is { Rev: not null, Url: not null } loaded && HeadCheck.Head > loaded.Rev && SameUrl(loaded.Url, _branchUrl ?? string.Empty))
+                effectiveRev = await EffectiveRevisionAsync(path, loaded.Url, HeadCheck.Head, ct) ?? loaded.Rev;
 
             var newEntries = statuses
                 .Where(s => s.Status != SvnStatusKind.Normal || s.IsLocked)
@@ -1834,9 +1867,8 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                     _branchName = b.Label;
                     _svnVersion = b.Version;
                     _branchLoadedFor = path;
-                    // La revisione di un nostro commit conta come minimo: il commit non porta la radice della working copy alla nuova revisione.
-                    var floor = string.Equals(_lastCommitWc, path, StringComparison.OrdinalIgnoreCase) ? _lastCommitRev : null;
-                    _wcRev = b.Rev is null ? null : Math.Max(b.Rev.Value, floor ?? 0);
+                    _wcRev = effectiveRev;
+                    _rootRev = b.Rev;
                     _repoRoot = b.Root;
                     urlChanged = !string.Equals(_branchUrl, b.Url, StringComparison.Ordinal);
                     _branchUrl = b.Url;
@@ -2295,6 +2327,9 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             SetStatus(Loc.T("Controllo delle nuove revisioni sul server..."));
             try { headBefore = await _svnService.GetHeadRevisionAsync(branchUrl, ct); }
             catch (Exception) when (!ct.IsCancellationRequested) { } // offline: decide svn al commit (rifiuta i file non aggiornati)
+            // Le revisioni gia' presenti (es. un proprio commit precedente) non sono "di altri".
+            if (headBefore > wcRevBefore && await EffectiveRevisionAsync(WorkingCopyPath, branchUrl, headBefore, ct) is { } have)
+                wcRevBefore = have;
             if (headBefore > wcRevBefore && !await _dialogs.AskAsync(
                     Loc.T("Sul server ci sono revisioni più recenti della tua working copy (r{0}, tu sei a r{1}): qualcuno ha committato.\n\nIl commit può riuscire, ma la tua copia locale NON avrà le loro modifiche: una build o una consegna fatta da qui le perderebbe.\n\nConsigliato: SVN Update, poi commit.", headBefore, wcRevBefore),
                     Loc.T("Committa comunque"), Loc.T("Annulla"), ct))
@@ -2344,24 +2379,22 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             var behind = headBefore > wcRevBefore;
             if (!behind && revision is > 1 && wcRevBefore is > 0 && !string.IsNullOrEmpty(branchUrl))
             {
-                try { behind = await _svnService.GetHeadRevisionAsync($"{branchUrl}@{revision - 1}", ct) > wcRevBefore; }
+                try
+                {
+                    var previous = await _svnService.GetHeadRevisionAsync($"{branchUrl}@{revision - 1}", ct);
+                    behind = previous > wcRevBefore && !(await EffectiveRevisionAsync(WorkingCopyPath, branchUrl, previous, ct) >= previous);
+                }
                 catch (Exception) when (!ct.IsCancellationRequested) { }
             }
 
             string? repo;
             lock (_stateLock)
-            {
                 repo = _repoRoot;
-                // Indietro: niente "minimo = revisione del commit", cosi' l'indicatore resta arancio finche' non si fa Update.
-                _lastCommitWc = behind ? null : _workingCopyPath;
-                _lastCommitRev = behind ? null : revision;
-                LogStore.OwnCommit = behind || revision is not { } r0 || _workingCopyPath is null ? null : (_workingCopyPath, r0);
-            }
 
             if (!string.IsNullOrEmpty(repo))
                 Recent?.Add(repo, message);
             var azTarget = Azure.TakeTargetState();
-            var azLinkRev = Azure.TakeLinkRev();
+            var azWrite = Azure.TakeWriteChoices();
             CommitMessage.Clear();
             await Azure.OnMessageChangedAsync(string.Empty, ct);
             PreMergeSnapshot? preMerge;
@@ -2381,7 +2414,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             Progress.Close(); // riuscito: l'esito sta nella barra di stato
             HeadCheck.Nudge();
             if (revision is { } newRev && !string.IsNullOrEmpty(branchUrl) && WorkItemText.LinkedIds(message).Count > 0)
-                _ = Task.Run(() => UpdateAzureAsync(newRev, message, branchUrl, azTarget, azLinkRev, ct), CancellationToken.None); // non blocca: Azure lento o giu' non tocca il commit
+                _ = Task.Run(() => UpdateAzureAsync(newRev, message, branchUrl, azTarget, azWrite, ct), CancellationToken.None); // non blocca: Azure lento o giu' non tocca il commit
         }
         catch (Exception) when (!ct.IsCancellationRequested && !committed && Progress.IsCancelling)
         {
@@ -2409,15 +2442,15 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
     /// Dopo il commit, se il messaggio cita work item e l'integrazione e' attiva: link alla revisione con ramo, ramo di origine
     /// (da cui e' stato copiato) e autore; stato e commento se scelti. L'esito va nella barra di stato.
     /// </summary>
-    private async Task UpdateAzureAsync(long revision, string message, string branchUrl, (int Id, string State) target, bool linkRev, CancellationToken ct)
+    private async Task UpdateAzureAsync(long revision, string message, string branchUrl, (int Id, string State) target, (bool? Link, bool? Comment) write, CancellationToken ct)
     {
         try
         {
             if (!(await Azure.SettingsAsync(ct)).Ready)
                 return;
-            string branch;
+            string branch, root;
             lock (_stateLock)
-                branch = _branchName;
+                (branch, root) = (_branchName, _repoRoot ?? string.Empty);
             var author = string.Empty;
             try { author = (await _svnService.GetLogAsync(branchUrl, 1, new SvnLogFilter(Revisions: [revision]), ct)).FirstOrDefault()?.Author ?? string.Empty; }
             catch (Exception ex) when (!ct.IsCancellationRequested) { BackendLog.Info("Azure: autore non letto: " + ex.Message); }
@@ -2426,7 +2459,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             catch (Exception ex) when (!ct.IsCancellationRequested) { BackendLog.Info("Azure: ramo di origine non letto: " + ex.Message); }
             if (branch.Length == 0)
                 branch = branchUrl.TrimEnd('/').Split('/').Last();
-            var info = new AzureStore.CommitInfo(revision, message, author, branch, origin, $"{branchUrl}?p={revision.ToString(System.Globalization.CultureInfo.InvariantCulture)}", target.State, linkRev, target.Id);
+            var info = new AzureStore.CommitInfo(revision, message, author, branch, origin, $"{branchUrl}?p={revision.ToString(System.Globalization.CultureInfo.InvariantCulture)}", target.State, write.Link, target.Id, write.Comment, root);
             if (await Azure.AfterCommitAsync(info, ct) is { } summary)
                 SetStatus(summary);
         }
@@ -2481,7 +2514,10 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
         try
         {
             var info = await _svnService.GetInfoAsync(wc, ct);
-            return await Incoming.OpenAsync(info.Url, info.Revision, label, ct);
+            // Solo le revisioni che mancano davvero: i propri commit non sono "in arrivo".
+            var head = await _svnService.GetHeadRevisionAsync(info.Url, ct);
+            var state = await WorkingRevision.ResolveAsync(_svnService, wc, info, head, ct);
+            return state.Missing.Count > 0 && await Incoming.OpenAsync(info.Url, info.Revision, label, ct, state.Missing.Select(e => e.Revision).ToHashSet());
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

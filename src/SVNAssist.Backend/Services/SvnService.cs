@@ -1079,6 +1079,33 @@ public class SvnService : ISvnService
             ? await RunSvnAsync(["info", "--xml", Peg(SafeTarget(workingCopyPath))], workingDirectory: null, ct)
             : await RunSvnAsync(["info", "--xml"], workingCopyPath, ct));
 
+    /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<string, long>> GetNodeRevisionsAsync(IReadOnlyList<string> paths, CancellationToken ct)
+    {
+        var result = new Dictionary<string, long>(StringComparer.Ordinal);
+        foreach (var chunk in ChunkByCommandLine(["info", "--xml"], paths.Select(p => Peg(SafeTarget(p))).ToList()))
+        {
+            var r = await RunSvnOnceAsync(chunk, null, ct, true, null);
+            // Un percorso che la working copy non ha fa uscire svn con errore (E200009), ma gli altri sono nell'XML.
+            if (r.ExitCode != 0 && !r.StandardError.Contains("E200009", StringComparison.Ordinal))
+                throw new InvalidOperationException(BuildErrorMessage("info", r.ExitCode, r.StandardError));
+            foreach (var (path, revision) in ParseNodeRevisions(r.StandardOutput))
+                result[path] = revision;
+        }
+
+        return result;
+    }
+
+    internal static IEnumerable<(string Path, long Revision)> ParseNodeRevisions(string xml)
+    {
+        foreach (var e in XDocument.Parse(xml).Descendants("entry"))
+        {
+            var rel = e.Element("relative-url")?.Value;
+            if (rel is not null && long.TryParse(e.Attribute("revision")?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var n))
+                yield return (Uri.UnescapeDataString(rel).TrimStart('^').TrimEnd('/'), n);
+        }
+    }
+
     /// <summary>
     /// Converte l'XML di <c>svn info --xml</c>. <c>relative-url</c> esiste da svn 1.8: con una versione piu' vecchia
     /// si ricava dall'URL e dalla radice.

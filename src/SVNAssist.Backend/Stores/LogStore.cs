@@ -1059,27 +1059,36 @@ internal sealed class LogStore : ViewStore
         }
     }
 
-    /// <summary>Revisione della working copy (<c>svn info</c>: quella dell'ultimo update della cartella o del file); null per un URL o se non si legge.</summary>
-    /// <summary>Ultimo commit fatto da qui (working copy e revisione), se nessun altro ha committato prima: lo scrive ChangesStore.</summary>
-    internal static (string Wc, long Rev)? OwnCommit { get; set; }
-
+    /// <summary>
+    /// Revisione della working copy (cartella: contando anche quello che ha gia', es. i propri commit; file: la sua);
+    /// null per un URL o se non si legge.
+    /// </summary>
     private async Task<long?> WorkingRevisionAsync(string path, CancellationToken ct)
     {
         if (RepositoryUrl.IsMatch(path))
             return null;
+        SvnInfo info;
         try
         {
-            var dir = File.Exists(path) ? System.IO.Path.GetDirectoryName(path)! : path;
-            var rev = (await _svnService.GetInfoAsync(dir, ct)).Revision;
-            // Dopo un nostro commit la radice della working copy resta alla revisione di prima (revisioni miste): "sei qui" segue il commit.
-            var own = OwnCommit;
-            return own is { } o && string.Equals(o.Wc.TrimEnd('\\', '/'), dir.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)
-                ? Math.Max(rev, o.Rev) : rev;
+            info = await _svnService.GetInfoAsync(path, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             BackendLog.Info("Log: revisione della working copy non disponibile: " + ex.Message);
             return null;
+        }
+
+        if (File.Exists(path))
+            return info.Revision;
+        try
+        {
+            var head = await _svnService.GetHeadRevisionAsync(info.Url, ct);
+            return (await WorkingRevision.ResolveAsync(_svnService, path, info, head, ct)).Effective;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            BackendLog.Info("Log: revisioni gia' presenti non controllate: " + ex.Message);
+            return info.Revision;
         }
     }
 

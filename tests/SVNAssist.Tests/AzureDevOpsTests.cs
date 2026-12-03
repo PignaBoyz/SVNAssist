@@ -157,6 +157,52 @@ public class AzureDevOpsTests
     }
 
     [Fact]
+    public void RevisionLinks_AncheQuelliAManoDelRepository_NonGliAltri()
+    {
+        var item = JsonNode.Parse("""
+            {"relations":[
+              {"rel":"Hyperlink","url":"https://svn/repo/branches/a?p=10"},
+              {"rel":"Hyperlink","url":"https://svn/repo/docs/guida.pdf"},
+              {"rel":"Hyperlink","url":"https://altrove/x?p=3"},
+              {"rel":"Hyperlink","url":"https://svn/repo/trunk?r=7","attributes":{"comment":"a mano"}}]}
+            """);
+
+        Assert.Equal([0, 3], AzureDevOpsClient.RevisionLinks(item, "https://svn/repo"));
+    }
+
+    [Theory]
+    [InlineData("Specifica", "Specifica risolta dalla revisione r14178 del ramo feature_81018.")]
+    [InlineData("Bug", "Bug risolto dalla revisione r14178 del ramo feature_81018.")]
+    public void ResolutionComment_FraseFissa_ERiconoscibile(string type, string expected)
+    {
+        var text = AzureStore.ResolutionComment(type, 14178, "branches/feature_81018");
+
+        Assert.Equal(expected, text);
+        Assert.True(AzureDevOpsClient.IsResolutionComment($"<div>{text}</div>"));
+        Assert.False(AzureDevOpsClient.IsResolutionComment("secondo me non è risolto"));
+    }
+
+    [Theory]
+    [InlineData("", false)]          // New: niente di spuntato
+    [InlineData("Closed", true)]     // si chiude con il commit: spuntati
+    public async Task Caselle_SpuntateSoloSeIlWorkItemRisultaConsegnatoOChiuso(string target, bool on)
+    {
+        var h = new FakeAzureHandler()
+            .On(HttpMethod.Post, "workitemsbatch", """{"value":[{"id":81018,"fields":{"System.WorkItemType":"Bug","System.Title":"Uno","System.State":"New"}}]}""")
+            .On(HttpMethod.Get, "/states", States)
+            .On(HttpMethod.Patch, "workitems/", "{}");
+        var store = new AzureStore(Ready(), new HttpClient(h));
+        await store.RefreshReadyAsync(Ct);
+        var msg = (await store.LinkAsync(81018, "x", Ct))!;
+        await store.OnMessageChangedAsync(msg, Ct);
+        store.SetTargetState(target);
+
+        Assert.Equal((on, on), (store.GetSnapshot().LinkRev, store.GetSnapshot().Comment));
+        store.SetComment(!on);   // la scelta a mano vince
+        Assert.Equal((on, !on), (store.GetSnapshot().LinkRev, store.GetSnapshot().Comment));
+    }
+
+    [Fact]
     public async Task AddLink_WorkItemCambiatoNelFrattempo_RileggeERiprovaUnaVolta()
     {
         var h = new FakeAzureHandler()
@@ -233,6 +279,8 @@ public class AzureDevOpsTests
             .On(HttpMethod.Post, "workitemsbatch", Batch)
             .On(HttpMethod.Get, "/states", States)
             .On(HttpMethod.Get, "$expand=relations", """{"id":81018,"relations":[]}""")
+            .On(HttpMethod.Get, "/comments", """{"comments":[{"id":5,"text":"<div>Bug risolto dalla revisione r14000 del ramo core19_feature.</div>"},{"id":6,"text":"nota di un collega"}]}""")
+            .On(HttpMethod.Delete, "/comments/5", "")
             .On(HttpMethod.Patch, "workitems/81018?api-version", "{}");
         var store = new AzureStore(Ready(), new HttpClient(h));
 
@@ -240,9 +288,11 @@ public class AzureDevOpsTests
         var summary = await store.AfterCommitAsync(new AzureStore.CommitInfo(14121, msg, "andrea", "core19_feature", "core19", "https://svn/b?p=14121", "Resolved", TargetId: 81018), Ct);
 
         var patches = h.Calls.Where(c => c.Method == HttpMethod.Patch).Select(c => JsonNode.Parse(c.Body)!.AsArray()).ToList();
-        Assert.Equal(3, patches.Count); // link, Active, Resolved
-        Assert.Equal("SVN r14121 su core19_feature (da core19) · andrea · fix timeout", patches[0].Last()!["value"]!["attributes"]!["comment"]!.GetValue<string>());
-        Assert.Equal(["Active", "Resolved"], patches.Skip(1).Select(p => p[0]!["value"]!.GetValue<string>()));
+        Assert.Equal(4, patches.Count); // Active, Resolved, link, commento: prima lo stato
+        Assert.Equal(["Active", "Resolved"], patches.Take(2).Select(p => p[0]!["value"]!.GetValue<string>()));
+        Assert.Equal("SVN r14121 su core19_feature (da core19) · andrea · fix timeout", patches[2].Last()!["value"]!["attributes"]!["comment"]!.GetValue<string>());
+        Assert.Equal("Bug risolto dalla revisione r14121 del ramo core19_feature.", patches[3][0]!["value"]!.GetValue<string>());
+        Assert.Contains("/comments/5?", Assert.Single(h.Calls, c => c.Method == HttpMethod.Delete).Url);   // solo il nostro commento vecchio
         Assert.Contains("#81018", summary);
     }
 
@@ -252,7 +302,7 @@ public class AzureDevOpsTests
         var h = new FakeAzureHandler();
         var store = new AzureStore(Ready(), new HttpClient(h));
 
-        var summary = await store.AfterCommitAsync(new AzureStore.CommitInfo(1, WorkItemText.WithHeader("x", Bug), "a", "b", "", "u", LinkRev: false), Ct);
+        var summary = await store.AfterCommitAsync(new AzureStore.CommitInfo(1, WorkItemText.WithHeader("x", Bug), "a", "b", "", "u", LinkRev: false, Comment: false), Ct);
 
         Assert.Null(summary);
         Assert.Empty(h.Calls);
@@ -302,7 +352,7 @@ public class AzureDevOpsTests
         store.SetTargetState("Closed");
         var target = store.TakeTargetState();
         h.Calls.Clear();
-        await store.AfterCommitAsync(new AzureStore.CommitInfo(1, msg, "a", "b", "", "u", target.State, LinkRev: false, target.Id), Ct);
+        await store.AfterCommitAsync(new AzureStore.CommitInfo(1, msg, "a", "b", "", "u", target.State, LinkRev: false, target.Id, Comment: false), Ct);
 
         var patched = h.Calls.Where(c => c.Method == HttpMethod.Patch).ToList();
         Assert.NotEmpty(patched);

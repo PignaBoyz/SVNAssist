@@ -83,6 +83,7 @@ internal sealed class ReloadableSvnService : ISvnService
     public Task<string> GetBranchNameAsync(string workingCopyPath, CancellationToken ct) => Current.GetBranchNameAsync(workingCopyPath, ct);
     public Task<long> GetHeadRevisionAsync(string url, CancellationToken ct) => Current.GetHeadRevisionAsync(url, ct);
     public Task<SvnInfo> GetInfoAsync(string workingCopyPath, CancellationToken ct) => Current.GetInfoAsync(workingCopyPath, ct);
+    public Task<IReadOnlyDictionary<string, long>> GetNodeRevisionsAsync(IReadOnlyList<string> paths, CancellationToken ct) => Current.GetNodeRevisionsAsync(paths, ct);
     public Task<Version?> GetSvnVersionAsync(CancellationToken ct) => Current.GetSvnVersionAsync(ct);
     public Task<IReadOnlyList<SvnListEntry>> ListEntriesAsync(string url, CancellationToken ct) => Current.ListEntriesAsync(url, ct);
 

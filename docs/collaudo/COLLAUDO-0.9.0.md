@@ -4,6 +4,18 @@ Segna per ogni prova **OK**, **KO** o **Saltato**; nei KO scrivi: cosa fai, cosa
 
 Prima di partire: **fai le prove su una working copy di prova**, o con tutto committato. Installa la VSIX della release (se hai una VSIX `0.8.x.N` o `0.9.0.N` della CI, disinstallala prima).
 
+## Correzioni di questa build (da provare per prime)
+
+| # | Cosa fare | Risultato atteso |
+|---|---|---|
+| N1 | Modifica, committa, chiudi VS e rientra. | Il tuo commit non risulta “da scaricare”. |
+| N2 | Un collega committa, poi committi tu; premi per vedere le revisioni in arrivo. | Compare solo la sua. |
+| N3 | Apri il Log con revisioni che hanno un work item. | Etichetta del work item leggibile, nessuna scritta “sei qui”. |
+| N4 | Work item nel messaggio, stato lasciato aperto. | Caselle **Link** e **Commento** presenti e spente. |
+| N5 | Scegli uno stato risolto o chiuso. | Le due caselle si spuntano da sole. |
+| N6 | Commit con le due caselle spuntate, su un work item che ha già un link a revisione messo a mano. | Un solo link a revisione; commento “… risolta dalla revisione rN del ramo X.”; gli altri link restano. |
+| N7 | Ripeti con un secondo commit sullo stesso work item. | Link e commento sostituiti, non duplicati. |
+
 ## A. Rinomina e sposta (nuovo, tocca i tuoi file)
 
 | # | Cosa fare | Risultato atteso |
@@ -80,7 +92,7 @@ Nota 0.9.0: nelle prove sotto, **Merge** si apre dal menu ⋯ e la versione da i
 
 | # | Cosa fare | Risultato atteso |
 |---|---|---|
-| 8 | Apri lo Show Log globale. | La revisione in cui sei è evidenziata (“sei qui”). |
+| 8 | Apri lo Show Log globale. | La revisione in cui sei è evidenziata (barra verde e numero), senza scritte. |
 | 9 | Muoviti tra le revisioni con frecce e clic, anche velocemente. | Selezione immediata, nessun salto né blocco. |
 | 10 | Nel Log cambia il tema: segue l'estensione / chiaro / scuro. | Cambia solo la finestra del Log; la scelta resta dopo il riavvio. |
 
@@ -98,7 +110,7 @@ Nota 0.9.0: nelle prove sotto, **Merge** si apre dal menu ⋯ e la versione da i
 
 | # | Cosa fare | Risultato atteso |
 |---|---|---|
-| 16 | Nel Log: tasto destro su una revisione vecchia > **Update to revision** (working copy). | La working copy va a quella revisione e “sei qui” si sposta. |
+| 16 | Nel Log: tasto destro su una revisione vecchia > **Update to revision** (working copy). | La working copy va a quella revisione e l'evidenza si sposta. |
 | 17 | Stessa cosa su un singolo file. | Cambia solo quel file. |
 | 18 | SVN Update normale. | Si torna all'ultima revisione. |
 
@@ -123,8 +135,8 @@ Nota 0.9.0: nelle prove sotto, **Merge** si apre dal menu ⋯ e la versione da i
 | 28 | Scrivi `#` nel messaggio. | Tendina con i tuoi work item aperti; Invio sceglie, Esc chiude. |
 | 29 | Genera o migliora il messaggio con l'AI dopo aver collegato il work item. | L'intestazione del work item resta intatta. |
 | 30 | Apri “Stato dopo il commit”. | Stati letti da Azure, con gli stati intermedi; quelli non permessi sono disattivati con il motivo. |
-| 31 | Commit con uno stato scelto. | Su Azure: link alla revisione (sostituisce quello precedente) e stato cambiato; riepilogo nella barra di stato. |
-| 32 | Commit con uno stato bloccato da una regola. | Il link viene creato lo stesso, con un avviso. |
+| 31 | Commit con uno stato scelto. | Su Azure: stato cambiato; se è risolto o chiuso, link alla revisione e commento; riepilogo nella barra di stato. |
+| 32 | Commit con uno stato bloccato da una regola. | Avviso; nessun link e nessun commento. |
 | 33 | Apri il link dal work item in Azure. | Porta alla revisione nel repository. |
 | 34 | Collega Bug A, committa; poi ricollega Bug A da un'altra revisione. | Il link su Azure punta alla revisione nuova (sostituito, non duplicato). |
 
@@ -164,7 +176,7 @@ Note per chi collauda: la configurazione automatica di Azure (prove 19–25) e i
 |---|---|---|
 | 51 | Spegni il blame (o chiudi l'editor) mentre calcola su un file grande. | In Gestione attività non resta `svn.exe`. |
 | 52 | Annulla un commit, una creazione di branch e un'anteprima di merge. | Si fermano; il messaggio resta e dice cosa controllare. |
-| 53 | Commit togliendo **Collega la revisione**. | Nessun link aggiunto sul work item. |
+| 53 | Commit togliendo la spunta **Link**. | Nessun link aggiunto sul work item. |
 | 54 | Cambia la lingua dal menu, esci da VS e rientra. | La lingua resta. |
 | 55 | Tema chiaro: guarda tab e schede Azure e la finestra di avanzamento. | Leggibili, senza sfarfallii. |
 | 56 | Dopo l'aggiornamento apri Tools > Options > SVNAssist. | Impostazioni e chiavi salvate ci sono ancora. |

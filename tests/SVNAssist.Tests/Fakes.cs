@@ -378,6 +378,12 @@ internal sealed class FakeSvnService : ISvnService
 
     public Task<Version?> GetSvnVersionAsync(CancellationToken ct) => Task.FromResult(SvnVersion);
 
+    /// <summary>Revisioni degli elementi che la working copy ha (percorso dal repository), per <see cref="GetNodeRevisionsAsync"/>.</summary>
+    public Dictionary<string, long> NodeRevisions { get; } = [];
+
+    public Task<IReadOnlyDictionary<string, long>> GetNodeRevisionsAsync(IReadOnlyList<string> paths, CancellationToken ct)
+        => Task.FromResult<IReadOnlyDictionary<string, long>>(NodeRevisions);
+
     /// <summary>Cartelle per URL (come le restituirebbe svn list); un URL assente = elenco vuoto. <see cref="Entries"/> ha la precedenza (con revisione, autore, data).</summary>
     public Dictionary<string, string[]> Folders { get; } = [];
     public Dictionary<string, SvnListEntry[]> Entries { get; } = [];

@@ -220,6 +220,7 @@ internal sealed class AzureDevOpsClient(HttpClient http, IAzureTokens? tokens = 
     private readonly TimeSpan _timeout = timeout ?? TimeSpan.FromSeconds(15);
 
     private const string Api = "api-version=7.1";
+    private const string CommentsApi = "api-version=7.1-preview.4";
     private static readonly string[] Fields = ["System.Id", "System.WorkItemType", "System.Title", "System.State"];
 
     private static RequestSpec Request(HttpMethod method, string url, AzureSettings s, JsonNode? body = null, string mediaType = "application/json")
@@ -411,10 +412,10 @@ internal sealed class AzureDevOpsClient(HttpClient http, IAzureTokens? tokens = 
 
     /// <summary>
     /// Link (Hyperlink nella scheda Links) con un commento che fa da "card": revisione, ramo, autore, messaggio.
-    /// Sostituisce i link SVNAssist gia' presenti (commento che inizia con <see cref="LinkMarker"/>): un solo link per work item,
-    /// quello del commit piu' recente (un bug riaperto e richiuso punta al nuovo fix). Gli altri link non si toccano.
+    /// Un solo link a revisione per work item: toglie quelli di SVNAssist (commento che inizia con <see cref="LinkMarker"/>) e ogni
+    /// link a una revisione dello stesso repository, anche messo a mano. Gli altri link non si toccano.
     /// </summary>
-    public async Task AddLinkAsync(AzureSettings s, int id, string url, string comment, CancellationToken ct)
+    public async Task AddLinkAsync(AzureSettings s, int id, string url, string comment, CancellationToken ct, string repositoryRoot = "")
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -423,7 +424,7 @@ internal sealed class AzureDevOpsClient(HttpClient http, IAzureTokens? tokens = 
             // le rimozioni sono per indice: se il work item cambia tra lettura e scrittura Azure rifiuta tutto, invece di togliere un link altrui
             if (item?["rev"] is { } rev)
                 ops.Add(new JsonObject { ["op"] = "test", ["path"] = "/rev", ["value"] = rev.DeepClone() });
-            foreach (var i in OurLinks(item).OrderByDescending(i => i))
+            foreach (var i in RevisionLinks(item, repositoryRoot).OrderByDescending(i => i))
                 ops.Add(new JsonObject { ["op"] = "remove", ["path"] = "/relations/" + i.ToString(CultureInfo.InvariantCulture) });
             ops.Add(new JsonObject
             {
@@ -443,21 +444,43 @@ internal sealed class AzureDevOpsClient(HttpClient http, IAzureTokens? tokens = 
         }
     }
 
-    /// <summary>Indici (in relations) dei link scritti da SVNAssist.</summary>
-    internal static IReadOnlyList<int> OurLinks(JsonNode? workItem)
+    /// <summary>Indici (in relations) dei link a una revisione: quelli di SVNAssist e quelli con <c>?p=N</c> / <c>?r=N</c> nel repository.</summary>
+    internal static IReadOnlyList<int> RevisionLinks(JsonNode? workItem, string repositoryRoot)
     {
         var rels = workItem?["relations"]?.AsArray();
         var result = new List<int>();
+        var root = Uri.UnescapeDataString(repositoryRoot).TrimEnd('/');
         for (int i = 0; rels is not null && i < rels.Count; i++)
         {
             var r = rels[i];
-            if (string.Equals(r?["rel"]?.GetValue<string>(), "Hyperlink", StringComparison.Ordinal)
-                && (r?["attributes"]?["comment"]?.GetValue<string>() ?? string.Empty).StartsWith(LinkMarker, StringComparison.Ordinal))
+            if (!string.Equals(r?["rel"]?.GetValue<string>(), "Hyperlink", StringComparison.Ordinal))
+                continue;
+            var url = Uri.UnescapeDataString(r?["url"]?.GetValue<string>() ?? string.Empty);
+            if ((r?["attributes"]?["comment"]?.GetValue<string>() ?? string.Empty).StartsWith(LinkMarker, StringComparison.Ordinal)
+                || (root.Length > 0 && url.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(url, @"[?&][pr]=\d+")))
                 result.Add(i);
         }
 
         return result;
     }
+
+    /// <summary>Id dei commenti di SVNAssist ("Specifica risolta dalla revisione r12 del ramo x.") nella Discussion.</summary>
+    public async Task<IReadOnlyList<int>> OurCommentsAsync(AzureSettings s, int id, CancellationToken ct)
+    {
+        var json = await SendAsync(Request(HttpMethod.Get, $"{Proj(s)}/_apis/wit/workItems/{id.ToString(CultureInfo.InvariantCulture)}/comments?$top=200&{CommentsApi}", s), ct);
+        return (json?["comments"]?.AsArray() ?? [])
+            .Where(c => IsResolutionComment(c?["text"]?.GetValue<string>() ?? string.Empty))
+            .Select(c => c!["id"]!.GetValue<int>()).ToList();
+    }
+
+    internal static bool IsResolutionComment(string text)
+    {
+        var plain = WebUtility.HtmlDecode(Regex.Replace(text, "<[^>]+>", string.Empty)).Trim();
+        return Regex.IsMatch(plain, @"^[^\r\n]{1,60} risolt[oa] dalla revisione r\d+ del ramo \S+\.$");
+    }
+
+    public Task DeleteCommentAsync(AzureSettings s, int id, int commentId, CancellationToken ct)
+        => SendAsync(Request(HttpMethod.Delete, $"{Proj(s)}/_apis/wit/workItems/{id.ToString(CultureInfo.InvariantCulture)}/comments/{commentId.ToString(CultureInfo.InvariantCulture)}?{CommentsApi}", s), ct);
 
     public Task SetStateAsync(AzureSettings s, int id, string state, CancellationToken ct)
         => PatchAsync(s, id, [new JsonObject { ["op"] = "add", ["path"] = "/fields/System.State", ["value"] = state }], ct);

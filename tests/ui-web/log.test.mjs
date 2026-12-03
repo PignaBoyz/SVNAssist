@@ -152,14 +152,15 @@ test('menu del log: Apri file di questa revisione nell\'editor (un file) e menu 
   valid({ name: 'logOpenRevFile', args: { rev: 123, i: 0 } });
 });
 
-test('la revisione della working copy ("current") e\' evidenziata con "sei qui", solo quella', () => {
+test('la revisione della working copy ("current") e\' evidenziata (senza etichetta), solo quella', () => {
   const s = fx(); s.current = 123;
   assert.deepEqual(validate(S, j(s)), []);
   const h = U.logHTML.list(s);
-  assert.equal((h.match(/class="wcr"/g) || []).length, 1);
+  assert.equal((h.match(/class="lr cur"/g) || []).length, 1);
+  assert.doesNotMatch(h, /wcr|sei qui/);
   assert.match(h, /class="lr cur"[^>]*data-rev="123"/);
   delete s.current;
-  assert.doesNotMatch(U.logHTML.list(s), /wcr| cur/);
+  assert.doesNotMatch(U.logHTML.list(s), / cur/);
 });
 
 test('selezione ottimistica: la riga scelta e\' evidenziata finche\' il backend non risponde; nel merge non si tocca', () => {

@@ -49,7 +49,8 @@ internal sealed class IncomingStore
     /// in quel caso l'Update parte come sempre e svn dara' l'errore vero): il chiamante fa l'update direttamente.
     /// <c>true</c> = il dialogo e' aperto (elenco subito; il riassunto AI lo chiede l'utente).
     /// </summary>
-    internal async Task<bool> OpenAsync(string branchUrl, long wcRevision, string branchLabel, CancellationToken ct)
+    internal async Task<bool> OpenAsync(string branchUrl, long wcRevision, string branchLabel, CancellationToken ct,
+        IReadOnlySet<long>? only = null)
     {
         IReadOnlyList<SvnLogEntry> log;
         try
@@ -59,6 +60,8 @@ internal sealed class IncomingStore
                 return false;
             // shortcut: tutto l'intervallo in un colpo (nessun limite -l), basta per working copy indietro di qualche decina di revisioni.
             log = await _svn.GetLogRangeAsync(branchUrl, wcRevision + 1, head, ct);
+            if (only is not null)
+                log = log.Where(e => only.Contains(e.Revision)).ToList();
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

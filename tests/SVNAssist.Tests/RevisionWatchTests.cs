@@ -267,22 +267,24 @@ public class RevisionWatchTests
         Assert.Contains("in corso", wc.RevNote);
     }
 
-    [Fact]
-    public async Task Commit_LaRevisioneDelCommitContaComeMinimo_NonDiventaArancioDaSola()
+    [Theory]
+    [InlineData(42, "current", 42)]   // il file committato e' gia' a r42: la r42 non manca, anche dopo un riavvio (nessun ricordo in memoria)
+    [InlineData(40, "behind", 40)]    // il file e' rimasto vecchio: la r42 e' di altri
+    public async Task RadiceVecchia_ContaCosaLaWorkingCopyHaDavvero(long nodeRev, string state, long shown)
     {
         var f = new Fixture();
-        f.Svn.Statuses.Add(new SvnFileStatus("a.txt", SvnStatusKind.Modified, IsTreeConflict: false));
+        f.Svn.InfoRevision = 40;   // revisioni miste: la radice resta alla r40
+        f.Svn.RangeLog = [new SvnLogEntry(42, "io", DateTimeOffset.UnixEpoch, "mio", [new SvnLogPath("M", "/trunk/a.txt")])];
+        f.Svn.NodeRevisions["/trunk/a.txt"] = nodeRev;
+        f.Svn.HeadRevision = 42;
         await f.Store.RefreshAsync(Ct, reloadBranch: true);
-        f.Store.CommitMessage.Text = "msg";
-
-        await f.Cmd("commit");   // FakeSvnService.CommitAsync -> r42; svn info continua a dire 1234, ma 42 < 1234: resta 1234
-        f.Svn.InfoRevision = 40;  // WC vecchia (mista): dopo il commit la radice resta alla r40, il commit e' r42
-        await f.Store.RefreshAsync(Ct, reloadBranch: true);
-        f.Svn.HeadRevision = 42;  // il server: l'ultima modifica del ramo e' proprio il nostro commit
         await f.Store.HeadCheck.CheckAsync(Ct);
 
         var wc = f.Snap.WorkingCopy;
-        Assert.Equal((42L, "current"), (wc.Rev, wc.RevState));
+        Assert.Equal((shown, state), (wc.Rev, wc.RevState));
+
+        await f.Store.RefreshAsync(Ct, reloadBranch: true);   // rileggere il ramo non riporta indietro
+        Assert.Equal(shown, f.Snap.WorkingCopy.Rev);
     }
 
     // ── Messaggi recenti ──

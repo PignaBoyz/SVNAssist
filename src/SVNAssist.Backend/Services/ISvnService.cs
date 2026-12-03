@@ -240,6 +240,12 @@ public interface ISvnService
     Task<SvnInfo> GetInfoAsync(string workingCopyPath, CancellationToken ct);
 
     /// <summary>
+    /// Revisione di ciascun elemento versionato tra <paramref name="paths"/> (percorsi locali): chiave = percorso dalla radice del repository
+    /// (<c>/branches/x/a.txt</c>). Gli elementi che la working copy non ha mancano dal risultato.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, long>> GetNodeRevisionsAsync(IReadOnlyList<string> paths, CancellationToken ct);
+
+    /// <summary>
     /// Ultima revisione che ha cambiato l'URL (<c>svn info --show-item last-changed-revision --non-interactive URL</c>): serve a sapere se altri hanno committato.
     /// Sola lettura e mai interattiva: con credenziali mancanti o rete assente fallisce (eccezione) senza aprire nessun login.
     /// </summary>

@@ -36,7 +36,7 @@
     const aiTag = c.aiProviderLabel
       ? `<button type="button" class="chip ai-tag" ${U.cmd('wizardOpen')} title="${esc(t('Provider AI attivo: {0}. Clic per cambiare provider o modello', c.aiProviderLabel))}">${esc(c.aiProviderLabel)}</button>`
       : '';
-    return `<button type="button" class="btn primary" ${U.cmd('commit')} ${(n || onlyNew) && !busy ? '' : 'disabled'} title="${esc(why)}">${U.icon('check')}<span>${all || !n ? 'Commit All' : 'Commit Staged'}</span>${n ? `<span class="pill">${n}</span>` : ''}</button>${U.azure.linkRevHTML(s.azure)}<span class="fill"></span>` +
+    return `<button type="button" class="btn primary" ${U.cmd('commit')} ${(n || onlyNew) && !busy ? '' : 'disabled'} title="${esc(why)}">${U.icon('check')}<span>${all || !n ? 'Commit All' : 'Commit Staged'}</span>${n ? `<span class="pill">${n}</span>` : ''}</button>${U.azure ? U.azure.linkRevHTML(s.azure) : ''}<span class="fill"></span>` +
       `<button type="button" class="btn sm" data-recent title="${esc(t('Messaggi recenti: riusa un messaggio già committato in questo repository'))}" aria-haspopup="dialog">${U.icon('chev-d')}<span>${t('Recenti')}</span></button>` +
       aiTag +
       `<button type="button" class="btn ai" ${U.cmd('genAi')} ${c.busy ? 'disabled aria-busy="true"' : ''} title="${esc(t('Scrive il messaggio dal diff dei file da committare'))}">${c.busy ? '<span class="spin"></span>' : U.icon('spark')}<span>${c.busy ? t('Generazione in corso…') : t('Genera con AI')}</span></button>` +

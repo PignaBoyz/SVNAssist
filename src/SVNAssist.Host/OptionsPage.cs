@@ -200,14 +200,6 @@ namespace SVNAssist.Host
         [Browsable(false)]
         public string AzTenant { get; set; } = "";
 
-        [LCategory("Azure DevOps"), LDisplayName("Link sul work item al commit"), DefaultValue(true)]
-        [LDescription("Dopo il commit aggiunge al work item un link alla revisione, con ramo e ramo di origine.")]
-        public bool AzLinkOnCommit { get; set; } = true;
-
-        [LCategory("Azure DevOps"), LDisplayName("Commento nella discussione"), DefaultValue(false)]
-        [LDescription("Scrive anche un commento nella Discussion del work item (manda notifiche a chi lo segue).")]
-        public bool AzComment { get; set; }
-
         [LCategory("Generale"), LDisplayName("Lingua dell'interfaccia"), DefaultValue("auto"), TypeConverter(typeof(UiLanguageConverter))]
         [LDescription("Automatica usa la lingua di Visual Studio (italiano se è italiano, altrimenti inglese). Si applica subito a finestre e messaggi; la lingua dei commit message AI è un'impostazione separata.")]
         public string UiLanguage { get; set; } = "auto";
@@ -301,8 +293,6 @@ namespace SVNAssist.Host
                 ["azOrg"] = (AzOrg ?? "").Trim(),
                 ["azProject"] = (AzProject ?? "").Trim(),
                 ["azPat"] = AzPat ?? "",
-                ["azLinkOnCommit"] = AzLinkOnCommit ? "true" : "false",
-                ["azComment"] = AzComment ? "true" : "false",
                 ["azAuth"] = AzAuth == "cli" || AzAuth == "sso" ? AzAuth : "pat",
                 ["azClientId"] = (AzClientId ?? "").Trim(),
                 ["azTenant"] = (AzTenant ?? "").Trim(),
@@ -353,8 +343,6 @@ namespace SVNAssist.Host
                 case "azOrg": AzOrg = value ?? ""; break;
                 case "azProject": AzProject = value ?? ""; break;
                 case "azPat": AzPat = value ?? ""; break;
-                case "azLinkOnCommit": AzLinkOnCommit = string.Equals(value, "true", StringComparison.OrdinalIgnoreCase); break;
-                case "azComment": AzComment = string.Equals(value, "true", StringComparison.OrdinalIgnoreCase); break;
                 case "azAuth": AzAuth = value == "cli" || value == "sso" ? value : "pat"; break;
                 case "azClientId": AzClientId = value ?? ""; break;
                 case "azTenant": AzTenant = value ?? ""; break;

@@ -216,20 +216,6 @@
       "default": "",
       "order": 2
     },
-    "svnAssist.azure.azLinkOnCommit": {
-      "type": "boolean",
-      "title": "Link sul work item al commit / Link on the work item at commit",
-      "description": "Sostituisce il link precedente di SVNAssist. / Replaces the previous SVNAssist link.",
-      "default": true,
-      "order": 3
-    },
-    "svnAssist.azure.azComment": {
-      "type": "boolean",
-      "title": "Commento nella discussione / Comment in the discussion",
-      "description": "Manda notifiche a chi segue il work item. / Notifies the followers.",
-      "default": false,
-      "order": 4
-    },
     "svnAssist.azure.azAuth": {
       "type": "string",
       "title": "Accesso / Sign-in",
