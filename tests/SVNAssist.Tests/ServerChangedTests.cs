@@ -102,15 +102,16 @@ public class ServerChangedTests
             runner.Calls.Clear();
             await store.HeadCheck.CheckAsync(Ct);
 
-            // Gli stessi due comandi di prima della funzione: HEAD del ramo e status -u sui file in elenco.
-            Assert.Equal(["info", "status"], runner.Calls.Select(c => c[0]));
+            // HEAD del ramo e status -u sui file in elenco; in piu', essendo la radice indietro, si guarda cosa la working copy ha gia'.
+            Assert.Equal(["info", "info", "log", "info", "status"], runner.Calls.Select(c => c[0]));
+            var checkCalls = runner.Calls.Count;
             Assert.Equal(["del.txt", "gone.txt", "miss.txt", "mod.txt", "prop.txt"], Flagged());
 
             // Update fatto dal pannello: il segnale sparisce senza aspettare un altro controllo.
             await store.DispatchAsync("update", JsonSerializer.SerializeToElement(new { }), Ct);
             Assert.Empty(Flagged());
             Assert.Contains(((ChangesState)store.GetSnapshot()).Sections.SelectMany(s => s.Rows), r => r.Name == "mod.txt" && r.Status == "M");
-            Assert.DoesNotContain(runner.Calls.Skip(2), c => c.Contains("-u") && c.Contains("empty"));
+            Assert.DoesNotContain(runner.Calls.Skip(checkCalls), c => c.Contains("-u") && c.Contains("empty"));
         }
         finally
         {

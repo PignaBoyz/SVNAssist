@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using SVNAssist.Models;
 using SVNAssist.Services;
 
@@ -16,13 +17,29 @@ internal static class WorkingRevision
     /// <summary>Oltre questo numero di percorsi la working copy e' molto indietro: non si controlla, conta la radice.</summary>
     private const int MaxPaths = 1000;
 
+    /// <summary>Ultimo log letto per ogni servizio svn: le revisioni non cambiano, quindi lo stesso intervallo non si richiede al server a ogni refresh.</summary>
+    private static readonly ConditionalWeakTable<ISvnService, StrongBox<CachedLog?>> Logs = new();
+
+    private sealed record CachedLog(string Url, long From, long To, IReadOnlyList<SvnLogEntry> Entries);
+
+    private static async Task<IReadOnlyList<SvnLogEntry>> LogAsync(ISvnService svn, string url, long from, long to, CancellationToken ct)
+    {
+        var box = Logs.GetValue(svn, _ => new StrongBox<CachedLog?>());
+        if (box.Value is { } c && c.Url == url && c.From == from && c.To == to)
+            return c.Entries;
+        var entries = (await svn.GetLogRangeAsync(url, from, to, ct)).OrderBy(e => e.Revision).ToList();
+        if (entries.Count > 0)
+            box.Value = new CachedLog(url, from, to, entries);
+        return entries;
+    }
+
     /// <param name="folder">Cartella della working copy descritta da <paramref name="info"/>.</param>
     /// <param name="head">Ultima revisione del ramo sul server.</param>
     internal static async Task<WorkingState> ResolveAsync(ISvnService svn, string folder, SvnInfo info, long head, CancellationToken ct)
     {
         if (info.Revision <= 0 || head <= info.Revision)
             return new WorkingState(info.Revision, []);
-        var log = (await svn.GetLogRangeAsync(info.Url, info.Revision + 1, head, ct)).OrderBy(e => e.Revision).ToList();
+        var log = await LogAsync(svn, info.Url, info.Revision + 1, head, ct);
         if (log.Count == 0)
             return new WorkingState(info.Revision, []);
 
