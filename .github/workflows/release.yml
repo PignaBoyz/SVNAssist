@@ -1,8 +1,18 @@
 name: Release
 
+# Si attiva con un tag v* oppure, senza bisogno del tag a mano, modificando
+# docs/release-notes/.release su main (una riga: il tag, es. v0.9.1): la Release
+# crea il tag sul commit di main. Si puo' anche lanciare a mano con l'input "tag".
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: ['docs/release-notes/.release']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag da rilasciare (es. v0.9.1); il tag viene creato sul commit scelto'
+        required: true
 
 permissions:
   contents: write
@@ -12,6 +22,20 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Determina il tag
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          if ('${{ github.ref_type }}' -eq 'tag') { $tag = '${{ github.ref_name }}' }
+          elseif ($env:INPUT_TAG) { $tag = $env:INPUT_TAG.Trim() }
+          else {
+            $tag = (Get-Content docs/release-notes/.release | Where-Object { $_.Trim() -and -not $_.StartsWith('#') } | Select-Object -First 1).Trim()
+          }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw "Tag non valido: '$tag'" }
+          "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "Rilascio $tag da ${{ github.sha }}"
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -52,9 +76,9 @@ jobs:
           $vsix = Get-ChildItem src/SVNAssist.Host/bin/Release -Recurse -Filter *.vsix | Select-Object -First 1
           if (-not $vsix) { throw 'VSIX non trovato' }
           # Il nome del file porta la versione del tag (es. SVNAssist-v0.9.1.vsix)
-          Copy-Item $vsix.FullName "dist/SVNAssist-${{ github.ref_name }}.vsix"
-          Compress-Archive -Path docs/demo/* -DestinationPath "dist/SVNAssist-demo-${{ github.ref_name }}.zip"
-          $tag = "${{ github.ref_name }}"
+          Copy-Item $vsix.FullName "dist/SVNAssist-$env:TAG.vsix"
+          Compress-Archive -Path docs/demo/* -DestinationPath "dist/SVNAssist-demo-$env:TAG.zip"
+          $tag = $env:TAG
           # docs/release-notes/<tag>.prerelease (file vuoto): la Release esce come pre-release e non diventa "latest"
           if (Test-Path "docs/release-notes/$tag.prerelease") { "PRERELEASE=true" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append }
           if (Test-Path "docs/release-notes/$tag.user.md") {
@@ -69,6 +93,8 @@ jobs:
       - name: Crea GitHub Release
         uses: softprops/action-gh-release@v2.2.2
         with:
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
           files: dist/*
           body_path: ${{ env.NOTES_FILE }}
           generate_release_notes: ${{ env.NOTES_FILE == '' }}
