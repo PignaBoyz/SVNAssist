@@ -13,12 +13,15 @@ Installazione: sostituisce la 0.9.0. Pre-release per il collaudo. Il file scaric
 - **Link e Commento sul work item.** Prima: il link si decideva da una casella e dalle opzioni. Ora: accanto a **Commit** ci sono le caselle **Link** e **Commento**, sempre presenti con un work item nel messaggio e senza configurazione; partono spuntate solo se lo stato del work item risulta risolto o chiuso. Si scrive dopo il cambio di stato, e solo se è riuscito.
 - **Testo del commento.** Prima: autore e messaggio di commit. Ora: “Specifica risolta dalla revisione rN del ramo X.” (con il tipo del work item), al posto del commento precedente di SVNAssist.
 - **Un solo link a revisione.** Prima: restavano i link a revisioni aggiunti a mano. Ora: ogni link a una revisione dello stesso repository viene sostituito; gli altri link restano.
+- **Applica ora.** Accanto alla tendina dello stato del work item, un pulsante porta il work item allo stato scelto subito, senza fare un commit.
 
 ### Correzioni
 
 - **Il proprio commit non è più “da scaricare”.** Prima: riaprendo Visual Studio la working copy risultava indietro. Ora: conta quello che la working copy ha davvero.
 - **Stato del work item nel Log.** Prima: il testo si sovrapponeva. Ora: corretto.
 - **Revisione attuale nel Log.** Prima: era segnata anche con la scritta “sei qui”. Ora: restano la barra e il numero evidenziato.
+- **Tendina degli stati del work item.** Prima: mancava quando l'intestazione era già nel messaggio (messaggio conservato o recente) e per i tipi con elenco vuoto, come “Specifica”. Ora: compare sempre; per quei tipi si legge la scheda del tipo.
+- **Tendina del work item.** Prima: copriva il contenuto sotto. Ora: lo sposta.
 
 ## 0.9.0 (2026-12-01)
 
