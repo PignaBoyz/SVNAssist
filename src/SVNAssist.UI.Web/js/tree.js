@@ -109,6 +109,10 @@
         case 'ArrowUp': return go(rs[Math.max(0, i - 1)]);
         case 'Home': return go(rs[0]);
         case 'End': return go(rs[rs.length - 1]);
+        case 'PageDown': case 'PageUp': {   // una pagina di righe, come in Esplora risorse
+          const page = Math.max(1, Math.floor(list.clientHeight / (r.offsetHeight || 24)) - 1);
+          return go(rs[Math.max(0, Math.min(rs.length - 1, i + (e.key === 'PageDown' ? page : -page)))]);
+        }
         case 'ArrowRight':
           e.preventDefault();
           if (open === 'false') U.bridge.send(...toggleCmd(r)); else if (open === 'true' && rs[i + 1] && level(rs[i + 1]) > level(r)) focusRow(list, rs[i + 1]);
