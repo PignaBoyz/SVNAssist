@@ -2,11 +2,11 @@
 
 Elenco delle modifiche di SVNAssist per versione, dalla più recente alla più vecchia. I nomi di pulsanti, menu e finestre sono quelli dell'interfaccia, in inglese.
 
-## 0.9.2 (in preparazione)
+## 0.9.2 (2026-12-11)
 
 Contenuti: copia di branch e percorso, scorciatoie come in Windows nei campi di testo, Pagina su e giù.
 
-Installazione: sostituisce la 0.9.1. Versione in collaudo.
+Installazione: sostituisce la 0.9.1. Pre-release per il collaudo.
 
 ### Modifiche
 

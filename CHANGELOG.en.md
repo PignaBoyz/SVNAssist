@@ -2,11 +2,11 @@
 
 List of SVNAssist changes by version, from the most recent to the oldest. Button, menu and window names are those of the interface, in English.
 
-## 0.9.2 (in preparation)
+## 0.9.2 (2026-12-11)
 
 Contents: copy of the branch and path, Windows shortcuts in text fields, Page Up and Down.
 
-Installation: replaces 0.9.1. Version in testing.
+Installation: replaces 0.9.1. Pre-release for testing.
 
 ### Changes
 
