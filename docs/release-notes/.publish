@@ -2,3 +2,4 @@
 # Righe vuote e righe che iniziano con # sono ignorate. Mai v0.1.0.
 # Una modifica a questo file attiva il workflow "Release notes".
 v0.9.1
+# 2026-12-11: v0.9.1 non piu pre-release

@@ -62,6 +62,12 @@ jobs:
               continue
             fi
             gh release edit "$tag" --notes-file body.md
+            # Pre-release se esiste docs/release-notes/<tag>.prerelease, altrimenti Release normale
+            if [ -f "docs/release-notes/$tag.prerelease" ]; then
+              gh release edit "$tag" --prerelease
+            else
+              gh release edit "$tag" --prerelease=false
+            fi
             url=$(gh release view "$tag" --json url --jq .url)
             echo "- $tag: aggiornata, $url" >> "$GITHUB_STEP_SUMMARY"
           done
