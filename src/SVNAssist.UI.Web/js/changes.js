@@ -9,7 +9,8 @@
 
   function header(s) {
     const wc = s.workingCopy, hasWc = !!(wc && wc.path);
-    return `<button type="button" class="branch" ${U.cmd('switchOpen')} title="${esc(t('SVN Switch…: cambia branch o tag (ramo attuale: {0})', wc.branch || '—'))}" aria-label="${esc(t('SVN Switch…: cambia branch o tag (ramo attuale: {0})', wc.branch || '—'))}">${U.icon('branch')}<b>${esc(wc.branch || '—')}</b>${U.icon('chev-d')}</button>` + (U.azure ? U.azure.branchChipHTML(s.azure) : '') +
+    return `<button type="button" class="branch" ${U.cmd('switchOpen')} title="${esc(t('SVN Switch…: cambia branch o tag (ramo attuale: {0})', wc.branch || '—'))}" aria-label="${esc(t('SVN Switch…: cambia branch o tag (ramo attuale: {0})', wc.branch || '—'))}">${U.icon('branch')}<b>${esc(wc.branch || '—')}</b>${U.icon('chev-d')}</button>` +
+      (wc.branch ? `<button type="button" class="ib" data-copy-branch title="${esc(t('Copia il nome del branch'))}" aria-label="${esc(t('Copia il nome del branch'))}">${U.icon('copy')}</button>` : '') + (U.azure ? U.azure.branchChipHTML(s.azure) : '') +
       `<span class="fill"></span>` +
       U.btn('btn', 'SVN Update', 'down', 'update', null, t('Scarica le modifiche dal server (svn update)')) +
       U.btn('btn', 'Show Log', 'file', 'showLog', null, t('Apre il Log della working copy (cronologia delle revisioni)')) +
@@ -21,7 +22,7 @@
       return `<form class="wc" id="wcform"><label for="wcp">Working copy</label><input id="wcp" type="text" value="${esc(s.workingCopy.path)}" placeholder="${esc(t('C:\\percorso\\della\\working copy'))}" spellcheck="false"><button class="btn sm" type="submit" title="${esc(t('Carica questa working copy'))}">${t('Apri')}</button></form>`;
     }
     return s.workingCopy.path
-      ? `<div class="wc-bar"><button type="button" class="wc-btn" data-wc-edit title="${esc(t('Working copy corrente: clic per cambiare cartella'))}">${U.icon('folder')}<span class="wc-path">${esc(s.workingCopy.path)}</span></button></div>`
+      ? `<div class="wc-bar"><button type="button" class="wc-btn" data-wc-edit title="${esc(t('Working copy corrente: clic per cambiare cartella'))}">${U.icon('folder')}<span class="wc-path">${esc(s.workingCopy.path)}</span></button><button type="button" class="ib" data-copy-wc title="${esc(t('Copia il percorso locale della working copy'))}" aria-label="${esc(t('Copia il percorso locale della working copy'))}">${U.icon('copy')}</button></div>`
       : '';
   }
   function commitBar(s) {
@@ -268,14 +269,13 @@
     const sep = wc.includes('\\') ? '\\' : '/';
     return wc.replace(/[\\/]+$/, '') + sep + rel.replace(/\//g, sep);
   }
-  function copyText(text) {
-    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).catch(() => copyFallback(text)); return; } } catch (e) { /* ripiego sotto */ }
-    copyFallback(text);
-  }
-  function copyFallback(text) {
-    const a = document.createElement('textarea'); a.value = text; a.setAttribute('readonly', ''); a.style.cssText = 'position:fixed;opacity:0;left:-1000px';
-    document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (e) { /* niente da fare */ } a.remove();
-  }
+  const copyText = U.copyText;
+  // Copia del branch SVN mostrato in alto e del percorso locale della working copy (per incollarli in Esplora risorse, terminale, ecc.)
+  const copyBranch = () => { const b = st && st.workingCopy && st.workingCopy.branch; if (b) copyText(b, t('branch')); };
+  const copyWcPath = () => { const p = st && st.workingCopy && st.workingCopy.path; if (p) copyText(p, t('percorso locale')); };
+  const headCopyMenu = () => [
+    { label: t('Copia il nome del branch'), run: copyBranch, disabled: !(st && st.workingCopy && st.workingCopy.branch) },
+    { label: t('Copia il percorso locale della working copy'), run: copyWcPath, disabled: !(st && st.workingCopy && st.workingCopy.path) }];
   const conflictKind = (key, s0 = st) => { const p = String(key).slice(String(key).indexOf(':') + 1), c = (s0.conflicts || []).find(f => f.path === p || f.key === key); return c ? c.kind : null; };
   // voci per un file in conflitto: azioni del pannello Conflitti (stesse conferme del backend) + apri/Esplora/copia percorso
   function conflictMenu(key, kind) {
@@ -735,6 +735,8 @@
           U.menu.open(Math.max(0, r.right - 230), r.bottom + 2, conflictBulkMenu(), bulkBtn);
           return;
         }
+        if (e.target.closest('[data-copy-branch]')) { copyBranch(); return; }
+        if (e.target.closest('[data-copy-wc]')) { copyWcPath(); return; }
         const wcEdit = e.target.closest('[data-wc-edit]');
         if (wcEdit) {
           forceInput = true; render();
@@ -746,6 +748,12 @@
         if (e.target && e.target.id === 'wcp' && e.key === 'Escape' && forceInput && st && !st.workingCopy.showInput) {
           e.preventDefault(); forceInput = false; render();
         }
+      });
+      // Tasto destro (o tasto Menu / Maiusc+F10) sul branch o sul percorso: copia
+      root.addEventListener('contextmenu', e => { const b = e.target.closest('button.branch, .wc-bar'); if (b) { e.preventDefault(); U.menu.open(e.clientX, e.clientY, headCopyMenu(), b); } });
+      root.addEventListener('keydown', e => {
+        const b = e.target.closest && e.target.closest('button.branch, .wc-btn'); if (!b || !(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return;
+        e.preventDefault(); const r = b.getBoundingClientRect(); U.menu.open(r.left + 8, r.bottom, headCopyMenu(), b);
       });
       root.addEventListener('submit', e => { if (e.target.id === 'wcform') { e.preventDefault(); forceInput = false; U.bridge.send('setWorkingCopy', { path: e.target.querySelector('input').value }); } });
       root.addEventListener('click', e => {

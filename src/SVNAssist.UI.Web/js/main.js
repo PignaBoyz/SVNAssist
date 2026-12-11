@@ -38,5 +38,21 @@
     let a; try { a = b.dataset.args ? JSON.parse(b.dataset.args) : undefined; } catch (x) { a = undefined; }
     U.bridge.send(b.dataset.cmd, a);
   });
+  // Home / Fine (anche con Maiusc, Ctrl) nei campi di testo: se il browser non sposta il cursore (VS puo' intercettare questi
+  // tasti prima della pagina), lo sposta la pagina. Il controllo e' dopo il comportamento normale, cosi' non lo altera quando funziona.
+  document.addEventListener('keydown', e => {
+    const el = e.target; if (e.defaultPrevented || (e.key !== 'Home' && e.key !== 'End') || e.altKey || e.metaKey) return;
+    if (!el || typeof el.selectionStart !== 'number' || el.readOnly || el.disabled) return;
+    let before; try { before = [el.selectionStart, el.selectionEnd, el.selectionDirection]; } catch (x) { return; }   // tipi senza selezione (number, email...)
+    setTimeout(() => {
+      if (!el.isConnected || el.selectionStart !== before[0] || el.selectionEnd !== before[1]) return;   // il browser l'ha gestito
+      const v = el.value, home = e.key === 'Home', multi = el.tagName === 'TEXTAREA', whole = e.ctrlKey || !multi;
+      const fwd = before[2] !== 'backward', pos = fwd ? before[1] : before[0];   // estremo mobile della selezione
+      const to = home ? (whole ? 0 : v.lastIndexOf('\n', pos - 1) + 1) : (whole ? v.length : (i => i < 0 ? v.length : i)(v.indexOf('\n', pos)));
+      if (to === pos) return;
+      if (!e.shiftKey) el.setSelectionRange(to, to);
+      else { const a = fwd ? before[0] : before[1]; el.setSelectionRange(Math.min(a, to), Math.max(a, to), to < a ? 'backward' : 'forward'); }
+    }, 0);
+  }, true);
   U.bridge.ready(view, vid);
 })(window);
