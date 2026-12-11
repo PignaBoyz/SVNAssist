@@ -2,6 +2,18 @@
 
 List of SVNAssist changes by version, from the most recent to the oldest. Button, menu and window names are those of the interface, in English.
 
+## 0.9.2 (in preparation)
+
+Contents: copy of the branch and path, Windows shortcuts in text fields, Page Up and Down.
+
+Installation: replaces 0.9.1. Version in testing.
+
+### Changes
+
+- **Copy branch and path.** Before: the branch at the top and the working copy path could not be copied. Now: each has a copy button next to it; the right-click menu (or the Menu key, or Shift+F10) offers **Copia il nome del branch** and **Copia il percorso locale della working copy**.
+- **Windows shortcuts in text fields.** Before: Home and End did not work. Now: Home, End, Ctrl+Home, Ctrl+End, Ctrl+Left and Right arrow (word jump), Ctrl+Backspace and Ctrl+Delete (delete a word), Ctrl+A, Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+Ins, Shift+Ins and Shift+Del work; with Shift the selection extends.
+- **Page Up and Page Down.** Before: they did not move the selection. Now: in the Changes list and in the Log they move by a page of rows.
+
 ## 0.9.1 (2026-12-11)
 
 Contents: link and comment on the work item, Log and working copy fixes.

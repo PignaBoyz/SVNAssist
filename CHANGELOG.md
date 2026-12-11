@@ -2,6 +2,18 @@
 
 Elenco delle modifiche di SVNAssist per versione, dalla più recente alla più vecchia. I nomi di pulsanti, menu e finestre sono quelli dell'interfaccia, in inglese.
 
+## 0.9.2 (in preparazione)
+
+Contenuti: copia di branch e percorso, scorciatoie come in Windows nei campi di testo, Pagina su e giù.
+
+Installazione: sostituisce la 0.9.1. Versione in collaudo.
+
+### Modifiche
+
+- **Copia di branch e percorso.** Prima: il branch in alto e il percorso della working copy non si potevano copiare. Ora: accanto a ciascuno c'è un pulsante di copia; il menu del tasto destro (o il tasto Menu, o Maiusc+F10) offre **Copia il nome del branch** e **Copia il percorso locale della working copy**.
+- **Scorciatoie come in Windows nei campi di testo.** Prima: Home e Fine non funzionavano. Ora: funzionano Home, Fine, Ctrl+Home, Ctrl+Fine, Ctrl+Freccia sinistra e destra (salto di parola), Ctrl+Backspace e Ctrl+Canc (cancellano una parola), Ctrl+A, Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+Ins, Maiusc+Ins e Maiusc+Canc; con Maiusc la selezione si estende.
+- **Pagina su e Pagina giù.** Prima: non spostavano la selezione. Ora: nell'elenco di Changes e nel Log spostano di una pagina di righe.
+
 ## 0.9.1 (2026-12-11)
 
 Contenuti: link e commento sul work item, correzioni del Log e della working copy.
