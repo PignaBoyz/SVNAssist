@@ -16,13 +16,13 @@ test('copyText: scrive negli appunti e mostra il toast "Copiato"', () => {
 });
 
 // Carica keys.js con un DOM minimo e ritorna il gestore di keydown registrato sul documento.
-function keysHandler(timers) {
-  let onKey = null;
-  const ctx = vm.createContext({ console, Event: class { constructor(t) { this.type = t; } }, setTimeout: f => timers.push(f),
-    document: { addEventListener: (n, f) => { if (n === 'keydown') onKey = f; } } });
-  ctx.window = ctx; ctx.SVNUI = { views: {} };
+function keysHandler(timers, extra = {}) {
+  const on = {};
+  const ctx = vm.createContext({ console, Event: class { constructor(t) { this.type = t; } }, setTimeout: f => timers.push(f), ...extra,
+    document: { addEventListener: (n, f) => { on[n] = f; }, ...(extra.document || {}) } });
+  ctx.window = ctx; ctx.SVNUI = { views: {}, copyText: t => (ctx.copied = ctx.copied || []).push(t) };
   vm.runInContext(read('src/SVNAssist.UI.Web/js/keys.js'), ctx);
-  return [onKey, ctx.SVNUI];
+  return [on.keydown, ctx.SVNUI, on, ctx];
 }
 // campo finto: il "browser" non fa nulla (come quando VS si prende il tasto)
 const field = (value, a, b, tag = 'INPUT') => ({ tagName: tag, value, selectionStart: a, selectionEnd: b, selectionDirection: 'forward', isConnected: true, inputs: 0,
@@ -78,4 +78,41 @@ test('Pagina su/giu\' nel Log: salta di una pagina e si ferma ai bordi', () => {
   assert.equal(U.logKey('PageDown', revs, 10, 4), 6);
   assert.equal(U.logKey('PageDown', revs, 3, 4), 1);
   assert.equal(U.logKey('PageUp', revs, 6, 4), 10);
+});
+
+test('clipKey: i tasti degli appunti e di annulla/ripeti come in Windows', () => {
+  const [, U] = keysHandler([]);
+  const k = (key, c, sh) => U.clipKey(key, c, sh);
+  assert.deepEqual(['c', 'x', 'v', 'z', 'y', 'Insert'].map(x => k(x, true, false)), ['copy', 'cut', 'paste', 'undo', 'redo', 'copy']);
+  assert.equal(k('Z', true, true), 'redo'); assert.equal(k('Insert', false, true), 'paste'); assert.equal(k('Delete', false, true), 'cut');
+  assert.equal(k('c', false, false), null); assert.equal(k('Delete', false, false), null);
+});
+test('Ctrl+C / Ctrl+X: se il browser non copia, copia la pagina; il taglio toglie anche il testo', () => {
+  const t = [], [h, , , ctx] = keysHandler(t), el = field('uno due tre', 4, 7);
+  press(h, t, el, 'c', { ctrlKey: true }); assert.deepEqual(ctx.copied, ['due']); assert.equal(el.value, 'uno due tre');
+  press(h, t, el, 'x', { ctrlKey: true }); assert.deepEqual(ctx.copied, ['due', 'due']); assert.equal(el.value, 'uno  tre');
+  const none = field('abc', 1, 1); press(h, t, none, 'c', { ctrlKey: true }); assert.equal(ctx.copied.length, 2);   // niente selezionato
+});
+test('Ctrl+C: se il browser ha gia\' copiato (evento "copy"), la pagina non copia due volte', () => {
+  const t = [], [h, , on, ctx] = keysHandler(t), el = field('uno due', 0, 3);
+  h({ key: 'c', ctrlKey: true, target: el }); on.copy(); t.splice(0).forEach(f => f());
+  assert.equal(ctx.copied, undefined);
+});
+test('Ctrl+V / Maiusc+Ins: incolla dagli appunti se il browser non lo fa (campo a riga singola senza a capo)', async () => {
+  const t = [], [h] = keysHandler(t, { navigator: { clipboard: { readText: () => Promise.resolve('uno\r\ndue') } } }), el = field('ab', 1, 1);
+  press(h, t, el, 'v', { ctrlKey: true }); await new Promise(r => setImmediate(r));
+  assert.equal(el.value, 'auno dueb');
+  const ta = field('ab', 1, 1, 'TEXTAREA'); press(h, t, ta, 'Insert', { shiftKey: true }); await new Promise(r => setImmediate(r));
+  assert.equal(ta.value, 'auno\r\ndueb');
+});
+test('Ctrl+Z / Ctrl+Y: se il browser non reagisce, usa il comando undo/redo; non se ha gia\' agito', () => {
+  const cmds = [], t = [], [h, , on] = keysHandler(t, { document: { execCommand: c => { cmds.push(c); return true; } } }), el = field('abc', 3, 3);
+  press(h, t, el, 'z', { ctrlKey: true }); press(h, t, el, 'y', { ctrlKey: true }); press(h, t, el, 'Z', { ctrlKey: true, shiftKey: true });
+  assert.deepEqual(cmds, ['undo', 'redo', 'redo']);
+  h({ key: 'z', ctrlKey: true, target: el }); on.input(); t.splice(0).forEach(f => f());
+  assert.equal(cmds.length, 3);
+});
+test('la cancellazione di parola passa dal comando del browser (resta nella cronologia di Ctrl+Z)', () => {
+  const cmds = [], t = [], [h] = keysHandler(t, { document: { execCommand: c => { cmds.push(c); return true; } } }), el = field('uno due', 7, 7);
+  press(h, t, el, 'Backspace', { ctrlKey: true }); assert.deepEqual(cmds, ['delete']); assert.deepEqual(pos(el), [4, 7]);   // selezionata la parola, la cancella il comando
 });

@@ -2,7 +2,8 @@
 /* Scorciatoie di modifica come in Windows nei campi di testo (input e textarea).
    Visual Studio puo' intercettare alcuni tasti prima della pagina: dopo il tasto (setTimeout 0) si guarda se il browser ha
    cambiato testo o selezione; se non e' successo nulla, lo fa la pagina. Dove il browser funziona, questo codice non cambia niente.
-   Tasti: Home/Fine, Ctrl+Home/Fine (textarea), Ctrl+Sinistra/Destra (parola), Ctrl+Backspace/Canc (cancella parola), Ctrl+A.
+   Tasti: Home/Fine, Ctrl+Home/Fine (textarea), Ctrl+Sinistra/Destra (parola), Ctrl+Backspace/Canc (cancella parola), Ctrl+A,
+   Ctrl+Z / Ctrl+Y / Ctrl+Maiusc+Z (annulla, ripeti), Ctrl+X/C/V e Ctrl+Ins / Maiusc+Ins / Maiusc+Canc (appunti).
    Con Maiusc la selezione si estende. Parola = come Windows: lettere/cifre/_ insieme, la punteggiatura a gruppi, poi gli spazi. */
 (function (w) {
   const U = w.SVNUI = w.SVNUI || { views: {} };
@@ -23,20 +24,51 @@
     }
     return null;
   };
+  // Annulla/ripeti e appunti: 'undo' | 'redo' | 'copy' | 'cut' | 'paste' | null
+  U.clipKey = (key, ctrl, shift) => {
+    const k = key.length === 1 ? key.toLowerCase() : key;
+    if (ctrl && !shift) return { c: 'copy', x: 'cut', v: 'paste', z: 'undo', y: 'redo', Insert: 'copy' }[k] || null;
+    if (ctrl && shift) return k === 'z' ? 'redo' : null;
+    if (shift) return k === 'Insert' ? 'paste' : k === 'Delete' ? 'cut' : null;
+    return null;
+  };
+  // Sostituisce [a,b) con text passando dal comando del browser, cosi' resta nella cronologia di Ctrl+Z e il browser avvisa con "input";
+  // se il comando non c'e' o non riesce, scrive il valore e manda "input" a mano.
+  const replace = (el, a, b, text) => {
+    el.setSelectionRange(a, b);
+    let ok = false; try { ok = text ? document.execCommand('insertText', false, text) : document.execCommand('delete'); } catch (x) { /* ripiego sotto */ }
+    if (!ok) { el.setRangeText(text, a, b, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); }
+  };
+  const seen = {};   // eventi del browser visti dopo l'ultimo tasto: se c'e' copy/cut/paste/input, il browser ha gia' fatto
+  for (const n of ['copy', 'cut', 'paste', 'input']) document.addEventListener(n, () => { seen[n] = true; }, true);
   document.addEventListener('keydown', e => {
     const el = e.target, ctrl = e.ctrlKey; if (e.defaultPrevented || e.altKey || e.metaKey) return;
     if (!el || typeof el.selectionStart !== 'number' || el.disabled) return;   // non e' un campo di testo (o tipo senza selezione: number, email...)
-    if (e.key === 'Backspace' || e.key === 'Delete') { if (!ctrl || el.readOnly) return; }
+    const clip = U.clipKey(e.key, ctrl, e.shiftKey);
+    if (clip) { if (el.readOnly && clip !== 'copy') return; }
+    else if (e.key === 'Backspace' || e.key === 'Delete') { if (!ctrl || el.readOnly) return; }
     else if (e.key === 'a' || e.key === 'A') { if (!ctrl || e.shiftKey) return; }
     else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { if (!ctrl) return; }
     else if (e.key !== 'Home' && e.key !== 'End') return;
     let before; try { before = [el.selectionStart, el.selectionEnd, el.selectionDirection, el.value]; } catch (x) { return; }
+    for (const k in seen) delete seen[k];
     setTimeout(() => {
       if (!el.isConnected || el.selectionStart !== before[0] || el.selectionEnd !== before[1] || el.value !== before[3]) return;   // il browser l'ha gestito
       const [s, en, dir, v] = before, fwd = dir !== 'backward';
+      if (clip) {
+        if (clip === 'undo' || clip === 'redo') { if (!seen.input) try { document.execCommand(clip); } catch (x) { /* niente da fare */ } return; }
+        if (seen[clip]) return;
+        if (clip === 'paste') {
+          if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(t => { if (t && el.isConnected) { const one = el.tagName !== 'TEXTAREA'; replace(el, el.selectionStart, el.selectionEnd, one ? t.replace(/\s*[\r\n]+\s*/g, ' ') : t); } }).catch(() => { /* appunti non accessibili */ });
+          return;
+        }
+        if (s === en) return;   // niente selezionato: niente da copiare o tagliare
+        U.copyText(v.slice(s, en)); if (clip === 'cut') replace(el, s, en, '');
+        return;
+      }
       const r = U.editKey(e.key, ctrl, v, s, en, fwd, el.tagName === 'TEXTAREA'); if (!r) return;
       if (r.all) { if (s !== 0 || en !== v.length) el.setSelectionRange(0, v.length); return; }
-      if (r.del) { const [a, b] = r.del; if (a === b) return; el.setRangeText('', a, b, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); return; }
+      if (r.del) { const [a, b] = r.del; if (a !== b) replace(el, a, b, ''); return; }
       const pos = fwd ? en : s; if (r.to === pos && s === en) return;
       if (!e.shiftKey) el.setSelectionRange(r.to, r.to);
       else { const a = fwd ? s : en; el.setSelectionRange(Math.min(a, r.to), Math.max(a, r.to), r.to < a ? 'backward' : 'forward'); }
