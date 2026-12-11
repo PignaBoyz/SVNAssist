@@ -2,6 +2,24 @@
 
 Elenco delle modifiche di SVNAssist per versione, dalla più recente alla più vecchia. I nomi di pulsanti, menu e finestre sono quelli dell'interfaccia, in inglese.
 
+## 0.9.1 (2026-12-11)
+
+Contenuti: link e commento sul work item, correzioni del Log e della working copy.
+
+Installazione: sostituisce la 0.9.0. Pre-release per il collaudo. Il file scaricato ora si chiama `SVNAssist-<versione>.vsix`.
+
+### Novità
+
+- **Link e Commento sul work item.** Prima: il link si decideva da una casella e dalle opzioni. Ora: accanto a **Commit** ci sono le caselle **Link** e **Commento**, sempre presenti con un work item nel messaggio e senza configurazione; partono spuntate solo se lo stato del work item risulta risolto o chiuso. Si scrive dopo il cambio di stato, e solo se è riuscito.
+- **Testo del commento.** Prima: autore e messaggio di commit. Ora: “Specifica risolta dalla revisione rN del ramo X.” (con il tipo del work item), al posto del commento precedente di SVNAssist.
+- **Un solo link a revisione.** Prima: restavano i link a revisioni aggiunti a mano. Ora: ogni link a una revisione dello stesso repository viene sostituito; gli altri link restano.
+
+### Correzioni
+
+- **Il proprio commit non è più “da scaricare”.** Prima: riaprendo Visual Studio la working copy risultava indietro. Ora: conta quello che la working copy ha davvero.
+- **Stato del work item nel Log.** Prima: il testo si sovrapponeva. Ora: corretto.
+- **Revisione attuale nel Log.** Prima: era segnata anche con la scritta “sei qui”. Ora: restano la barra e il numero evidenziato.
+
 ## 0.9.0 (2026-12-01)
 
 Contenuti: rinomina e spostamento con la cronologia, file cambiato sul server, barre di modifica nell'editor, pannello più compatto.
@@ -26,15 +44,6 @@ Installazione: sostituisce la 0.8.1. Pre-release per il collaudo.
 - **Menu ⋯.** Comandi raggruppati in **SVN**, **Vista** e **Configura**. Il tema si sceglie in **Tools > Options > SVNAssist**.
 - **Tab.** Le tab compaiono solo con Azure DevOps attivo.
 - **Filtri del Log.** Si aprono con il pulsante **Filtri** e restano visibili quando un filtro è attivo.
-- **Link e Commento sul work item.** Prima: il link si decideva da una casella e dalle opzioni. Ora: accanto a **Commit** ci sono le caselle **Link** e **Commento**, sempre presenti con un work item nel messaggio e senza configurazione; partono spuntate solo se lo stato del work item risulta risolto o chiuso. Si scrive dopo il cambio di stato, e solo se è riuscito.
-- **Testo del commento.** Prima: autore e messaggio di commit. Ora: “Specifica risolta dalla revisione rN del ramo X.” (con il tipo del work item), al posto del commento precedente di SVNAssist.
-- **Un solo link a revisione.** Prima: restavano i link a revisioni aggiunti a mano. Ora: ogni link a una revisione dello stesso repository viene sostituito; gli altri link restano.
-
-### Correzioni
-
-- **Il proprio commit non è più “da scaricare”.** Prima: riaprendo Visual Studio la working copy risultava indietro. Ora: conta quello che la working copy ha davvero.
-- **Stato del work item nel Log.** Prima: il testo si sovrapponeva. Ora: corretto.
-- **Revisione attuale nel Log.** Prima: era segnata anche con la scritta “sei qui”. Ora: restano la barra e il numero evidenziato.
 
 ## 0.8.1 (2026-11-30)
 

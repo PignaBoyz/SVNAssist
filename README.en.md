@@ -57,7 +57,7 @@ You need:
 - **`svn.exe`** in the PATH (from TortoiseSVN with the command line tools, SlikSVN or CollabNet).
 - **.NET 10 runtime** (if missing, SVNAssist offers to install it).
 
-Then download **`SVNAssist.vsix`** from the [Releases page](https://github.com/PignaBoyz/SVNAssist/releases), double-click it and restart Visual Studio. If a requirement is missing, the **Prerequisites** button at the bottom of the panel turns red and guides you through fixing it.
+Then download **`SVNAssist-<version>.vsix`** from the [Releases page](https://github.com/PignaBoyz/SVNAssist/releases), double-click it and restart Visual Studio. If a requirement is missing, the **Prerequisites** button at the bottom of the panel turns red and guides you through fixing it.
 
 Every Release also contains a demo of the interface that opens in the browser.
 
