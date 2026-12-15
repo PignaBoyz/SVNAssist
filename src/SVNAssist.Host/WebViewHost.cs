@@ -277,7 +277,7 @@ namespace SVNAssist.Host
             {
                 hwnd = _web.Handle,
                 message = alt ? WM_SYSKEYDOWN : WM_KEYDOWN,
-                wParam = (UIntPtr)(uint)vk,
+                wParam = (IntPtr)vk,
                 lParam = (IntPtr)(1 | (scan << 16) | (alt ? 1 << 29 : 0)),
             };
             var hr = filter.TranslateAcceleratorEx(new[] { msg }, (uint)__VSTRANSACCELEXFLAGS.VSTAEXF_UseGlobalKBScope, 0, null,

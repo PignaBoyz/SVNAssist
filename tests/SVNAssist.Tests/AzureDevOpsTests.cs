@@ -239,6 +239,67 @@ public class AzureDevOpsTests
         Assert.Equal(string.Empty, s.Saved[SettingDefinitions.AzPat]);
     }
 
+    private static FakeAzureHandler HealthyAccount() => new FakeAzureHandler()
+        .On(HttpMethod.Get, "connectionData", """{"authenticatedUser":{"providerDisplayName":"Mario","descriptor":"aad.x"}}""")
+        .On(HttpMethod.Get, "profile/profiles/me", """{"id":"1","displayName":"Mario"}""")
+        .On(HttpMethod.Get, "/accounts?", """{"value":[{"accountName":"azienda"}]}""")
+        .On(HttpMethod.Get, "_apis/projects?", """{"value":[{"name":"IDC"}]}""")
+        .On(HttpMethod.Get, "_apis/projects/IDC", "{}")
+        .On(HttpMethod.Post, "wiql", """{"workItems":[]}""")
+        .On(HttpMethod.Post, "workitemsbatch", """{"value":[]}""");
+
+    private static StubSettings Configured()
+    {
+        var s = new StubSettings();
+        foreach (var (k, v) in new[] { (SettingDefinitions.AzEnabled, "false"), (SettingDefinitions.AzOrg, "https://dev.azure.com/azienda"), (SettingDefinitions.AzProject, "IDC"), (SettingDefinitions.AzPat, "pat") })
+            s.Saved[k] = v;
+        return s;
+    }
+
+    [Fact]
+    public async Task Procedura_ConAccessoOrganizzazioneProgettoELetturaAPosto_AccendeDaSola()
+    {
+        var s = Configured();
+        var store = new AzureStore(s, new HttpClient(HealthyAccount()));
+
+        await store.OpenWizardAsync(Ct);   // tutto gia' compilato: i controlli partono da soli, senza Verifica
+
+        Assert.Equal("true", s.Saved[SettingDefinitions.AzEnabled]);
+        var snap = store.GetSnapshot();
+        Assert.True(snap.Ready);
+        Assert.All(snap.Wizard!.Checks.Where(c => c.Id != "write"), c => Assert.True(c.Ok));
+        Assert.DoesNotContain(snap.Wizard.Checks, c => c.Ok is null);   // nessun controllo resta "in corso" per sempre
+    }
+
+    [Fact]
+    public async Task Procedura_SpentaApposta_LaVerificaNonLaRiaccende()
+    {
+        var s = Configured();
+        var store = new AzureStore(s, new HttpClient(HealthyAccount()));
+        await store.OpenWizardAsync(Ct);
+        Assert.Equal("true", s.Saved[SettingDefinitions.AzEnabled]);
+
+        await store.SetOptionAsync(SettingDefinitions.AzEnabled, false, Ct);
+        await store.CheckAsync("https://dev.azure.com/azienda", "IDC", "", "pat", "", "", Ct);
+
+        Assert.Equal("false", s.Saved[SettingDefinitions.AzEnabled]);
+    }
+
+    [Fact]
+    public async Task Procedura_ControlloNonRaggiunto_DiceCheCosaFare()
+    {
+        var s = Configured();
+        var h = new FakeAzureHandler().On(HttpMethod.Get, "connectionData", "{}", HttpStatusCode.Unauthorized);
+        var store = new AzureStore(s, new HttpClient(h));
+
+        await store.OpenWizardAsync(Ct);
+
+        var checks = store.GetSnapshot().Wizard!.Checks;
+        Assert.False(checks.Single(c => c.Id == "org").Ok);
+        Assert.All(checks.Where(c => c.Id != "org"), c => { Assert.False(c.Ok); Assert.Contains("prima", c.Detail); });
+        Assert.Equal("false", s.Saved[SettingDefinitions.AzEnabled]);
+    }
+
     [Fact]
     public async Task Link_MetteLIntestazione_EPreparaGliStatiConLaStrada()
     {
