@@ -430,8 +430,11 @@ internal sealed class FakeSvnService : ISvnService
             throw new InvalidOperationException(SwitchError);
         }
         Switched.Add((workingCopyPath, url));
-        return Task.FromResult(new UpdateResult(9, []));
+        return Task.FromResult(new UpdateResult(9, [], SwitchDeleted));
     }
+
+    /// <summary>Percorsi "D" che lo switch finto riporta (cartelle tolte dal nuovo ramo).</summary>
+    public List<string> SwitchDeleted { get; } = [];
 
     public List<(string Source, string Dest, string Message, long? Rev)> Copies { get; } = [];
     public string? CopyError { get; set; }

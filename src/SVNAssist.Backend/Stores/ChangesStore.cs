@@ -2981,6 +2981,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                 : $"{done}.") + " " + Loc.T("Se Visual Studio lo chiede, ricarica la solution."));
             Progress.Done(true, result.ConflictedPaths.Count > 0 ? Loc.T("{0}: completato con {1} conflitti.", done, result.ConflictedPaths.Count) : $"{done}.", result.ConflictedPaths.Count);
             await RevealConflictsAsync(result.ConflictedPaths.Count, ct);
+            await OfferOrphanCleanupAsync(wc, result, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested && Progress.IsCancelling && (ex is OperationCanceledException || !started))
         {
@@ -3023,6 +3024,40 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
             }
 
             Progress.Done(false, _statusMessage);
+        }
+    }
+
+    /// <summary>
+    /// Dopo lo switch: cartelle che il nuovo ramo non ha piu' ma che sono rimaste sul disco (dentro hanno file che svn non gestisce).
+    /// Si mostra la gerarchia e si chiede; si cancella solo se l'utente conferma. Quelle con un conflitto non si toccano.
+    /// Un errore qui non deve far fallire uno switch gia' riuscito.
+    /// </summary>
+    private async Task OfferOrphanCleanupAsync(string wc, UpdateResult result, CancellationToken ct)
+    {
+        try
+        {
+            var orphans = OrphanFolders.Find(wc, result.DeletedPaths ?? [], result.ConflictedPaths);
+            if (orphans.Count == 0)
+                return;
+
+            var tree = OrphanFolders.Render(orphans);
+            BackendLog.Info($"Switch: {orphans.Count} cartelle rimaste sul disco ma non piu' nel nuovo ramo.");
+            var message = Loc.T("Dopo lo switch sono rimaste {0} cartelle che nel nuovo ramo non esistono più. Dentro hanno file che Subversion non gestisce (es. bin, obj, file locali), per questo non le ha tolte.\n\n{1}\n\nLe elimino? Se contengono qualcosa che ti serve, scegli \"Tienile\".", orphans.Count, tree);
+            if (!await _dialogs.AskAsync(message, Loc.T("Elimina"), Loc.T("Tienile"), ct))
+            {
+                SetStatus(Loc.T("{0} cartelle non più nel ramo sono rimaste sul disco: puoi toglierle a mano.", orphans.Count));
+                return;
+            }
+
+            var (deleted, failed) = OrphanFolders.Delete(wc, orphans);
+            SetStatus(failed.Count == 0
+                ? Loc.T("Eliminate {0} cartelle rimaste dopo lo switch.", deleted)
+                : Loc.T("Eliminate {0} cartelle; non sono riuscito con: {1}. Probabilmente qualcosa le tiene aperte (es. la solution o un build).", deleted, string.Join(", ", failed)));
+            await RefreshAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            BackendLog.Warn("Pulizia cartelle dopo lo switch non riuscita: " + ex.Message);
         }
     }
 
