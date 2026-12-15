@@ -66,10 +66,10 @@ namespace SVNAssist.Host
         private readonly ISettingsManager _unified;
         private readonly WritableSettingsStore _store;
 
-        // Valori scritti dal pannello (es. progetto Azure) e non ancora riletti uguali da Unified Settings: al ritorno su VS
-        // (ReadInto) un valore vecchio ancora presente li cancellerebbe, e il progetto "non si salva".
-        private static readonly TimeSpan PendingMaxAge = TimeSpan.FromMinutes(2);
-        private readonly Dictionary<string, (string Value, DateTime At)> _pending = new Dictionary<string, (string, DateTime)>();
+        // Ultimo valore letto da Unified Settings per ogni chiave. Un valore si applica alle opzioni in memoria solo se e' diverso
+        // dall'ultimo letto, cioe' se l'ha cambiato davvero l'utente in Tools > Options. Cosi' un valore scritto dal pannello
+        // (es. il progetto Azure) che Unified Settings non ha ancora (o non ha accettato) non viene mai cancellato dal ritorno su VS.
+        private readonly Dictionary<string, string> _lastRead = new Dictionary<string, string>();
 
         private UnifiedOptions(ISettingsManager unified, WritableSettingsStore store)
         {
@@ -147,12 +147,8 @@ namespace SVNAssist.Host
                     continue;
                 }
 
-                if (_pending.TryGetValue(m.Key, out var p))
-                {
-                    if (string.Equals(p.Value, value, StringComparison.OrdinalIgnoreCase) || DateTime.UtcNow - p.At > PendingMaxAge) _pending.Remove(m.Key);
-                    else continue;   // Unified Settings ha ancora il valore di prima: vale quello appena scritto dal pannello
-                }
-
+                if (_lastRead.TryGetValue(m.Key, out var prev) && string.Equals(prev, value, StringComparison.Ordinal)) continue;   // Unified Settings non e' cambiato: vale la memoria
+                _lastRead[m.Key] = value;
                 o.TrySet(m.Key, value);
             }
             // Confronto tra valori normalizzati: un modello vuoto o uno spazio in piu' non sono una modifica.
@@ -167,7 +163,6 @@ namespace SVNAssist.Host
             if (m.Key == null) return; // chiave non in Unified Settings (es. segreti): resta solo in SvnAssistOptions
             try
             {
-                _pending[key] = (value ?? "", DateTime.UtcNow);
                 var writer = _unified.GetWriter("SVNAssist");
                 var outcome = Enqueue(writer, m, value);
                 if (outcome == SettingChangeOutcome.PendingCommit || outcome == SettingChangeOutcome.PendingCommitWithoutValidation)

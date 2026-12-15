@@ -52,6 +52,14 @@ test('procedura Azure: progetto, token e client id si salvano e si verificano da
   assert.match(js, /A\.autoRecheck\(root, getState\)/, 'ricontrollo al ritorno nella finestra: niente riavvii dopo az login');
 });
 
+test('procedura Azure: il ricontrollo automatico vale solo mentre si aspetta un accesso o un\'installazione', () => {
+  assert.equal(A.waiting(null), false);
+  assert.equal(A.waiting({ auth: 'cli', who: '', checks: [] }), true);
+  assert.equal(A.waiting({ auth: 'cli', who: 'Mario', checks: [{ ok: false, fix: { action: '' } }] }), false);   // scrittura negata: non si ripete all'infinito
+  assert.equal(A.waiting({ auth: 'pat', who: '', checks: [{ ok: false, fix: { action: 'patpage' } }] }), false);
+  assert.equal(A.waiting({ auth: 'sso', who: '', checks: [{ ok: false, fix: { action: 'signin' } }] }), true);
+});
+
 test('procedura Azure: il ridisegno non rimette nei campi il vecchio testo (il progetto scelto dal backend non si perde)', () => {
   const js = read('src/SVNAssist.UI.Web/js/azure.js');
   assert.match(js, /i\.dataset\.dirty === '1' \|\| i === document\.activeElement/);

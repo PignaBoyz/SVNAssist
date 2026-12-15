@@ -431,6 +431,8 @@
     "Invio sceglie, Esc chiude": "Enter picks, Esc closes",
     "In corso": "In progress",
     "Da fare": "To do",
+    "Azure CLI non è installato.": "Azure CLI is not installed.",
+    "Azure CLI è installato: manca l'accesso.": "Azure CLI is installed: sign-in is missing.",
     "Un momento…": "One moment…",
     "Operazione in corso": "Operation in progress",
     "Leggo organizzazioni e progetti dal tuo account Azure DevOps…": "Reading organizations and projects from your Azure DevOps account…",

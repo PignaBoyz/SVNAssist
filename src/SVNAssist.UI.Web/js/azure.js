@@ -115,6 +115,16 @@
   };
   const dl = (id, list) => list && list.length ? `<datalist id="${id}">${list.map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : '';
 
+  /** Azure CLI: dice a che punto si e' (non installato / installato ma senza accesso) e mostra solo il pulsante che serve. */
+  A.cliHTML = z => {
+    const oc = (z.checks || []).find(c => c.id === 'org'), act = oc && oc.ok === false && oc.fix ? oc.fix.action : '';
+    const st = act === 'install' ? t('Azure CLI non è installato.') : act === 'login' ? t('Azure CLI è installato: manca l\'accesso.') : '';
+    return `<div class="pb">${st ? `<span class="small"><b>${esc(st)}</b></span>` : ''}` +
+      (act === 'login' ? '' : U.btn('btn sm', t('Installa Azure CLI'), null, 'azRun', { what: 'install' }, t('winget install Microsoft.AzureCLI in una console'))) +
+      (act === 'install' ? '' : U.btn('btn sm', t('Accedi (az login)'), null, 'azRun', { what: 'login' }, t('Apre il browser per l\'accesso con l\'account aziendale'))) +
+      U.btn('btn sm ghost', t('Ho fatto, ricarica'), 'refresh', 'azDiscover', { org: z.org, auth: 'cli', clientId: z.clientId, tenant: z.tenant }, t('Rilegge accesso, organizzazioni e progetti')) + `</div>`;
+  };
+
   /** Procedura guidata: organizzazione, progetto, token; "Verifica" fa i controlli; poi si attiva. */
   A.wizardHTML = az => {
     const z = az && az.wizard;
@@ -129,7 +139,7 @@
        ['sso', t('Account Windows (accesso automatico)'), t('Accesso di Windows con l\'account aziendale. Serve il client id di un\'app Entra ID dal vostro IT.')],
        ['pat', t('Token PAT personale'), t('Token creato a mano in Azure DevOps, con scadenza.')]]
         .map(([v, l, d]) => `<label class="az-o"><input type="radio" name="az-auth" value="${v}"${A.auth(z) === v ? ' checked' : ''}> <span><b>${esc(l)}</b><br><span class="muted small">${esc(d)}</span></span></label>`).join('') + `</div>` +
-      (A.auth(z) === 'cli' && !z.who ? `<div class="pb">${U.btn('btn sm', t('Installa Azure CLI'), null, 'azRun', { what: 'install' }, t('winget install Microsoft.AzureCLI in una console'))}${U.btn('btn sm', t('Accedi (az login)'), null, 'azRun', { what: 'login' }, t('Apre il browser per l\'accesso con l\'account aziendale'))}${U.btn('btn sm ghost', t('Ho fatto, ricarica'), 'refresh', 'azDiscover', { org: z.org, auth: 'cli', clientId: z.clientId, tenant: z.tenant }, t('Rilegge accesso, organizzazioni e progetti'))}</div>` : '') +
+      (A.auth(z) === 'cli' && !z.who ? A.cliHTML(z) : '') +
       (A.auth(z) === 'sso' ? `<label for="az-cid">${t('Client id app Entra ID')}</label><input id="az-cid" type="text" spellcheck="false" autocomplete="off" value="${esc(z.clientId)}">` +
         `<label for="az-ten">${t('Tenant (facoltativo)')}</label><input id="az-ten" type="text" spellcheck="false" autocomplete="off" placeholder="organizations" value="${esc(z.tenant)}">` +
         `<div class="pb"><button type="button" class="btn sm" data-az-signin ${z.busy ? 'disabled' : ''}>${t('Accedi')}</button></div>` : '') +
@@ -226,17 +236,22 @@
     const pat = root.querySelector('#az-pat'); if (pat) pat.value = '';
   };
 
-  /** Dopo aver installato Azure CLI o fatto az login (in console o nel browser) basta tornare qui: ricontrolla da solo, senza riavvii. */
+  /** Si sta aspettando qualcosa di esterno alla finestra (installazione di Azure CLI, az login nel browser, finestra di Windows). */
+  A.waiting = z => !!z && ((A.auth(z) === 'cli' && !z.who) || (z.checks || []).some(c => c.ok === false && c.fix && ['install', 'login', 'signin'].includes(c.fix.action)));
+
+  /** Dopo aver installato Azure CLI o fatto az login basta tornare qui: rilegge l'account da solo, senza riavvii e senza Verifica.
+      Solo finche' si aspetta (poi si ferma), mai mentre si scrive in un campo, e senza salvare di nuovo i campi: solo la lettura dell'account. */
   A.autoRecheck = (root, getState) => {
     let last = 0;
     const idle = () => {
       const z = (getState().azure || {}).wizard;
-      if (!z || z.busy || document.hidden || Date.now() - last < 4000) return;
-      if (!(root.querySelector('#az-org') || { value: '' }).value.trim() || (z.checks.length && z.checks.every(c => c.ok === true))) return;
-      last = Date.now(); A.check(root, getState);
+      if (!z || z.busy || !A.waiting(z) || (typeof document !== 'undefined' && document.hidden) || Date.now() - last < 4000) return;
+      const typing = root.querySelector('#azw [data-dirty="1"]') || (typeof document !== 'undefined' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#azw') && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName));
+      if (typing) return;
+      last = Date.now(); A.discover(root, getState);
     };
     if (w.addEventListener) w.addEventListener('focus', idle);
-    if (typeof w.setInterval === 'function') w.setInterval(() => { const z = (getState().azure || {}).wizard; if (z && A.auth(z) === 'cli') idle(); }, 8000);
+    if (typeof w.setInterval === 'function') w.setInterval(idle, 6000);
   };
 
   A.bnum = () => { const i = document.getElementById('azp-id'), v = i ? i.value.trim().replace(/^#/, '') : ''; if (/^\d{1,9}$/.test(v)) U.bridge.send('azBranchSet', { role: 'workitem', id: +v }); };
