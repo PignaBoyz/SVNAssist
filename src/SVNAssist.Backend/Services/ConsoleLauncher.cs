@@ -83,6 +83,7 @@ internal static class ConsoleLauncher
     {
         try
         {
+            SVNAssist.Rpc.PathRefresh.Refresh();   // la console eredita il PATH: dopo un'installazione deve conoscere il programma nuovo (az, gh, claude)
             var (file, args) = Build(command, claudeExePath);
             using var process = Process.Start(new ProcessStartInfo
             {

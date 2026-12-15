@@ -106,7 +106,13 @@
     const cmd = f.command ? `<div class="az-cmd"><code>PS&gt; ${esc(f.command)}</code><button type="button" class="ib" data-az-copy="${esc(f.command)}" title="${esc(t('Copia il comando'))}" aria-label="${esc(t('Copia il comando'))}">${U.icon('copy')}</button></div>` : '';
     return `<div class="az-fix"><div class="small"><b>${t('Come sistemare')}:</b> ${esc(f.text)}</div>${cmd}${act ? `<div class="pb">${act}</div>` : ''}${!f.action ? `<div class="muted small">${t('Non si sistema da qui: serve qualcuno con i permessi.')}</div>` : ''}</div>`;
   };
-  const checkRow = c => `<div class="pi ${c.ok === true ? 'ok' : c.ok === false ? 'ko' : ''}"><span class="pm">${c.ok == null ? '<span class="spin"></span>' : U.icon(c.ok ? 'check' : 'x')}<span class="sr">${c.ok === true ? t('A posto') : c.ok === false ? t('Da sistemare') : t('In corso')}</span></span><div class="pt"><b>${esc(c.label)}</b><div class="muted small">${esc(c.detail || '')}</div>${c.ok === false ? A.fixHTML(c.fix) : ''}</div></div>`;
+  /** Un controllo: in corso (rotella, solo mentre la procedura lavora), da fare (puntino neutro: non ancora verificato), a posto, da sistemare. */
+  const checkRow = (c, busy) => {
+    const st = c.ok === true ? 'ok' : c.ok === false ? 'ko' : busy ? 'run' : 'todo';
+    const txt = { ok: t('A posto'), ko: t('Da sistemare'), run: t('In corso'), todo: t('Da fare') }[st];
+    const mark = st === 'run' ? '<span class="spin"></span>' : st === 'todo' ? '<span class="az-dot"></span>' : U.icon(st === 'ok' ? 'check' : 'x');
+    return `<div class="pi ${st}"><span class="pm">${mark}<span class="sr">${txt}</span></span><div class="pt"><b>${esc(c.label)}</b><div class="muted small">${esc(c.detail || '')}</div>${c.ok === false ? A.fixHTML(c.fix) : ''}</div></div>`;
+  };
   const dl = (id, list) => list && list.length ? `<datalist id="${id}">${list.map(v => `<option value="${esc(v)}">`).join('')}</datalist>` : '';
 
   /** Procedura guidata: organizzazione, progetto, token; "Verifica" fa i controlli; poi si attiva. */
@@ -114,7 +120,7 @@
     const z = az && az.wizard;
     if (!z) return '';
     return `<div class="wiz-scrim"><div class="wiz az-wiz" role="dialog" aria-modal="true" aria-labelledby="az-t"><div class="wiz-h"><h3 id="az-t" tabindex="-1">${t('Collega Azure DevOps')}</h3><span class="fill"></span>${U.btn('ib', '', 'x', 'azWizardClose', null, t('Chiudi (Esc)'))}</div>` +
-      `<div class="wiz-b"><p class="muted">${t('Facoltativo: collega i commit ai work item. Il messaggio resta leggibile anche senza estensione. Se non lo configuri resta spento.')}</p>` +
+      `<div class="wiz-b"><p class="muted">${t('Facoltativo: collega i commit ai work item. Il messaggio resta leggibile anche senza estensione. Si salva e si verifica da solo: appena organizzazione, progetto e accesso sono a posto l\'integrazione si attiva.')}</p>` +
       (z.who ? `<div class="small"><span class="chip ok">${U.icon('check')} ${esc(t('Accesso come {0}', z.who))}</span></div>` : '') +
       `<label for="az-org">${t('Organizzazione')}</label><input id="az-org" type="text" list="az-orgs" spellcheck="false" autocomplete="off" placeholder="${esc((z.orgs || []).length ? t('Scegli dalla tendina') : 'https://dev.azure.com/azienda')}" value="${esc(z.org)}">${dl('az-orgs', z.orgs)}` +
       `<label for="az-proj">${t('Progetto')}</label><input id="az-proj" type="text" list="az-projs" spellcheck="false" autocomplete="off" placeholder="${esc((z.projects || []).length ? t('Scegli dalla tendina') : '')}" value="${esc(z.project)}">${dl('az-projs', z.projects)}` +
@@ -130,15 +136,18 @@
       (A.auth(z) === 'pat' ? `<label for="az-pat">${t('Token PAT personale')}</label><input id="az-pat" type="password" autocomplete="off" placeholder="${esc(z.hasPat ? t('Salvato (lascia vuoto per tenerlo)') : t('Incolla il token'))}">` +
         `<div class="muted small">${t('Permesso: Work Items (Read & write). Salvato cifrato in Windows, mai in chiaro.')} <button type="button" class="lnk" data-az-patpage>${t('Crea un token in Azure DevOps')}</button>${z.hasPat ? ` <button type="button" class="lnk" data-az-clearpat>${t('Cancella token')}</button>` : ''}</div>` : '') +
       (z.feedback ? `<div class="small fb" role="status">${esc(z.feedback)}</div>` : '') +
-      (z.checks.length ? `<div class="az-checks">${z.checks.map(checkRow).join('')}</div>` : '') +
+      (z.checks.length ? `<div class="az-checks">${z.checks.map(c => checkRow(c, z.busy)).join('')}</div>` : '') +
       `</div>` +
       `<div class="wiz-f"><button type="button" class="btn" data-az-check ${z.busy ? 'disabled' : ''}>${z.busy ? '<span class="spin"></span>' : U.icon('refresh')}<span>${t('Verifica')}</span></button><span class="fill"></span>` +
       (z.enabled
         ? `<span class="chip ok">${t('Attiva')}</span>${U.btn('btn ghost', t('Disattiva'), null, 'azOption', { key: 'azEnabled', on: false }, t('Spegne l\'integrazione: nessuna chiamata ad Azure'))}`
         : U.btn('btn primary', t('Attiva integrazione'), 'check', 'azOption', { key: 'azEnabled', on: true }, z.canEnable ? t('Organizzazione, token, progetto e lettura verificati') : t('Prima premi Verifica: servono organizzazione, token, progetto e lettura a posto'), z.canEnable && !z.busy ? '' : 'disabled')) +
       U.btn(z.enabled ? 'btn primary' : 'btn', t('Fatto'), 'check', 'azWizardClose', null, t('Chiude la procedura: le impostazioni sono già salvate')) +
-      `</div></div></div>`;
+      `</div>${z.busy ? A.blockHTML(z) : ''}</div></div>`;
   };
+
+  /** Messaggio al centro che blocca l'uso mentre si leggono accesso, organizzazioni e progetti (progress indeterminata). */
+  A.blockHTML = z => `<div class="az-block" role="alertdialog" aria-modal="true" aria-busy="true" aria-labelledby="az-bt"><div class="az-bbox"><b id="az-bt">${t('Un momento…')}</b><div class="az-prog" role="progressbar" aria-label="${esc(t('Operazione in corso'))}"></div><div class="muted small" aria-live="polite">${esc(z.feedback || t('Leggo organizzazioni e progetti dal tuo account Azure DevOps…'))}</div></div></div>`;
 
   /** Invio nella casella o nel messaggio: l'id da collegare (0 = niente). Con un numero scritto l'elenco puo' essere ancora quello
       di prima: la voce evidenziata vale solo se concorda col numero (da 4 cifre in su: uguale, o scelta con le frecce). */
@@ -152,6 +161,7 @@
   /** Eventi della vista Changes. getState() = snapshot corrente; msg() = textarea del messaggio; flush() = manda subito il testo in attesa. */
   A.wire = (root, getState, msg, flush) => {
     const send = U.bridge.send;
+    A.autoRecheck(root, getState);
     let boxTimer = 0;
     const link = id => { clearTimeout(boxTimer); flush(); A.sel = 0; send('azLink', { id: +id, text: msg().value }); };
     const find = () => { const i = root.querySelector('#az-id'); const v = i ? i.value.trim().replace(/^#/, '') : ''; if (/^\d{1,9}$/.test(v)) { i.value = ''; link(v); } };
@@ -161,12 +171,7 @@
       const u = e.target.closest('[data-az-unlink]'); if (u) { flush(); send('azUnlink', { id: +u.dataset.azUnlink, text: msg().value }); return; }
       const p = e.target.closest('[data-az-pick]'); if (p) { link(p.dataset.azPick); msg().focus(); return; }
       const clear = !!e.target.closest('[data-az-clearpat]');
-      if (clear || e.target.closest('[data-az-check]')) {
-        const v = id => (root.querySelector(id) || { value: '' }).value, z = (getState().azure || {}).wizard;
-        send('azCheck', { org: v('#az-org'), project: v('#az-proj'), pat: clear ? '__clear__' : v('#az-pat'), auth: A.auth(z), clientId: z && A.auth(z) === 'sso' ? v('#az-cid') : (z ? z.clientId : ''), tenant: z && A.auth(z) === 'sso' ? v('#az-ten') : (z ? z.tenant : '') });
-        const pat = root.querySelector('#az-pat'); if (pat) pat.value = '';
-        return;
-      }
+      if (clear || e.target.closest('[data-az-check]')) { A.check(root, getState, clear); return; }
       if (e.target.closest('[data-az-mc]')) { flush(); send('azMergeClose', { text: msg().value }); return; }
       const bs = e.target.closest('[data-az-bset]'); if (bs) { send('azBranchSet', { role: 'workitem', id: +bs.dataset.azBset }); return; }
       if (e.target.closest('[data-az-bnum]')) { A.bnum(); return; }
@@ -181,17 +186,20 @@
     });
     const boxSuggest = () => { clearTimeout(boxTimer); boxTimer = setTimeout(() => { const i = root.querySelector('#az-id'); if (i) { A.sel = 0; send('azBoxSuggest', { query: i.value }); } }, 150); };
     root.addEventListener('input', e => {
+      if (e.target.closest && e.target.closest('#azw') && e.target.matches('input[type=text],input[type=password]')) e.target.dataset.dirty = '1';
       if (e.target.id === 'az-id') { A.sel = 0; boxSuggest(); }
       // mentre si cerca il work item il testo parte subito: il backend mette l'intestazione sul testo di adesso
       else if (e.target === msg() && ((getState() || {}).azure || {}).busy) { flush(); send('setCommitText', { text: e.target.value }); }
     });
     root.addEventListener('focusin', e => { if (e.target.id === 'az-id' && !A.refocus) boxSuggest(); });
     root.addEventListener('change', e => {
+      if (e.target.dataset && e.target.closest && e.target.closest('#azw')) e.target.dataset.dirty = '';   // inviato al backend: da ora vale il suo valore
       if (e.target.id === 'az-state') send('azState', { state: e.target.value });
       else if (e.target.id === 'az-linkrev') send('azLinkRev', { on: e.target.checked });
       else if (e.target.id === 'az-comment') send('azComment', { on: e.target.checked });
       else if (e.target.name === 'az-auth') { A.authPick = e.target.value; A.render(root, getState().azure); A.discover(root, getState); }
       else if (e.target.id === 'az-org') A.discover(root, getState);
+      else if (['az-proj', 'az-pat', 'az-cid', 'az-ten'].includes(e.target.id)) A.check(root, getState);   // salva e verifica da solo: niente pulsante da ricordare
       else if (e.target.dataset && e.target.dataset.azOpt) send('azOption', { key: e.target.dataset.azOpt, on: e.target.checked });
     });
     root.addEventListener('keydown', e => {
@@ -208,6 +216,27 @@
       else if (e.key === 'Enter' && !inBox && !e.ctrlKey && !e.metaKey) { const m = /(?:^|\s)#(\d{1,9})$/.exec(msg().value); if (m) { e.preventDefault(); link(A.enterId(az.suggest, A.sel, m[1])); } }
       else if (e.key === 'Escape') { e.preventDefault(); A.sel = 0; send('azSuggestClose'); }
     }, true);
+  };
+
+  /** Salva i campi della procedura e rifa' i controlli (pulsante Verifica, campo cambiato, ritorno nella finestra). */
+  A.check = (root, getState, clearPat) => {
+    const v = id => (root.querySelector(id) || { value: '' }).value, z = (getState().azure || {}).wizard;
+    if (!z) return;
+    U.bridge.send('azCheck', { org: v('#az-org'), project: v('#az-proj'), pat: clearPat ? '__clear__' : v('#az-pat'), auth: A.auth(z), clientId: A.auth(z) === 'sso' ? v('#az-cid') : z.clientId, tenant: A.auth(z) === 'sso' ? v('#az-ten') : z.tenant });
+    const pat = root.querySelector('#az-pat'); if (pat) pat.value = '';
+  };
+
+  /** Dopo aver installato Azure CLI o fatto az login (in console o nel browser) basta tornare qui: ricontrolla da solo, senza riavvii. */
+  A.autoRecheck = (root, getState) => {
+    let last = 0;
+    const idle = () => {
+      const z = (getState().azure || {}).wizard;
+      if (!z || z.busy || document.hidden || Date.now() - last < 4000) return;
+      if (!(root.querySelector('#az-org') || { value: '' }).value.trim() || (z.checks.length && z.checks.every(c => c.ok === true))) return;
+      last = Date.now(); A.check(root, getState);
+    };
+    if (w.addEventListener) w.addEventListener('focus', idle);
+    if (typeof w.setInterval === 'function') w.setInterval(() => { const z = (getState().azure || {}).wizard; if (z && A.auth(z) === 'cli') idle(); }, 8000);
   };
 
   A.bnum = () => { const i = document.getElementById('azp-id'), v = i ? i.value.trim().replace(/^#/, '') : ''; if (/^\d{1,9}$/.test(v)) U.bridge.send('azBranchSet', { role: 'workitem', id: +v }); };
@@ -241,9 +270,11 @@
     if (sug) { if (!(az && az.suggest && az.suggest.length)) A.sel = 0; U.setHTML(sug, A.suggestHTML(az)); }
     if (wiz) {
       const typed = 'input[type=text],input[type=password]';   // anche il token incollato sopravvive al ridisegno
-      const keep = {}; wiz.querySelectorAll(typed).forEach(i => { keep[i.id] = i.value; });
+      // Si tiene solo cio' che l'utente sta scrivendo (campo modificato e non ancora inviato, o col cursore dentro):
+      // gli altri campi seguono il backend, che puo' aver scelto da solo organizzazione e progetto.
+      const keep = {}; wiz.querySelectorAll(typed).forEach(i => { if (i.dataset.dirty === '1' || i === document.activeElement) keep[i.id] = i.value; });
       const was = !!wiz.__open, open = !!(az && az.wizard);
-      if (U.setHTML(wiz, A.wizardHTML(az)) && was) wiz.querySelectorAll(typed).forEach(i => { if (keep[i.id] != null) i.value = keep[i.id]; });
+      if (U.setHTML(wiz, A.wizardHTML(az)) && was) wiz.querySelectorAll(typed).forEach(i => { if (keep[i.id] != null) { i.value = keep[i.id]; i.dataset.dirty = '1'; } });
       if (open && !was) { A.authPick = null; U.setHTML(wiz, A.wizardHTML(az)); const h = wiz.querySelector('#az-org'); if (h) h.focus(); }
       wiz.__open = open;
     }

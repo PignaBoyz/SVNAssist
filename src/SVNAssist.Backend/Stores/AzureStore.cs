@@ -93,6 +93,7 @@ internal sealed class AzureStore
     private (int Id, string From, string Into)? _mergeClose;
 
     private bool _wizOpen, _wizBusy, _autoWizard;
+    private bool _userDisabled;          // l'utente ha spento l'integrazione nella procedura: la verifica non la riaccende
     private IReadOnlyList<AzCheckDto> _checks = [];
     private AzureSettings _wizSettings = AzureSettings.Off;
     private bool? _linkRev, _comment;    // scelta a mano per il prossimo commit (null = automatico: stato consegnato o chiuso)
@@ -785,8 +786,9 @@ internal sealed class AzureStore
     internal async Task OpenWizardAsync(CancellationToken ct)
     {
         ForgetAccess();
+        var loading = Loc.T("Leggo organizzazioni e progetti dal tuo account Azure DevOps…");
         var s = await SettingsAsync(ct);
-        lock (_lock) { _wizOpen = true; _wizSettings = s; _checks = []; _wizBusy = true; _wizFeedback = string.Empty; _orgs = []; _projects = []; _who = string.Empty; }
+        lock (_lock) { _wizOpen = true; _wizSettings = s; _checks = []; _wizBusy = true; _wizFeedback = loading; _orgs = []; _projects = []; _who = string.Empty; _userDisabled = false; }
         Notify();
         try
         {
@@ -795,11 +797,14 @@ internal sealed class AzureStore
                 await _settings.SetSettingAsync(SettingDefinitions.AzAuth, "cli", ct);
             else
                 await DiscoverAsync(s, quiet: true, ct);
+            // Gia' tutto compilato (riapertura, accesso fatto, un solo progetto): i controlli partono da soli.
+            if ((await SettingsAsync(ct)).Configured)
+                await RunChecksAsync(ct);
         }
         finally
         {
             var now = await SettingsAsync(ct);
-            lock (_lock) { _wizSettings = now; _wizBusy = false; }
+            lock (_lock) { _wizSettings = now; _wizBusy = false; if (_wizFeedback == loading) _wizFeedback = string.Empty; }
             Notify();
         }
     }
@@ -815,7 +820,12 @@ internal sealed class AzureStore
         var s = await SettingsAsync(ct);
         lock (_lock) { _wizSettings = s; _wizBusy = true; }
         Notify();
-        try { await DiscoverAsync(s, quiet: false, ct); }
+        try
+        {
+            await DiscoverAsync(s, quiet: false, ct);
+            if ((await SettingsAsync(ct)).Configured)
+                await RunChecksAsync(ct);
+        }
         finally
         {
             var now = await SettingsAsync(ct);
@@ -1034,6 +1044,8 @@ internal sealed class AzureStore
             }
             catch (AzureDevOpsException ex) { Fail("read", ex); return; }
 
+            await AutoEnableAsync(s, ct);   // accesso, organizzazione, progetto e lettura a posto: l'integrazione si accende da sola
+
             if (mine.Count == 0)
             {
                 Set("write", false, Loc.T("Non verificabile ora: nessun work item assegnato a te. Si vedrà al primo commit collegato."));
@@ -1045,14 +1057,34 @@ internal sealed class AzureStore
         }
         finally
         {
-            lock (_lock) _wizBusy = false;
+            lock (_lock)
+            {
+                // Un controllo non raggiunto (uno prima e' fallito) non resta "in corso": si dice perche'.
+                _checks = _checks.Select(c => c.Ok is null ? c with { Ok = false, Detail = Loc.T("Non ancora verificabile: sistema prima il punto sopra.") } : c).ToList();
+                _wizBusy = false;
+            }
             Notify();
         }
+    }
+
+    /// <summary>Con la procedura aperta e la lettura dei work item riuscita accende l'integrazione (se l'utente non l'ha spenta apposta).</summary>
+    private async Task AutoEnableAsync(AzureSettings s, CancellationToken ct)
+    {
+        bool go;
+        lock (_lock) go = _wizOpen && !s.Enabled && !_userDisabled;
+        if (!go)
+            return;
+        await _settings.SetSettingAsync(SettingDefinitions.AzEnabled, "true", ct);
+        var now = await SettingsAsync(ct);
+        lock (_lock) { _wizSettings = now; _wizFeedback = Loc.T("Integrazione Azure DevOps attivata."); }
+        await RefreshReadyAsync(ct);
     }
 
     /// <summary>Attiva/disattiva l'integrazione o una sua opzione (chiavi <see cref="SettingDefinitions"/>.Az*).</summary>
     internal async Task SetOptionAsync(string key, bool on, CancellationToken ct)
     {
+        if (key == SettingDefinitions.AzEnabled)
+            lock (_lock) _userDisabled = !on;
         await _settings.SetSettingAsync(key, on ? "true" : "false", ct);
         var s = await SettingsAsync(ct);
         lock (_lock) _wizSettings = s;

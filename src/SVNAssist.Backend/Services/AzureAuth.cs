@@ -130,6 +130,7 @@ internal sealed class AzureTokens(Func<Task<long>>? windowHandle = null,
 
     private static async Task<(string Token, DateTimeOffset Expires)> FetchCliTokenAsync(CancellationToken ct)
     {
+        SVNAssist.Rpc.PathRefresh.Refresh();   // az installato dopo l'avvio di VS: il suo percorso e' nel registro, non nel PATH di questo processo
         var psi = new ProcessStartInfo("cmd.exe", $"/d /c az account get-access-token --resource {Resource} -o json");
         var (exit, output, error) = await RunCliAsync(psi, TimeSpan.FromSeconds(60), ct);
         if (exit != 0)
