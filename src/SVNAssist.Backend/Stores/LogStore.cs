@@ -177,6 +177,8 @@ internal sealed class LogStore : ViewStore
 
         lock (_lock)
             _solutionRoot = root;
+        if (_changes?.SolutionReloading == true)
+            return;   // switch con la solution chiusa apposta: la working copy resta quella
         if (_initialized)
             await ApplyAutoDetectedWorkingCopyAsync(root, ct);
     }

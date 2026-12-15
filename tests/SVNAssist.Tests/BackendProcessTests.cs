@@ -41,6 +41,8 @@ public sealed class BackendProcessTests
         public Task ShowLogWindowAsync(string title) => Task.CompletedTask;
         public Task ShowChangesWindowAsync() => Task.CompletedTask;
         public Task SccStatusChangedAsync() => Task.CompletedTask;
+        public Task<string?> CloseSolutionAsync(string workingCopy) => Task.FromResult<string?>("");
+        public Task<bool> OpenSolutionAsync(string solutionFile) => Task.FromResult(true);
         public Task<bool> ApplyDocumentTextAsync(string path, string text) => Task.FromResult(false);
         public Task ShowFolderDiffAsync(string path) => Task.CompletedTask;
         public Task RunInTerminalAsync(string command, string workingDir) => Task.CompletedTask;

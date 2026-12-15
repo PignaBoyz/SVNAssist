@@ -99,7 +99,7 @@ namespace SVNAssist.Host
 
         // chiave del setting (come in SettingsService, camelCase) -> proprieta'
         internal static readonly string[] Keys =
-            { "aiProvider", "claudeModel", "anthropicApiKey", "copilotModel", "aiEndpoint", "aiApiKey", "aiModel", "geminiApiKey", "geminiModel", "defaultLanguage", "aiShowUsage", "workingCopyPath", "repoLayout", "headCheckMinutes", "lightweightMode", "windowTheme", "uiLanguage" };
+            { "aiProvider", "claudeModel", "anthropicApiKey", "copilotModel", "aiEndpoint", "aiApiKey", "aiModel", "geminiApiKey", "geminiModel", "defaultLanguage", "aiShowUsage", "workingCopyPath", "repoLayout", "headCheckMinutes", "lightweightMode", "switchReopenSolution", "windowTheme", "uiLanguage" };
 
         [LCategory("Commit message AI"), LDisplayName("Provider AI per i commit message"), DefaultValue("auto"), TypeConverter(typeof(AiProviderConverter))]
         [LDescription("Automatico prova Copilot, Claude Code, Claude API e OpenAI-compatibile in quest'ordine. Gemini solo se scelto qui.")]
@@ -163,6 +163,10 @@ namespace SVNAssist.Host
         [LCategory("Generale"), LDisplayName("Modalita' leggera (PC poco potenti)"), DefaultValue(false)]
         [LDescription("Spegne il watcher continuo del file system e il controllo automatico delle revisioni sul server; aggiorna al salvataggio in Visual Studio, al rientro del focus su Visual Studio e con Refresh manuale.")]
         public bool LightweightMode { get; set; }
+
+        [LCategory("Generale"), LDisplayName("Switch: chiudi e riapri la solution"), DefaultValue(true)]
+        [LDescription("Prima di uno switch chiude la solution (Visual Studio chiede di salvare) e dopo la riapre: cosi' svn puo' sostituire i file e le cartelle del progetto, e la solution si aggiorna senza riavviare.")]
+        public bool SwitchReopenSolution { get; set; } = true;
 
         [LCategory("Generale"), LDisplayName("Tema delle finestre SVNAssist"), DefaultValue("auto"), TypeConverter(typeof(WindowThemeConverter))]
         [LDescription("Automatico usa i colori del tema di Visual Studio (chiaro, scuro, blu, alto contrasto).")]
@@ -287,6 +291,7 @@ namespace SVNAssist.Host
                 ["repoLayout"] = string.IsNullOrWhiteSpace(RepoLayout) ? "trunk/branches/tags" : RepoLayout,
                 ["headCheckMinutes"] = Math.Max(0, Math.Min(24 * 60, HeadCheckMinutes)).ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["lightweightMode"] = LightweightMode ? "true" : "false",
+                ["switchReopenSolution"] = SwitchReopenSolution ? "true" : "false",
                 ["windowTheme"] = Pick(WindowTheme, new WindowThemeConverter(), "auto"),
                 ["logTheme"] = Pick(LogTheme, new LogThemeConverter(), "same"),
                 ["azEnabled"] = AzEnabled ? "true" : "false",
@@ -337,6 +342,7 @@ namespace SVNAssist.Host
                 case "repoLayout": RepoLayout = value; break;
                 case "headCheckMinutes": { int n; HeadCheckMinutes = int.TryParse(value, out n) ? n : 5; break; }
                 case "lightweightMode": LightweightMode = string.Equals(value, "true", StringComparison.OrdinalIgnoreCase); break;
+                case "switchReopenSolution": SwitchReopenSolution = !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase); break;
                 case "windowTheme": WindowTheme = value; break;
                 case "logTheme": LogTheme = value; break;
                 case "azEnabled": AzEnabled = string.Equals(value, "true", StringComparison.OrdinalIgnoreCase); break;

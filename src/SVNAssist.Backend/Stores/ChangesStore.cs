@@ -106,6 +106,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
     private string _themeMode = "auto";
     private string _vsThemeKind = "dark";
     private string? _solutionRoot;
+    private int _solutionReload;   // 1 mentre uno switch ha chiusa la solution e la deve riaprire: chiusura e riapertura non cambiano la working copy
 
     private FileSystemWatcher? _watcher;
     private string _watchedRoot = string.Empty;
@@ -1663,6 +1664,10 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
         lock (_stateLock)
             _solutionRoot = root;
 
+        // Switch in corso con la solution chiusa apposta: la working copy resta quella (altrimenti l'auto-detect la azzererebbe a meta').
+        if (SolutionReloading)
+            return;
+
         // Prima del primo avviamento (SCC o UI) non si carica nulla: ci pensa StartSccAsync/StartUiAsync.
         if (Volatile.Read(ref _sccStarted) == 1 || Volatile.Read(ref _uiStarted) == 1)
             await ApplyAutoDetectedWorkingCopyAsync(root, ct);
@@ -2861,7 +2866,64 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
     /// (es. E155009, cartella tenuta aperta da un altro programma) la working copy resta mista e il segno resta, con "Completa switch".
     /// Su un errore da cleanup ci riprova da solo una volta (cleanup + stesso switch, che svn riprende da dove era rimasto).
     /// </summary>
+    internal bool SolutionReloading => Volatile.Read(ref _solutionReload) == 1;
+
+    /// <summary>
+    /// Con la solution aperta dentro la working copy VS tiene aperti file e cartelle del progetto: svn non riesce a sostituirli
+    /// (cartelle rimaste, switch a meta') e la solution non si aggiorna. Come si fa a mano: si chiude la solution (VS chiede di salvare),
+    /// si fa lo switch, si riapre. Comportamento spegnibile in Tools > Options (<c>switchReopenSolution</c>).
+    /// </summary>
     private async Task SwitchCoreAsync(SwitchPickerStore.Target target, CancellationToken ct, long? backToRevision = null)
+    {
+        var reopen = string.Empty;
+        if (await _settingsService.GetSwitchReopenSolutionAsync(ct) && !string.IsNullOrWhiteSpace(WorkingCopyPath))
+        {
+            Volatile.Write(ref _solutionReload, 1);
+            string? closed;
+            try { closed = await _host.CloseSolutionAsync(WorkingCopyPath); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                BackendLog.Warn("Chiusura della solution non riuscita: " + ex.Message);
+                closed = null;
+            }
+
+            if (closed is null)
+            {
+                Volatile.Write(ref _solutionReload, 0);
+                SetStatus(Loc.T("Switch non eseguito: la solution non è stata chiusa. Salva o chiudi la solution e riprova."));
+                return;
+            }
+
+            reopen = closed;
+            if (reopen.Length == 0)
+                Volatile.Write(ref _solutionReload, 0);   // nessuna solution di questa working copy: niente da riaprire
+        }
+
+        try
+        {
+            await SwitchCoreInnerAsync(target, ct, backToRevision);
+        }
+        finally
+        {
+            if (reopen.Length > 0)
+            {
+                // Anche se lo switch e' fallito o annullato: la solution torna aperta, sulla working copy com'e' adesso.
+                try
+                {
+                    if (!await _host.OpenSolutionAsync(reopen))
+                        SetStatus(Loc.T("Switch finito, ma non sono riuscito a riaprire la solution: aprila a mano ({0}).", reopen));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    BackendLog.Warn("Riapertura della solution non riuscita: " + ex.Message);
+                    SetStatus(Loc.T("Switch finito, ma non sono riuscito a riaprire la solution: aprila a mano ({0}).", reopen));
+                }
+                finally { Volatile.Write(ref _solutionReload, 0); }
+            }
+        }
+    }
+
+    private async Task SwitchCoreInnerAsync(SwitchPickerStore.Target target, CancellationToken ct, long? backToRevision = null)
     {
         var wc = WorkingCopyPath;
         var existing = _pendingSwitch.Get(wc);

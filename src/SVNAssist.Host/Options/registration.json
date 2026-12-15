@@ -69,6 +69,13 @@
       "default": false,
       "order": 4
     },
+    "svnAssist.general.switchReopenSolution": {
+      "type": "boolean",
+      "title": "Switch: chiudi e riapri la solution / Switch: close and reopen the solution",
+      "description": "Prima dello switch chiude la solution (VS chiede di salvare) e dopo la riapre: svn può sostituire file e cartelle del progetto e la solution si aggiorna senza riavvii. / Closes the solution before a switch and reopens it after, so svn can replace project files and the solution refreshes without restarting.",
+      "default": true,
+      "order": 8
+    },
     "svnAssist.general.headCheckMinutes": {
       "type": "integer",
       "title": "Controllo nuove revisioni (minuti) / New revisions check (minutes)",

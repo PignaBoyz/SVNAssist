@@ -711,6 +711,8 @@ namespace SVNAssist
             ["Leggo organizzazioni e progetti dal tuo account Azure DevOps…"] = "Reading organizations and projects from your Azure DevOps account…",
             ["Non ancora verificabile: sistema prima il punto sopra."] = "Can't be checked yet: fix the step above first.",
             ["Integrazione Azure DevOps attivata."] = "Azure DevOps integration turned on.",
+            ["Switch non eseguito: la solution non è stata chiusa. Salva o chiudi la solution e riprova."] = "Switch not done: the solution was not closed. Save or close the solution and try again.",
+            ["Switch finito, ma non sono riuscito a riaprire la solution: aprila a mano ({0})."] = "Switch finished, but I could not reopen the solution: open it by hand ({0}).",
             ["verificata su #{0}, senza modificarlo"] = "checked on #{0}, without changing it",
             ["Numero di work item non valido."] = "Invalid work item number.",
             ["Azure DevOps non aggiornato: {0}"] = "Azure DevOps not updated: {0}",

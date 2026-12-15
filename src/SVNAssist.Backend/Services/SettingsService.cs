@@ -65,6 +65,9 @@ internal static class SettingDefinitions
     /// <summary>Modalita' leggera: disattiva FileSystemWatcher continuo e polling HEAD periodico per PC datati / solution grandi.</summary>
     internal const string LightweightMode = "lightweightMode";
 
+    /// <summary>Switch: chiude la solution prima e la riapre dopo (VS tiene aperti i file del progetto e svn non riesce a sostituirli). Default acceso.</summary>
+    internal const string SwitchReopenSolution = "switchReopenSolution";
+
     // Azure DevOps (facoltativo, spento): organizzazione, progetto, token PAT (segreto) e cosa fare dopo i commit.
     internal const string AzEnabled = "azEnabled", AzOrg = "azOrg", AzProject = "azProject", AzPat = "azPat",
         AzLinkOnCommit = "azLinkOnCommit", AzComment = "azComment", AzAuth = "azAuth", AzClientId = "azClientId", AzTenant = "azTenant";
@@ -89,6 +92,7 @@ internal static class SettingDefinitions
         [RepoLayout] = SVNAssist.Models.RepoLayout.Default,
         [HeadCheckMinutes] = DefaultHeadCheckMinutes.ToString(System.Globalization.CultureInfo.InvariantCulture),
         [LightweightMode] = "false",
+        [SwitchReopenSolution] = "true",
         [AzEnabled] = "false",
         [AzOrg] = "",
         [AzProject] = "",
@@ -137,6 +141,9 @@ internal interface ISvnAssistSettings
 
     /// <summary>Se disattivare watcher ricorsivo e controlli periodici per PC datati / solution grandi (default: no).</summary>
     Task<bool> GetLightweightModeAsync(CancellationToken ct) => Task.FromResult(false);
+
+    /// <summary>Se lo switch chiude la solution prima e la riapre dopo (default: si).</summary>
+    Task<bool> GetSwitchReopenSolutionAsync(CancellationToken ct) => Task.FromResult(true);
 
     /// <summary>Lingua predefinita per i commit message (auto/italiano/english).</summary>
     Task<string> GetDefaultLanguageAsync(CancellationToken ct);
@@ -238,6 +245,7 @@ internal sealed class HostSettings : ISvnAssistSettings, IDisposable
     public Task<string> GetAiModelAsync(CancellationToken ct) => GetAsync(SettingDefinitions.AiModel, ct);
     public Task<string> GetGeminiApiKeyAsync(CancellationToken ct) => GetAsync(SettingDefinitions.GeminiApiKey, ct);
     public Task<string> GetGeminiModelAsync(CancellationToken ct) => GetAsync(SettingDefinitions.GeminiModel, ct);
+    public async Task<bool> GetSwitchReopenSolutionAsync(CancellationToken ct) => !string.Equals(await GetAsync(SettingDefinitions.SwitchReopenSolution, ct), "false", StringComparison.OrdinalIgnoreCase);
     public async Task<bool> GetLightweightModeAsync(CancellationToken ct) => string.Equals(await GetAsync(SettingDefinitions.LightweightMode, ct), "true", StringComparison.OrdinalIgnoreCase);
     public Task<string> GetDefaultLanguageAsync(CancellationToken ct) => GetAsync(SettingDefinitions.DefaultLanguage, ct);
     public Task<string> GetWorkingCopyPathAsync(CancellationToken ct) => GetAsync(SettingDefinitions.WorkingCopyPath, ct);
