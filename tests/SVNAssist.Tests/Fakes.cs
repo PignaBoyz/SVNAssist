@@ -33,6 +33,8 @@ internal sealed class StubSettings : ISvnAssistSettings
     public Task<string> GetGeminiApiKeyAsync(CancellationToken ct) => Task.FromResult(GeminiKey);
     public string GeminiModelSaved { get; set; } = SettingDefinitions.DefaultGeminiModel;
     public Task<string> GetGeminiModelAsync(CancellationToken ct) => Task.FromResult(GeminiModelSaved);
+    public bool SwitchReopenSolutionSaved { get; set; }   // i test dello switch esistenti non vogliono la chiusura della solution: spento di default nel finto
+    public Task<bool> GetSwitchReopenSolutionAsync(CancellationToken ct) => Task.FromResult(SwitchReopenSolutionSaved);
     public bool LightweightModeSaved { get; set; }
     public Task<bool> GetLightweightModeAsync(CancellationToken ct) => Task.FromResult(LightweightModeSaved);
     public Task<string> GetDefaultLanguageAsync(CancellationToken ct) => Task.FromResult(Language);
@@ -64,6 +66,7 @@ internal sealed class StubSettings : ISvnAssistSettings
             case SettingDefinitions.AiEndpoint: Endpoint = value; break;
             case SettingDefinitions.GeminiApiKey: GeminiKey = value; break;
             case SettingDefinitions.GeminiModel: GeminiModelSaved = value; break;
+            case SettingDefinitions.SwitchReopenSolution: SwitchReopenSolutionSaved = !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase); break;
             case SettingDefinitions.LightweightMode: LightweightModeSaved = string.Equals(value, "true", StringComparison.OrdinalIgnoreCase); break;
         }
 

@@ -186,6 +186,7 @@ public class SwitchTests
         public FakeSvnService Svn { get; } = new();
         public FakeDialogs Dialogs { get; } = new();
         public StubSettings Settings { get; } = new();
+        public FakeHost Host { get; } = new();
         public ChangesStore Store { get; }
 
         public string RecentFile { get; }
@@ -197,7 +198,7 @@ public class SwitchTests
             Svn.Folders["file:///repo"] = ["branches", "tags", "trunk"];
             Svn.Folders["file:///repo/branches"] = ["feature-x", "con spazio"];
             Svn.Folders["file:///repo/tags"] = ["1.0"];
-            Store = new ChangesStore(Settings, Svn, new FakeAiFactory(), new NoopAiPrompt(), Dialogs, new FakeHost(),
+            Store = new ChangesStore(Settings, Svn, new FakeAiFactory(), new NoopAiPrompt(), Dialogs, Host,
                 new PrereqStore(new PrerequisitesService(Settings, new PrerequisiteProbes())), recentTargetsFile: RecentFile)
             { WorkingCopyPath = @"C:\wc", SwitchRetryDelay = TimeSpan.Zero, TempRoot = Path.Combine(Path.GetTempPath(), "SVNAssist_Sw_" + Guid.NewGuid().ToString("N")[..8]) };
         }
@@ -266,6 +267,67 @@ public class SwitchTests
         Assert.Contains("branches/con spazio", status);
         Assert.Contains("ricarica la solution", status);
         Assert.True(f.Svn.StatusCalls > 0);
+    }
+
+    [Fact]
+    public async Task Switch_ConSolutionAperta_LaChiudePrima_LaRiapreDopo()
+    {
+        using var f = new Fixture();
+        f.Settings.SwitchReopenSolutionSaved = true;
+        f.Host.SolutionToClose = @"C:\wc\app.sln";
+        await f.Cmd("switchOpen");
+
+        await f.Cmd("switchOk", new { name = "branches/con spazio" });
+
+        Assert.Equal([@"C:\wc"], f.Host.SolutionCloses);
+        Assert.Equal([(@"C:\wc", "file:///repo/branches/con%20spazio")], f.Svn.Switched);
+        Assert.Equal([@"C:\wc\app.sln"], f.Host.SolutionOpens);
+        Assert.False(f.Store.SolutionReloading);
+        Assert.Equal(@"C:\wc", f.Store.WorkingCopyPath);
+    }
+
+    [Fact]
+    public async Task Switch_SalvataggioAnnullato_NienteSwitchENienteRiapertura()
+    {
+        using var f = new Fixture();
+        f.Settings.SwitchReopenSolutionSaved = true;
+        f.Host.SolutionToClose = null;   // l'utente ha annullato il salvataggio
+        await f.Cmd("switchOpen");
+
+        await f.Cmd("switchOk", new { name = "branches/con spazio" });
+
+        Assert.Empty(f.Svn.Switched);
+        Assert.Empty(f.Host.SolutionOpens);
+        Assert.False(f.Store.SolutionReloading);
+        Assert.Contains("solution non è stata chiusa", ((ChangesState)f.Store.GetSnapshot()).Status.Msg);
+    }
+
+    [Fact]
+    public async Task Switch_SolutionDiUnAltraWorkingCopy_NonSiTocca()
+    {
+        using var f = new Fixture();
+        f.Settings.SwitchReopenSolutionSaved = true;   // l'host risponde "" = niente da chiudere
+        await f.Cmd("switchOpen");
+
+        await f.Cmd("switchOk", new { name = "branches/con spazio" });
+
+        Assert.Single(f.Svn.Switched);
+        Assert.Empty(f.Host.SolutionOpens);
+    }
+
+    [Fact]
+    public async Task Switch_Fallito_LaSolutionTornaComunqueAperta()
+    {
+        using var f = new Fixture();
+        f.Settings.SwitchReopenSolutionSaved = true;
+        f.Host.SolutionToClose = @"C:\wc\app.sln";
+        f.Svn.SwitchError = "E170001: autenticazione";
+        await f.Cmd("switchOpen");
+
+        await f.Cmd("switchOk", new { name = "branches/con spazio" });
+
+        Assert.Equal([@"C:\wc\app.sln"], f.Host.SolutionOpens);
+        Assert.False(f.Store.SolutionReloading);
     }
 
     [Fact]

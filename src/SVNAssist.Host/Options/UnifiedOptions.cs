@@ -38,6 +38,7 @@ namespace SVNAssist.Host
             ("logTheme", "svnAssist.general.logTheme", Kind.Text, "same"),
             ("showSccGlyphs", "svnAssist.general.showSccGlyphs", Kind.Bool, "true"),
             ("lightweightMode", "svnAssist.general.lightweightMode", Kind.Bool, "false"),
+            ("switchReopenSolution", "svnAssist.general.switchReopenSolution", Kind.Bool, "true"),
             ("headCheckMinutes", "svnAssist.general.headCheckMinutes", Kind.Int, "5"),
             ("workingCopyPath", "svnAssist.general.workingCopyPath", Kind.Text, ""),
             ("repoLayout", "svnAssist.general.repoLayout", Kind.Text, "trunk/branches/tags"),

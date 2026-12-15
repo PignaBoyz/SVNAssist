@@ -357,6 +357,36 @@ namespace SVNAssist.Host
             if (key == "windowTheme" || key == "logTheme") { foreach (var v in Views()) Find(v)?.RefreshTheme(); NotifyBackendTheme(); }
         }
 
+        public async Task<string> CloseSolutionAsync(string workingCopy)
+        {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            try
+            {
+                if (!(await _pkg.GetServiceAsync(typeof(SVsSolution)) is IVsSolution sol)) return "";
+                if (sol.GetSolutionInfo(out _, out var file, out _) != VSConstants.S_OK || string.IsNullOrEmpty(file)) return "";
+                var wc = Path.GetFullPath(workingCopy ?? "").TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+                if (!Path.GetFullPath(file).StartsWith(wc, StringComparison.OrdinalIgnoreCase)) return "";   // solution di un'altra working copy: non si tocca
+                var hr = sol.CloseSolutionElement((uint)__VSSLNSAVEOPTIONS.SLNSAVEOPT_PromptSave, null, 0);
+                if (hr == VSConstants.S_OK) return file;
+                Log.Write("CloseSolution: hr=0x" + hr.ToString("X8"));   // 0x8004000C = l'utente ha annullato il salvataggio
+                return null;
+            }
+            catch (Exception ex) { Log.Write("CloseSolution: " + ex.Message); return null; }
+        }
+
+        public async Task<bool> OpenSolutionAsync(string solutionFile)
+        {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+            try
+            {
+                if (!(await _pkg.GetServiceAsync(typeof(SVsSolution)) is IVsSolution sol)) return false;
+                var hr = sol.OpenSolutionFile(0, solutionFile);
+                if (hr != VSConstants.S_OK) Log.Write("OpenSolution: hr=0x" + hr.ToString("X8"));
+                return hr == VSConstants.S_OK;
+            }
+            catch (Exception ex) { Log.Write("OpenSolution: " + ex.Message); return false; }
+        }
+
         public async Task<long> GetMainWindowHandleAsync()
         {
             await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();

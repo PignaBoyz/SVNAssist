@@ -20,6 +20,13 @@ internal sealed class FakeHost : IHost
 
     public Task SccStatusChangedAsync() => Task.CompletedTask;
 
+    /// <summary>Risposta di CloseSolutionAsync: "" = niente da chiudere, percorso = chiusa, null = annullata.</summary>
+    public string? SolutionToClose { get; set; } = "";
+    public List<string> SolutionCloses { get; } = [];
+    public List<string> SolutionOpens { get; } = [];
+    public Task<string?> CloseSolutionAsync(string workingCopy) { SolutionCloses.Add(workingCopy); return Task.FromResult(SolutionToClose); }
+    public Task<bool> OpenSolutionAsync(string solutionFile) { SolutionOpens.Add(solutionFile); return Task.FromResult(true); }
+
     public Task PushAsync(string view, string messageJson)
     {
         lock (Pushed)

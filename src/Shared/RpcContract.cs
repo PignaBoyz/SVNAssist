@@ -151,5 +151,15 @@ namespace SVNAssist.Rpc
 
         /// <summary>Lo stato SVN dei file e' cambiato: l'host rilegge GetSccStatesAsync e aggiorna i glifi di Solution Explorer.</summary>
         Task SccStatusChangedAsync();
+
+        /// <summary>
+        /// Chiude la solution aperta se sta dentro <paramref name="workingCopy"/> (prima di uno switch: VS tiene aperti i file del progetto
+        /// e svn non riesce a sostituirli). VS chiede di salvare. Ritorna "" se non c'era nulla da chiudere, il percorso del file della
+        /// solution se e' stata chiusa (da riaprire), null se l'utente ha annullato o la chiusura non e' riuscita.
+        /// </summary>
+        Task<string?> CloseSolutionAsync(string workingCopy);
+
+        /// <summary>Riapre una solution chiusa con <see cref="CloseSolutionAsync"/>. true se VS l'ha aperta.</summary>
+        Task<bool> OpenSolutionAsync(string solutionFile);
     }
 }
