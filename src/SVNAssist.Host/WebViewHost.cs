@@ -9,7 +9,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
+using SVNAssist.Navigation;
+using Microsoft.VisualStudio.OLE.Interop;
 using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Shell.Interop;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
 using Task = System.Threading.Tasks.Task;
@@ -44,6 +47,7 @@ namespace SVNAssist.Host
             _view = view;
             _host = host;
             Content = _web;
+            _web.PreviewKeyDown += OnPreviewKeyDown;
             _web.DefaultBackgroundColor = ThemeBridge.WindowBackground(CurrentTheme());
             _host.Register(view, this);
             Loaded += (s, e) => { if (!_started) { _started = true; _ = InitAsync(); } };
@@ -242,6 +246,46 @@ namespace SVNAssist.Host
             catch (Exception ex) { Log.Write("FocusPage: " + ex.Message); }
         }
 
+        /// <summary>
+        /// Windows manda la tastiera direttamente al controllo WebView2, quindi VS non vede le sue scorciatoie globali
+        /// (Ctrl+P ricerca codice, Ctrl+Q, F5...). WebView2 ci rigira i tasti "speciali" come eventi WPF:
+        /// quelli che non servono alla pagina (<see cref="KeyRouting"/>) si offrono a VS; se li esegue, la pagina non li riceve.
+        /// </summary>
+        private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            try
+            {
+                var key = e.Key == Key.System ? e.SystemKey : e.Key == Key.ImeProcessed ? e.ImeProcessedKey : e.Key;
+                var mods = Keyboard.Modifiers;
+                var ctrl = (mods & ModifierKeys.Control) != 0;
+                var alt = (mods & ModifierKeys.Alt) != 0;
+                var shift = (mods & ModifierKeys.Shift) != 0;
+                var vk = KeyInterop.VirtualKeyFromKey(key);
+                if (vk == 0 || !KeyRouting.ForwardToVs(vk, ctrl, alt, shift)) return;
+                if (TranslateInVs(vk, alt)) e.Handled = true;
+            }
+            catch (Exception ex) { Log.Write("PreviewKeyDown: " + ex.Message); }
+        }
+
+        /// <summary>Offre il tasto al gestore delle scorciatoie di VS (rispetta le associazioni dell'utente); true se VS l'ha eseguito.</summary>
+        private bool TranslateInVs(int vk, bool alt)
+        {
+            if (!(Package.GetGlobalService(typeof(SVsFilterKeys)) is IVsFilterKeys2 filter)) return false;
+            const uint WM_KEYDOWN = 0x0100, WM_SYSKEYDOWN = 0x0104;
+            var scan = MapVirtualKey((uint)vk, 0);
+            var msg = new MSG
+            {
+                hwnd = _web.Handle,
+                message = alt ? WM_SYSKEYDOWN : WM_KEYDOWN,
+                wParam = (UIntPtr)(uint)vk,
+                lParam = (IntPtr)(1 | (scan << 16) | (alt ? 1 << 29 : 0)),
+            };
+            var hr = filter.TranslateAcceleratorEx(new[] { msg }, (uint)__VSTRANSACCELEXFLAGS.VSTAEXF_UseGlobalKBScope, 0, null,
+                out _, out _, out var translated, out _);
+            return hr == 0 && translated != 0;
+        }
+
+        [DllImport("user32.dll")] private static extern uint MapVirtualKey(uint code, uint mapType);
         [DllImport("user32.dll")] private static extern IntPtr GetFocus();
         [DllImport("user32.dll")] private static extern bool IsChild(IntPtr parent, IntPtr child);
 
