@@ -66,6 +66,11 @@ namespace SVNAssist.Host
         private readonly ISettingsManager _unified;
         private readonly WritableSettingsStore _store;
 
+        // Valori scritti dal pannello (es. progetto Azure) e non ancora riletti uguali da Unified Settings: al ritorno su VS
+        // (ReadInto) un valore vecchio ancora presente li cancellerebbe, e il progetto "non si salva".
+        private static readonly TimeSpan PendingMaxAge = TimeSpan.FromMinutes(2);
+        private readonly Dictionary<string, (string Value, DateTime At)> _pending = new Dictionary<string, (string, DateTime)>();
+
         private UnifiedOptions(ISettingsManager unified, WritableSettingsStore store)
         {
             _unified = unified;
@@ -142,6 +147,12 @@ namespace SVNAssist.Host
                     continue;
                 }
 
+                if (_pending.TryGetValue(m.Key, out var p))
+                {
+                    if (string.Equals(p.Value, value, StringComparison.OrdinalIgnoreCase) || DateTime.UtcNow - p.At > PendingMaxAge) _pending.Remove(m.Key);
+                    else continue;   // Unified Settings ha ancora il valore di prima: vale quello appena scritto dal pannello
+                }
+
                 o.TrySet(m.Key, value);
             }
             // Confronto tra valori normalizzati: un modello vuoto o uno spazio in piu' non sono una modifica.
@@ -156,10 +167,16 @@ namespace SVNAssist.Host
             if (m.Key == null) return; // chiave non in Unified Settings (es. segreti): resta solo in SvnAssistOptions
             try
             {
+                _pending[key] = (value ?? "", DateTime.UtcNow);
                 var writer = _unified.GetWriter("SVNAssist");
                 var outcome = Enqueue(writer, m, value);
                 if (outcome == SettingChangeOutcome.PendingCommit || outcome == SettingChangeOutcome.PendingCommitWithoutValidation)
-                    writer.RequestCommit("SVNAssist: " + key);
+                {
+                    var commit = writer.RequestCommit("SVNAssist: " + key);
+                    if (commit.Outcome != SettingCommitOutcome.Success && commit.Outcome != SettingCommitOutcome.PendingApproval)
+                        Log.Write("Unified Settings, scrittura " + key + " non confermata: " + commit.Outcome);
+                }
+                else Log.Write("Unified Settings, scrittura " + key + ": " + outcome);
             }
             catch (Exception ex) { Log.Write("Unified Settings, scrittura " + key + ": " + ex.Message); }
         }
