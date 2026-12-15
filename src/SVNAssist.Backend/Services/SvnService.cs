@@ -568,13 +568,17 @@ public class SvnService : ISvnService
         }
 
         var conflicts = new List<string>();
+        var deleted = new List<string>();
         foreach (Match m in Regex.Matches(output, @"^(?<cols>[ ADUCGEMR]{4}) (?<path>\S.*?)\s*$", RegexOptions.Multiline))
         {
-            if (m.Groups["cols"].Value.Contains('C'))
+            var cols = m.Groups["cols"].Value;
+            if (cols.Contains('C'))
                 conflicts.Add(m.Groups["path"].Value);
+            if (cols[0] == 'D')
+                deleted.Add(m.Groups["path"].Value);
         }
 
-        return new UpdateResult(revision, conflicts.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+        return new UpdateResult(revision, conflicts.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), deleted.Distinct(StringComparer.OrdinalIgnoreCase).ToList());
     }
 
     /// <inheritdoc />

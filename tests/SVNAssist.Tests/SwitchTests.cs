@@ -315,6 +315,68 @@ public class SwitchTests
         Assert.Empty(f.Host.SolutionOpens);
     }
 
+    private static string TempWc()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "SVNAssist_SwOrph_" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(Path.Combine(dir, "vecchio", "bin"));
+        File.WriteAllText(Path.Combine(dir, "vecchio", "bin", "a.dll"), "x");
+        return dir;
+    }
+
+    [Fact]
+    public async Task Switch_CartelleRimaste_MostraGerarchiaEDopoIlSiLeElimina()
+    {
+        using var f = new Fixture();
+        var wc = TempWc();
+        try
+        {
+            f.Store.WorkingCopyPath = wc;
+            f.Svn.SwitchDeleted.AddRange(["vecchio", "vecchio/bin/a.dll"]);
+            f.Dialogs.AskResult = true;
+            await f.Cmd("switchOpen");
+
+            await f.Cmd("switchOk", new { name = "branches/con spazio" });
+
+            var asked = Assert.Single(f.Dialogs.Asked);
+            Assert.Contains("vecchio", asked);
+            Assert.Contains("a.dll", asked);
+            Assert.False(Directory.Exists(Path.Combine(wc, "vecchio")));
+        }
+        finally { if (Directory.Exists(wc)) Directory.Delete(wc, true); }
+    }
+
+    [Fact]
+    public async Task Switch_CartelleRimaste_ConNoRestanoDovePrima()
+    {
+        using var f = new Fixture();
+        var wc = TempWc();
+        try
+        {
+            f.Store.WorkingCopyPath = wc;
+            f.Svn.SwitchDeleted.Add("vecchio");
+            f.Dialogs.AskResult = false;
+            await f.Cmd("switchOpen");
+
+            await f.Cmd("switchOk", new { name = "branches/con spazio" });
+
+            Assert.Single(f.Dialogs.Asked);
+            Assert.True(File.Exists(Path.Combine(wc, "vecchio", "bin", "a.dll")));
+        }
+        finally { if (Directory.Exists(wc)) Directory.Delete(wc, true); }
+    }
+
+    [Fact]
+    public async Task Switch_SenzaCartelleRimaste_NonChiedeNulla()
+    {
+        using var f = new Fixture();
+        f.Svn.SwitchDeleted.Add("sparita");
+        await f.Cmd("switchOpen");
+
+        await f.Cmd("switchOk", new { name = "branches/con spazio" });
+
+        Assert.Empty(f.Dialogs.Asked);
+    }
+
     [Fact]
     public async Task Switch_Fallito_LaSolutionTornaComunqueAperta()
     {

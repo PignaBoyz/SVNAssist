@@ -181,6 +181,14 @@ public class SvnServiceParsingTests : IDisposable
     }
 
     [Fact]
+    public void ParseUpdateOutput_RigheD_ElencaIPercorsiCancellati()
+    {
+        var result = SvnService.ParseUpdateOutput("Updating '.':\nD    vecchio/modulo\nD    vecchio/modulo/a.cs\nU    src/ok.cs\n D   props.txt\nUpdated to revision 3.\n");
+
+        Assert.Equal(["vecchio/modulo", "vecchio/modulo/a.cs"], result.DeletedPaths);
+    }
+
+    [Fact]
     public void ParseUpdateOutput_GiaAggiornato_RestituisceRevisioneSenzaConflitti()
     {
         var result = SvnService.ParseUpdateOutput("Updating '.':\nAt revision 12.\n");
