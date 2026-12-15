@@ -2,6 +2,25 @@
 
 List of SVNAssist changes by version, from the most recent to the oldest. Button, menu and window names are those of the interface, in English.
 
+## 0.9.2 (in preparation)
+
+Contents: switch that closes and reopens the solution, cleanup of leftover folders, Azure DevOps without restarts, Visual Studio shortcuts in the panels.
+
+Installation: replaces 0.9.1. Pre-release for testing.
+
+### New
+
+- **Switch: closes and reopens the solution.** Before: after a switch, folders stayed pending or the solution did not refresh, and Visual Studio had to be restarted. Now: the switch closes the solution (Visual Studio asks to save), changes branch and reopens it by itself. It can be turned off with the option **Switch: close and reopen the solution**.
+- **Switch: folders left on disk.** Before: folders that the new branch no longer has, but that hold unversioned files (bin, obj), stayed without a warning. Now: when the switch ends SVNAssist shows them as a tree and asks whether to delete them (**Delete** / **Keep them**). Folders with conflicts are never touched.
+- **Azure DevOps: automatic checks and activation.** Before: Visual Studio had to be restarted for the Azure part to appear, and it was unclear which prerequisites were met. Now: after signing in to Azure the list of organizations and projects is read again by itself, the checks have four states (ok, error, running, to do) and, with everything in place, the integration turns itself on (unless you turned it off).
+- **Azure DevOps: block while reading.** Before: no sign while organizations and projects were being read. Now: a message in the centre with an indeterminate progress blocks use until the reading ends.
+
+### Fixes
+
+- **Visual Studio shortcuts in the panels.** Before: with focus in SVN Changes, Ctrl+P (code search), Ctrl+Q, F5 and the other global shortcuts did not work. Now: they reach Visual Studio; in text fields Ctrl+C/V/X/Z and characters like # @ [ ] stay with the page.
+- **Azure project not saved.** Before: the chosen project disappeared when Visual Studio was reactivated (Unified Settings overwrote it). Now: it stays saved.
+- **Azure CLI just installed or signed in.** Before: Visual Studio had to be restarted to recognise it. Now: it is recognised right away, and the card says whether it is missing or only the sign-in is missing.
+
 ## 0.9.1 (2026-12-11)
 
 Contents: link and comment on the work item, Log and working copy fixes.

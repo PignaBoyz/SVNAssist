@@ -2,6 +2,25 @@
 
 Elenco delle modifiche di SVNAssist per versione, dalla più recente alla più vecchia. I nomi di pulsanti, menu e finestre sono quelli dell'interfaccia, in inglese.
 
+## 0.9.2 (in preparazione)
+
+Contenuti: switch con chiusura e riapertura della solution, pulizia delle cartelle rimaste, Azure DevOps senza riavvii, scorciatoie di Visual Studio nei pannelli.
+
+Installazione: sostituisce la 0.9.1. Pre-release per il collaudo.
+
+### Novità
+
+- **Switch: chiude e riapre la solution.** Prima: dopo uno switch restavano cartelle pendenti o la solution non si aggiornava, e bisognava riavviare Visual Studio. Ora: lo switch chiude la solution (Visual Studio chiede di salvare), cambia ramo e la riapre da sola. Si disattiva con l'opzione **Switch: chiudi e riapri la solution**.
+- **Switch: cartelle rimaste sul disco.** Prima: le cartelle che il nuovo ramo non ha più, ma con dentro file non versionati (bin, obj), restavano senza avviso. Ora: a switch finito SVNAssist mostra l'elenco ad albero e chiede se eliminarle (**Elimina** / **Tienile**). Le cartelle con conflitti non si toccano.
+- **Azure DevOps: controlli e attivazione automatici.** Prima: servivano riavvii di Visual Studio perché comparisse la parte Azure e non si capiva quali prerequisiti fossero a posto. Ora: dopo l'accesso a Azure l'elenco di organizzazioni e progetti si rilegge da solo, i controlli hanno quattro stati (ok, errore, in corso, da fare) e, con tutto a posto, l'integrazione si attiva da sola (se non l'hai disattivata tu).
+- **Azure DevOps: blocco durante la lettura.** Prima: nessun segnale mentre si leggevano organizzazioni e progetti. Ora: un messaggio al centro con avanzamento indeterminato blocca l'uso finché la lettura non finisce.
+
+### Correzioni
+
+- **Scorciatoie di Visual Studio nei pannelli.** Prima: con il focus in SVN Changes, Ctrl+P (ricerca codice), Ctrl+Q, F5 e le altre scorciatoie globali non funzionavano. Ora: arrivano a Visual Studio; nei campi di testo restano Ctrl+C/V/X/Z e i caratteri come # @ [ ].
+- **Progetto Azure non salvato.** Prima: il progetto scelto spariva alla riattivazione di Visual Studio (le Unified Settings lo sovrascrivevano). Ora: resta salvato.
+- **Azure CLI appena installata o loggata.** Prima: serviva riavviare Visual Studio perché fosse riconosciuta. Ora: si riconosce subito, e la scheda dice se manca o se manca solo il login.
+
 ## 0.9.1 (2026-12-11)
 
 Contenuti: link e commento sul work item, correzioni del Log e della working copy.
