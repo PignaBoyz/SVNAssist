@@ -18,12 +18,15 @@ internal sealed class PathCommands
 
     private readonly Func<IReadOnlyList<string>, CancellationToken, Task> _openRevisionPicker;
     private readonly Func<string, int, int, CancellationToken, Task> _openLineHistory;
+    private readonly Func<Func<Task>, Task> _exclusive;
 
+    /// <param name="exclusive">Esecuzione esclusiva di Changes: un update o un revert non parte mentre gira un merge o un commit.</param>
     /// <param name="openLineHistory">"Show Log righe selezionate": file, riga iniziale e finale (1-based). E' il Log (<see cref="LogStore.StartLineHistoryAsync"/>).</param>
     public PathCommands(ISvnService svn, IHost host, Func<Task> refresh, string tempRoot,
         Func<IReadOnlyList<string>, CancellationToken, Task>? openRevisionPicker = null,
-        Func<string, int, int, CancellationToken, Task>? openLineHistory = null)
+        Func<string, int, int, CancellationToken, Task>? openLineHistory = null, Func<Func<Task>, Task>? exclusive = null)
     {
+        _exclusive = exclusive ?? (body => body());
         _openRevisionPicker = openRevisionPicker ?? ((_, _) => Task.CompletedTask);
         _openLineHistory = openLineHistory ?? ((_, _, _, _) => Task.CompletedTask);
         _svn = svn;
@@ -65,7 +68,7 @@ internal sealed class PathCommands
 
         var targets = new List<SvnTarget>();
         foreach (var p in paths ?? [])
-            if (SvnTarget.Resolve(p) is { } t && !targets.Any(x => string.Equals(x.Path, t.Path, StringComparison.OrdinalIgnoreCase)))
+            if ((command is "diff" or "lock" or "unlock" ? SvnTarget.ForFile(p) ?? SvnTarget.Resolve(p) : SvnTarget.Resolve(p)) is { } t && !targets.Any(x => string.Equals(x.Path, t.Path, StringComparison.OrdinalIgnoreCase)))
                 targets.Add(t);
 
         if (targets.Count == 0)
@@ -80,6 +83,20 @@ internal sealed class PathCommands
             return;
         }
 
+        if (command is "log" or "diff" or "updaterev") // solo letture, o una modale che poi esegue in Changes
+        {
+            await ExecuteAsync(command, targets, ct);
+            return;
+        }
+
+        var ran = false;
+        await _exclusive(() => { ran = true; return ExecuteAsync(command, targets, ct); });
+        if (!ran)
+            await InfoAsync(Loc.T("Operazione in corso..."));
+    }
+
+    private async Task ExecuteAsync(string command, List<SvnTarget> targets, CancellationToken ct)
+    {
         try
         {
             switch (command)
@@ -225,6 +242,30 @@ internal sealed class PathCommands
     private async Task RevertAsync(List<SvnTarget> targets, CancellationToken ct)
     {
         var paths = targets.Select(t => t.Path).ToList();
+        if (targets.Any(t => t.IsDirectory))
+        {
+            var root = targets[0].WorkingCopyRoot!;
+            var changed = (await _svn.GetStatusAsync(root, ct))
+                .Where(s => StatusPresentation.IsRevertable(s.Status))
+                .Select(s => Path.GetFullPath(Path.Combine(root, s.Path)))
+                .Where(p => paths.Any(t => p.Equals(t, StringComparison.OrdinalIgnoreCase) || p.StartsWith(t.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+            if (changed.Count == 0)
+            {
+                await InfoAsync(Loc.T("Nessun elemento idoneo per SVN Revert."));
+                return;
+            }
+
+            if (!await ConfirmAsync(Loc.T("Annullare le modifiche locali su {0} elementi?\n\n{1}\n\nPrima salvo una patch di sicurezza (i file binari non ci stanno).", changed.Count, SvnTarget.FormatList(changed.Select(p => Path.GetRelativePath(root, p)).ToList()))))
+                return;
+            var diff = await _svn.GetPatchAsync(root, changed, ct); // un errore qui ferma il revert: senza copia non si tocca nulla
+            var backup = string.IsNullOrWhiteSpace(diff) ? null : PatchBackup.Write(root, "revert", diff);
+            await _svn.RevertAsync(paths, ct);
+            await InfoAsync(Loc.T("Modifiche annullate.") + (backup is null ? string.Empty : "\n\n" + Loc.T("Copia di sicurezza (si riapplica con Apply Patch):\n{0}", backup)));
+            await _refresh();
+            return;
+        }
+
         if (!await ConfirmAsync(Loc.T("Annullare le modifiche locali su:\n{0}\n\nL'operazione non è reversibile.", SvnTarget.FormatList(paths))))
             return;
 
@@ -236,8 +277,8 @@ internal sealed class PathCommands
     /// <summary>Righe iniziali (1-based) dei blocchi modificati del file di lavoro; una cancellazione pura punta alla riga che segue il punto.</summary>
     internal async Task<int[]> ChangedBlocksAsync(string file, CancellationToken ct)
     {
-        var t = SvnTarget.Resolve(file);
-        if (t is null || t.IsDirectory || t.WorkingCopyRoot is null || !File.Exists(t.Path)) return [];
+        var t = SvnTarget.ForFile(file);
+        if (t?.WorkingCopyRoot is null) return [];
         return LineRevert.ParseHunks(await _svn.GetFileDiffAsync(t.Path, ct))
             .Select(h => h.NewCount > 0 ? h.NewStart : h.NewStart + 1).ToArray();
     }
@@ -248,8 +289,8 @@ internal sealed class PathCommands
         const long max = 5 * 1024 * 1024;
         try
         {
-            var t = SvnTarget.Resolve(file);
-            if (t is null || t.IsDirectory || t.WorkingCopyRoot is null || !File.Exists(t.Path) || new FileInfo(t.Path).Length > max) return string.Empty;
+            var t = SvnTarget.ForFile(file);
+            if (t?.WorkingCopyRoot is null || new FileInfo(t.Path).Length > max) return string.Empty;
             return await ReadBaseAsync(t.Path, ct) is { } data && data.Length <= max ? Convert.ToBase64String(data) : string.Empty;
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -271,7 +312,7 @@ internal sealed class PathCommands
         finally { try { File.Delete(baseFile); } catch { /* best effort */ } }
     }
 
-    /// <summary>Esito di revertlines: niente dialoghi (l'utente vede gia' il risultato nel diff), solo il messaggio di stato in Changes.</summary>
+    /// <summary>Righe annullate: niente dialogo, il risultato si vede nell'editor (gli errori invece sono un dialogo, Changes puo' essere chiusa).</summary>
     private Task ToastAsync(string text) => _host.PushAsync("changes",
         System.Text.Json.JsonSerializer.Serialize(new { v = 1, type = "event", name = "toast", text }));
 
@@ -296,8 +337,8 @@ internal sealed class PathCommands
         try
         {
             var (from, to) = ParseLineRange(paths);
-            var t = SvnTarget.Resolve(paths[0]);
-            if (t is null || t.IsDirectory || !File.Exists(t.Path)) { await InfoAsync(Loc.T("Nessun percorso valido selezionato.")); return; }
+            var t = SvnTarget.ForFile(paths[0]);
+            if (t is null) { await InfoAsync(Loc.T("Nessun percorso valido selezionato.")); return; }
             if (t.WorkingCopyRoot is null) { await InfoAsync(SvnTarget.NotWorkingCopyMessage); return; }
             await _openLineHistory(t.Path, from, to, ct);
         }
@@ -317,18 +358,18 @@ internal sealed class PathCommands
         try
         {
             var (from, to) = ParseLineRange(paths);
-            var t = SvnTarget.Resolve(paths[0]);
-            if (t is null || t.IsDirectory || !File.Exists(t.Path)) { await ToastAsync(Loc.T("Nessun percorso valido selezionato.")); return; }
-            if (t.WorkingCopyRoot is null) { await ToastAsync(SvnTarget.NotWorkingCopyMessage); return; }
+            var t = SvnTarget.ForFile(paths[0]);
+            if (t is null) { await InfoAsync(Loc.T("Nessun percorso valido selezionato.")); return; }
+            if (t.WorkingCopyRoot is null) { await InfoAsync(SvnTarget.NotWorkingCopyMessage); return; }
 
             var hunks = LineRevert.ParseHunks(await _svn.GetFileDiffAsync(t.Path, ct));
-            if (hunks.Count == 0) { await ToastAsync(Loc.T("Il file non ha modifiche locali da annullare.")); return; }
+            if (hunks.Count == 0) { await InfoAsync(Loc.T("Il file non ha modifiche locali da annullare.")); return; }
 
             var baseText = LineRevert.Decode(await ReadBaseAsync(t.Path, ct) ?? throw new FileNotFoundException("BASE", t.Path)).Text;
 
             var (work, enc, bom) = LineRevert.Decode(await File.ReadAllBytesAsync(t.Path, ct));
             var (text, count) = LineRevert.Apply(work, baseText, hunks, from, to);
-            if (count == 0) { await ToastAsync(Loc.T("Nessuna modifica nelle righe selezionate.")); return; }
+            if (count == 0) { await InfoAsync(Loc.T("Nessuna modifica nelle righe selezionate.")); return; }
 
             // documento aperto: l'host applica il testo al buffer (una sola modifica, Ctrl+Z) e salva; altrimenti si scrive su disco
             if (!await _host.ApplyDocumentTextAsync(t.Path, text))
@@ -340,7 +381,7 @@ internal sealed class PathCommands
         catch (Exception ex)
         {
             BackendLog.Warn($"Comando percorso revertlines: {ex.Message}");
-            await ToastAsync(Loc.T("Errore ({0}):\n{1}", "revertlines", ex.Message));
+            await InfoAsync(Loc.T("Errore ({0}):\n{1}", "revertlines", ex.Message));
         }
     }
 

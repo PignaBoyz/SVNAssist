@@ -9,20 +9,18 @@ using Microsoft.VisualStudio.Imaging;
 using Microsoft.VisualStudio.Imaging.Interop;
 using Microsoft.VisualStudio.Editor;
 using Microsoft.VisualStudio.Shell;
-using Microsoft.VisualStudio.Shell.Interop;
 using Microsoft.VisualStudio.Text.Formatting;
 using Microsoft.VisualStudio.Text;
 using Microsoft.VisualStudio.Text.Differencing;
 using Microsoft.VisualStudio.Text.Editor;
 using Microsoft.VisualStudio.Utilities;
-using Microsoft.VisualStudio.TextManager.Interop;
 using Microsoft.VisualStudio.Threading;
 
 namespace SVNAssist.Host
 {
     /// <summary>
-    /// Margine sinistro del pannello DESTRO di un diff: un pulsante con l'icona "annulla" (KnownMonikers.Undo) accanto a ogni blocco
-    /// modificato, come Git. Clic = annulla quel blocco (stesso percorso di "SVN: Revert Selected Changes": revertlines sul blocco).
+    /// Margine sinistro del pannello destro (o della vista in linea) di un diff BASE ⇄ working copy: un pulsante con l'icona "annulla"
+    /// (KnownMonikers.Undo) accanto a ogni blocco modificato, come Git. Clic = annulla il blocco, o le sole righe selezionate al suo interno.
     /// Non usa il glyph margin (non e' detto che il diff lo mostri): e' un margine nostro con un Canvas ricalcolato a ogni layout.
     /// Nell'editor normale le barre (con la stessa voce di annullamento) sono di <see cref="ChangeMargin"/>.
     /// </summary>
@@ -30,9 +28,12 @@ namespace SVNAssist.Host
     [Name(RevertMargin.MarginName)]
     [Order(After = PredefinedMarginNames.Glyph)]
     [MarginContainer(PredefinedMarginNames.Left)]
+    [ContentType("text")] // senza, MEF scarta l'export e il margine non viene mai creato
     // Solo viste diff: evita di istanziare il margine per ogni editor di codice aperto in VS.
     [TextViewRole(DifferenceViewerRoles.RightViewTextViewRole)]
     [TextViewRole(DifferenceViewerRoles.UbiquitousRightViewTextViewRole)]
+    [TextViewRole(DifferenceViewerRoles.InlineViewTextViewRole)]
+    [TextViewRole(DifferenceViewerRoles.UbiquitousInlineViewTextViewRole)]
     [TextViewRole(DifferenceViewerRoles.DiffTextViewRole)]
     [TextViewRole(DifferenceViewerRoles.UbiquitousDiffTextViewRole)]
     internal sealed class RevertMarginProvider : IWpfTextViewMarginProvider
@@ -51,6 +52,7 @@ namespace SVNAssist.Host
         private static readonly bool LogMargin = string.Equals(Environment.GetEnvironmentVariable("SVNASSIST_LOG_MARGIN"), "1", StringComparison.Ordinal);
         private readonly IWpfTextView _view;
         private readonly RevertMarginProvider _p;
+        private readonly bool _inline;
         private IDifferenceViewer _viewer;
         private IDifferenceBuffer _buffer;
         private double _lastViewportTop = double.NaN;
@@ -62,9 +64,10 @@ namespace SVNAssist.Host
         public RevertMargin(IWpfTextView view, RevertMarginProvider p)
         {
             _view = view; _p = p;
+            _inline = view.Roles.Contains(DifferenceViewerRoles.InlineViewTextViewRole) || view.Roles.Contains(DifferenceViewerRoles.UbiquitousInlineViewTextViewRole);
             Width = Size; ClipToBounds = true;
             Background = Brushes.Transparent;
-            Visibility = Visibility.Collapsed; // visibile solo se la vista e' il pannello destro di un diff
+            Visibility = Visibility.Collapsed; // visibile solo nel pannello destro o in linea di un diff BASE ⇄ working copy
             // il viewer si registra nel servizio DOPO la creazione delle viste: proviamo solo dopo Loaded/ApplicationIdle senza ascoltare LayoutChanged sui non-diff
             Loaded += (s, e) => TryBindAndRefresh();
             if (SVNAssistPackage.Instance is SVNAssistPackage pkg)
@@ -88,13 +91,10 @@ namespace SVNAssist.Host
             {
                 IDifferenceViewer viewer;
                 try { viewer = _p.Viewers.TryGetViewerForTextView(_view); } catch (Exception ex) { LogOnce("TryGetViewerForTextView: " + ex.Message); return; }
-                if (viewer == null || viewer.RightView != _view || viewer.DifferenceBuffer == null)
+                // InlineView crea la vista se non esiste: la si chiede solo da una vista in linea
+                if (viewer == null || (_inline ? viewer.InlineView : viewer.RightView) != _view || DiffRevert.WorkingFile(viewer.DifferenceBuffer, _p.Documents) == null)
                 {
-                    if (LogMargin)
-                    {
-                        var roles = string.Join(",", _view.Roles);
-                        LogOnce("nessun pulsante: viewer " + (viewer == null ? "NON trovato" : "trovato ma questa non e' la vista destra (destra=" + (viewer.RightView == _view) + ", buffer=" + (viewer.DifferenceBuffer != null) + ")") + "; ruoli: " + roles);
-                    }
+                    LogOnce("nessun pulsante: viewer " + (viewer == null ? "non trovato" : "di un'altra vista o non BASE ⇄ working copy") + "; ruoli: " + string.Join(",", _view.Roles));
                     Visibility = Visibility.Collapsed;
                     return;
                 }
@@ -127,7 +127,7 @@ namespace SVNAssist.Host
             if (_disposed || _viewer == null || _buffer == null) return;
             Visibility = Visibility.Visible;
             var diff = _buffer.CurrentSnapshotDifference;
-            if (diff == null) { Children.Clear(); LogOnce("viewer trovato (vista destra), ma CurrentSnapshotDifference nullo"); return; }
+            if (diff == null) { Children.Clear(); LogOnce("viewer trovato, ma CurrentSnapshotDifference nullo"); return; }
 
             var ver = _view.TextSnapshot.Version.VersionNumber;
             if (ReferenceEquals(diff, _lastDiff)
@@ -142,18 +142,15 @@ namespace SVNAssist.Host
             _lastViewportHeight = _view.ViewportHeight;
 
             Children.Clear();
-            var right = diff.RightBufferSnapshot;
+            var zoom = _view.ZoomLevel / 100.0;
             int nDiffs = 0;
             if (LogMargin) { try { nDiffs = System.Linq.Enumerable.Count(diff.LineDifferences); } catch { } }
 
             foreach (var d in diff.LineDifferences)
             {
-                // Right.Length == 0: cancellazione pura, il pulsante sta sulla riga che segue il punto
-                int first = d.Right.Start, last = d.Right.Length > 0 ? d.Right.End - 1 : first;
-                if (first >= right.LineCount) first = right.LineCount - 1;
-                if (first < 0) continue;
-                if (last >= right.LineCount) last = right.LineCount - 1;
-                var pt = new SnapshotPoint(right, right.GetLineFromLineNumber(first).Start);
+                // in linea le righe tolte si vedono e stanno sopra; a destra una cancellazione pura va sulla riga che segue il punto
+                var (side, at) = _inline && d.Left.Length > 0 ? (diff.LeftBufferSnapshot, d.Left.Start) : (diff.RightBufferSnapshot, d.Right.Start);
+                var pt = side.GetLineFromLineNumber(Math.Min(at, side.LineCount - 1)).Start;
                 var mapped = _view.BufferGraph.MapUpToSnapshot(pt, PointTrackingMode.Positive, PositionAffinity.Successor, _view.TextSnapshot);
                 if (mapped == null) continue;
                 var line = _view.TextViewLines?.GetTextViewLineContainingBufferPosition(mapped.Value);
@@ -164,27 +161,27 @@ namespace SVNAssist.Host
                 {
                     Content = icon, Width = Size, Height = Math.Min(Size, Math.Max(line.Height, 16)), Padding = new Thickness(0),
                     BorderThickness = new Thickness(0), Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand,
-                    ToolTip = Loc.T("Annulla questa modifica (riporta a BASE)"), Focusable = false,
+                    ToolTip = Loc.T("Annulla questa modifica (riporta a BASE), o solo le righe selezionate. Ctrl+Z la ripristina."), Focusable = false,
                 };
-                int from = first + 1, to = last + 1; // 1-based
-                btn.Click += (s, e) => Revert(from, to);
-                SetTop(btn, line.Top - _view.ViewportTop);
+                btn.Click += (s, e) => Revert(d);
+                SetTop(btn, (line.Top - _view.ViewportTop) * zoom);
                 Children.Add(btn);
             }
             if (LogMargin)
-                LogOnce("viewer trovato, vista destra, differenze " + nDiffs + ", pulsanti creati " + Children.Count + "; ruoli: " + string.Join(",", _view.Roles));
+                LogOnce("viewer trovato, differenze " + nDiffs + ", pulsanti creati " + Children.Count + "; ruoli: " + string.Join(",", _view.Roles));
         }
 
-        private void Revert(int from, int to)
+        private void Revert(Difference d)
         {
-            var pkg = SVNAssistPackage.Instance;
-            var buf = _buffer?.BaseRightBuffer ?? _buffer?.RightBuffer;
-            if (pkg == null || buf == null || !_p.Documents.TryGetTextDocument(buf, out var doc)) return;
-            var file = doc.FilePath;
-            // conferma come in Git: l'annulla riscrive il file su disco e non c'e' Ctrl+Z
-            if (PromptDialog.Show(Loc.T("Annullare questa modifica (righe {0}-{1})? Il blocco torna alla versione BASE.", from, to), new[] { Loc.T("Annulla modifica"), Loc.T("Annulla") }) != 0) return;
-            var adapter = _p.Adapters.GetBufferAdapter(buf) as IVsPersistDocData;
-            pkg.JoinableTaskFactory.RunAsync(() => pkg.RevertRangeAsync(file, from, to, adapter)).FileAndForget("SVNAssist/revertGlyph");
+            try
+            {
+                if (_view.Selection.IsEmpty || !DiffRevert.RevertSelection(_viewer, _view, _p.Adapters, only: d)) DiffRevert.RevertBlock(_viewer, d, _p.Adapters);
+            }
+            catch (Exception ex)
+            {
+                Log.Write("annulla blocco: " + ex);
+                PromptDialog.Show(Loc.T("Errore: {0}", ex.Message), new[] { "OK" });
+            }
         }
 
         // ---- IWpfTextViewMargin ----

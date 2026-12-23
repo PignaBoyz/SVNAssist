@@ -63,6 +63,21 @@ internal sealed class MergeStore
 
     private const int MaxAppliedInfo = 100;
 
+    /// <summary>"Applica tutto e risolvi alla fine" invece di fermarsi al primo conflitto. shortcut: vale finche' VS e' aperto, un'impostazione se la si vuole ricordare.</summary>
+    private bool _keepGoing;
+
+    internal void SetKeepGoing(bool value)
+    {
+        lock (_lock)
+        {
+            if (_busy)
+                return;
+            _keepGoing = value;
+        }
+
+        Changed?.Invoke();
+    }
+
     internal string Title(SwitchPickerStore.Target source) => Loc.T("Merge da {0}", source.Name);
 
     /// <summary>"Risolvi i conflitti": porta in primo piano Changes, dove c'e' la sezione Conflitti.</summary>
@@ -82,7 +97,7 @@ internal sealed class MergeStore
                 : interrupted.AppliedRevs.Take(MaxAppliedInfo).Select(r => _logCache.TryGetValue(r, out var d) ? new MergeAppliedDto(r, d.Author, (d.Msg ?? string.Empty).Split('\n')[0]) : new MergeAppliedDto(r, string.Empty, string.Empty)).ToList();
             return new MergeDto(_source.Name, Title(_source), _loading, _busy, _error, _blocked, _selected.Order().ToList(), _entries.Count,
                 // il banner "in conflitto" segue lo stato reale: risolti i conflitti in Changes sparisce (il conteggio del merge e' uno snapshot)
-                _result is { Mode: "merge" } r && r.Counts.Conflicted > openConflicts ? r with { Counts = r.Counts with { Conflicted = openConflicts } } : _result, pending, SvnErrors.SuggestsUpdate(_error), _filesDto, _pending.Count, interrupted, applied);
+                _result is { Mode: "merge" } r && r.Counts.Conflicted > openConflicts ? r with { Counts = r.Counts with { Conflicted = openConflicts } } : _result, pending, SvnErrors.SuggestsUpdate(_error), _filesDto, _pending.Count, interrupted, applied, interrupted is null ? _keepGoing : _changes.CurrentPendingMerge?.KeepGoing ?? _keepGoing);
         }
     }
 
@@ -621,8 +636,13 @@ internal sealed class MergeStore
         try
         {
             long[] revs;
+            bool keepGoing;
             lock (_lock)
+            {
+                keepGoing = _keepGoing;
                 revs = all || picked is null ? _entries.Select(e => e.Rev).Order().ToArray() : picked;
+            }
+
             if (revs.Length == 0)
             {
                 Say(Loc.T("Nessuna revisione da unire: {0} è già allineato.", source.Name));
@@ -708,7 +728,7 @@ internal sealed class MergeStore
                 // Sempre, anche senza modifiche pendenti (null): una copia di una working copy precedente non deve mai servire a questo annullamento.
                 _changes.SetPreMerge(snapshot);
                 var state = new PendingMerge.Entry(source.Name, source.Url, source.Path, wc, _changes.MergeSubPath, info?.Url, info?.Revision,
-                    revs.ToList(), [], PendingMerge.Running, DateTime.Now, DateTime.Now, Backup: snapshot?.Dir);
+                    revs.ToList(), [], PendingMerge.Running, DateTime.Now, DateTime.Now, Backup: snapshot?.Dir, KeepGoing: keepGoing);
                 _changes.PendingMerges.Set(_changes.WorkingCopyPath, state);
                 await ExecuteAsync(source, state, snapshot, resumed: false, origin: "log", times, ct);
             }, keepBackup: true); // una preparazione annullata o rifiutata non toglie nulla
@@ -911,7 +931,7 @@ internal sealed class MergeStore
         {
             var eligible = Active ? Entries.Select(e => e.Rev).ToList() : (await _svn.GetEligibleRevisionsAsync(wc, source.Url, ot)).ToList();
             var remaining = cur.Remaining;
-            result = await Timed(times, "svn merge", () => SvnProgress.RunAsync(Sink, () => runner.RunAsync(remaining, eligible, ot)));
+            result = await Timed(times, "svn merge", () => SvnProgress.RunAsync(Sink, () => cur.KeepGoing ? runner.RunAllAsync(remaining, eligible, ot) : runner.RunAsync(remaining, eligible, ot)));
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested && _changes.Progress.IsCancelling)
         {
@@ -995,7 +1015,7 @@ internal sealed class MergeStore
     private async Task StoppedAsync(SwitchPickerStore.Target source, PendingMerge.Entry cur, PreMergeSnapshot? snapshot, IReadOnlyList<long> revs, MergeRunResult result, CancellationToken ct)
     {
         var root = _changes.WorkingCopyPath;
-        BackendLog.Info($"merge fermato da un conflitto alla r{result.ConflictRev}");
+        BackendLog.Info($"merge fermato da un conflitto alla r{result.ConflictRev?.ToString() ?? "?"}");
         cur = await FreezeAsync(source, cur, PendingMerge.Stopped, null, ct);
         cur = cur with
         {
@@ -1024,6 +1044,7 @@ internal sealed class MergeStore
         var done = cur.Applied.Count;
         _changes.Progress.Done(false, result.ConflictRev is { } r
             ? Loc.T("Merge fermo alla r{0} per conflitto: applicate {1} di {2}, rimaste {3}. Cosa fare è scritto in Changes.", r, done, revs.Count, cur.Remaining.Count)
+            : result.ConflictRange is null ? Loc.T("Merge fermo: le revisioni rimaste toccano file in conflitto. Applicate {0} di {1}, rimaste {2}. Risolvi i conflitti in Changes, poi \"Continua merge\".", done, revs.Count, cur.Remaining.Count)
             : Loc.T("Merge fermo per conflitto nel gruppo r{0}-r{1}: applicate {2} di {3}, rimaste {4}. Cosa fare è scritto in Changes.", result.ConflictRange?.First ?? 0, result.ConflictRange?.Last ?? 0, done, revs.Count, cur.Remaining.Count), _changes.UnresolvedConflicts);
         await AfterStopAsync(ct);
     }

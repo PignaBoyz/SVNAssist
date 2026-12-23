@@ -484,6 +484,65 @@ public class MergeResumeRealTests
     }
 
     [Fact]
+    public async Task SvnVero_ApplicaTutto_UnSoloPassaggio_IConflittiRestanoAllaFine_StessoRisultatoDiSvn()
+    {
+        using var e = new Env();
+        MergeStore.FilesDebounce = TimeSpan.Zero;
+        var refWc = Path.Combine(e.Root, "ref");
+        e.Run($"checkout \"{e.Url}/trunk\" \"{refWc}\"", e.Root);
+        e.Run($"merge --accept theirs-full \"{e.Url}/branches/feat\"", refWc);
+
+        await e.OpenMergeAsync();
+        await e.LogCmd("mergeOnConflict", new { mode = "all" });
+        Assert.True(e.Merge.KeepGoing);
+        await e.LogCmd("mergeAll");
+
+        Assert.Equal("", e.Eligible());                              // nessuna revisione lasciata indietro
+        Assert.Single(e.Spy.Merges(real: true));
+        Assert.Null(e.ChangesSnap.Merge!.Pending);                   // niente da continuare: solo il conflitto da risolvere
+        Assert.Equal("f1.txt", Assert.Single(e.ChangesSnap.Conflicts!).Path);
+        e.Run("resolve --accept theirs-full f1.txt");
+        Assert.Equal(TreeOf(refWc), e.Tree());
+    }
+
+    [Fact]
+    public async Task SvnVero_ApplicaTutto_GruppoCheToccaUnFileInConflitto_NonParte_EPoiSiContinua()
+    {
+        using var e = new Env();
+        MergeStore.FilesDebounce = TimeSpan.Zero;
+        // 8a e 9a revisione: una tocca di nuovo f1 (in conflitto dalla 3a), l'altra no
+        var bwc = Path.Combine(e.Root, "bwc");
+        File.AppendAllText(Path.Combine(bwc, "f1.txt"), "fine\n");
+        File.AppendAllText(Path.Combine(bwc, "f3.txt"), "fine\n");
+        e.Run("commit -m \"feat 8\"", bwc);
+        var r8 = long.Parse(e.Run("info --show-item last-changed-revision f1.txt", bwc).Trim());
+        await e.OpenMergeAsync();
+        await e.LogCmd("mergeOnConflict", new { mode = "all" });
+        foreach (var rev in new[] { e.FeatRevs[2], e.FeatRevs[5], r8 })   // tre gruppi non adiacenti
+            await e.LogCmd("mergeToggle", new { rev });
+        await e.LogCmd("mergeSelected");
+
+        // la 6a va in conflitto anch'essa o no: in ogni caso la 8a non e' partita, e nessuna modifica e' rimasta a meta'
+        var pending = e.ChangesSnap.Merge!.Pending!;
+        Assert.Contains(r8, pending.RemainingRevs);
+        Assert.Contains("toccano file in conflitto", pending.AppliedText);
+        Assert.DoesNotContain("fine", File.ReadAllText(e.P("f3.txt")));
+        foreach (var c in e.ChangesSnap.Conflicts!.Select(c => c.Path).ToList())
+            e.Run($"resolve --accept theirs-full {c}");
+        await e.Cmd("mergeContinue");
+        while (e.ChangesSnap.Merge?.Pending is { } p && e.Spy.Merges(real: true).Count < 8)
+        {
+            Assert.True(p.Unresolved > 0);
+            foreach (var c in e.ChangesSnap.Conflicts!.Select(c => c.Path).ToList())
+                e.Run($"resolve --accept theirs-full {c}");
+            await e.Cmd("mergeContinue");
+        }
+
+        Assert.DoesNotContain("r" + r8, e.Eligible().Split(' '));
+        Assert.Contains("fine", File.ReadAllText(e.P("f3.txt")));
+    }
+
+    [Fact]
     public async Task SvnVero_MergeDiUnaCartella_ConflittoEContinua_RestaNellaCartella()
     {
         using var e = new Env(count: 6, conflictAt: 0);

@@ -74,7 +74,8 @@ namespace SVNAssist.Host
             public string File;
             public long Stamp;
             public Encoding Encoding;
-            public string Text;
+            public string Text; // normalizzato (ChangeBars.Normalize)
+            public string Raw;
         }
 
         private readonly IWpfTextView _view;
@@ -180,7 +181,8 @@ namespace SVNAssist.Host
                         await Gate.WaitAsync(token);
                         try { raw = await pkg.Host.GetBaseContentAsync(file, token); }
                         finally { Gate.Release(); }
-                        b = new BaseText { File = file, Stamp = stamp, Encoding = encoding, Text = raw.Length == 0 ? null : ChangeBars.Normalize(ChangeBars.Decode(Convert.FromBase64String(raw), encoding)) };
+                        var text = raw.Length == 0 ? null : ChangeBars.Decode(Convert.FromBase64String(raw), encoding);
+                        b = new BaseText { File = file, Stamp = stamp, Encoding = encoding, Raw = text, Text = text == null ? null : ChangeBars.Normalize(text) };
                     }
                     else if (done == snapshot) return; // stessa BASE, stesso testo: niente da rifare
 
@@ -269,7 +271,8 @@ namespace SVNAssist.Host
         private void Add(Shape shape, double left, double top, ChangeHunk h)
         {
             var diffed = _diffed;
-            var baseText = _base?.Text ?? string.Empty;
+            var known = _base;
+            var baseText = known?.Text ?? string.Empty;
             var tip = new ToolTip();
             void Fill() => tip.Content = new TextBlock
             {
@@ -290,7 +293,7 @@ namespace SVNAssist.Host
                 {
                     tip.IsOpen = false;
                     var revert = new MenuItem { Header = Loc.T("Annulla questa modifica (riporta a BASE)"), IsEnabled = diffed == _doc.TextBuffer.CurrentSnapshot };
-                    revert.Click += (s2, e2) => Safe(() => Revert(h, diffed));
+                    revert.Click += (s2, e2) => Revert(h, diffed, known?.Raw ?? string.Empty);
                     var menu = new ContextMenu { PlacementTarget = shape };
                     menu.Items.Add(revert);
                     menu.IsOpen = true;
@@ -308,17 +311,20 @@ namespace SVNAssist.Host
             catch (Exception ex) { Log.Write("barre di modifica: " + ex.Message); }
         }
 
-        /// <summary>Stesso percorso di "SVN: Revert Selected Changes" sulle righe del blocco, con la conferma di RevertMargin.</summary>
-        private void Revert(ChangeHunk h, ITextSnapshot diffed)
+        /// <summary>Il blocco torna a BASE nell'editor (Ctrl+Z lo ripristina) e il file si salva.</summary>
+        private void Revert(ChangeHunk h, ITextSnapshot diffed, string baseText)
         {
-            var pkg = SVNAssistPackage.Instance;
-            if (pkg == null) return;
-            var (from, to) = ChangeBars.RevertRange(h);
-            if (PromptDialog.Show(Loc.T("Annullare questa modifica (righe {0}-{1})? Il blocco torna alla versione BASE.", from, to), new[] { Loc.T("Annulla modifica"), Loc.T("Annulla") }) != 0) return;
-            if (diffed != _doc.TextBuffer.CurrentSnapshot) return; // testo cambiato sotto il dialogo: le righe non sono piu' quelle
-            var file = _doc.FilePath;
-            var adapter = _p.Adapters.GetBufferAdapter(_doc.TextBuffer) as IVsPersistDocData;
-            pkg.JoinableTaskFactory.RunAsync(() => pkg.RevertRangeAsync(file, from, to, adapter)).FileAndForget("SVNAssist/ChangeMargin/Revert");
+            try
+            {
+                var newStart = h.AtEnd ? h.Start + 1 : h.Start;
+                if (ChangeBars.RevertEdit(diffed.GetText(), baseText, h.OldStart, h.OldCount, newStart, h.Count) is var (start, length, text))
+                    DiffRevert.Apply(diffed, _doc.TextBuffer, new[] { (start, length, text) }, _p.Adapters);
+            }
+            catch (Exception ex)
+            {
+                Log.Write("annulla blocco: " + ex);
+                PromptDialog.Show(Loc.T("Errore: {0}", ex.Message), new[] { "OK" });
+            }
         }
 
         // ---- IWpfTextViewMargin ----

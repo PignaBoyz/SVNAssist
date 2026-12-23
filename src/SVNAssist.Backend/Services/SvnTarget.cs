@@ -48,6 +48,10 @@ internal sealed record SvnTarget(string Path, bool IsDirectory, string? WorkingC
         return Create(path, isDirectory: false);
     }
 
+    /// <summary>Il file stesso, anche .sln/.csproj (diff, righe, blame riguardano il file, non la sua cartella); <c>null</c> se non esiste.</summary>
+    public static SvnTarget? ForFile(string? path)
+        => !string.IsNullOrWhiteSpace(path) && File.Exists(path.Trim()) ? Create(path.Trim(), isDirectory: false) : null;
+
     /// <summary>Elenca al massimo <paramref name="max"/> righe, poi riassume il resto ("... e altri N").</summary>
     public static string FormatList(IReadOnlyList<string> items, int max = 15)
     {

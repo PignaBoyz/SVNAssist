@@ -207,7 +207,8 @@ internal sealed record MergeDto(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MergeFilesDto? Files = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Dirty = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PendingMergeDto? Interrupted = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<MergeAppliedDto>? AppliedInfo = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<MergeAppliedDto>? AppliedInfo = null,
+    bool KeepGoing = false);
 
 /// <summary>Snapshot della vista <c>log</c> (log-state.schema.json).</summary>
 internal sealed record LogState(

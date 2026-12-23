@@ -894,10 +894,10 @@ internal sealed class AzureStore
     /// <summary>Aiuto per un controllo fallito: cosa fare da qui (pulsante/comando) o a chi chiedere.</summary>
     internal static AzFixDto? FixFor(string check, string code, string auth)
     {
-        const string install = "winget install --id Microsoft.AzureCLI -e", login = "az login --allow-no-subscriptions";
+        const string login = "az login --allow-no-subscriptions";
         switch (code)
         {
-            case "cli-missing": return new(Loc.T("Installa Azure CLI (una volta sola), poi fai l'accesso."), "install", install);
+            case "cli-missing": return new(Loc.T("Installa Azure CLI (una volta sola, non serve essere amministratore), poi fai l'accesso."), "install", string.Empty);
             case "cli-login": return new(Loc.T("Accedi con l'account aziendale nel browser, poi premi Verifica."), "login", login);
             case "sso-login": return new(Loc.T("Premi Accedi e completa la finestra di Windows con l'account aziendale."), "signin", string.Empty);
             case "sso-clientid":

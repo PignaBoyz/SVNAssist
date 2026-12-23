@@ -334,6 +334,20 @@ public class ChangesStoreTests
     // ── Commit ───────────────────────────────────────────────────────
 
     [Fact]
+    public async Task Commit_ConUnaRinominaDelleSoleMaiuscole_NonFallisce()
+    {
+        using var f = new Fixture();
+        f.Svn.Statuses.Add(new SvnFileStatus("a.cs", SvnStatusKind.Modified));
+        f.Svn.Statuses.Add(new SvnFileStatus("Nome.cs", SvnStatusKind.Missing));
+        f.Svn.Statuses.Add(new SvnFileStatus("nome.cs", SvnStatusKind.Unversioned));
+        await f.Store.RefreshAsync(CancellationToken.None);
+        await f.Cmd("setCommitText", new { text = "fix" });
+        await f.Cmd("commitWarnNo");
+
+        Assert.Single(f.Svn.Commits);
+    }
+
+    [Fact]
     public async Task Commit_SoloFileInStaged()
     {
         var f = new Fixture().With(("a.cs", SvnStatusKind.Modified), ("b.cs", SvnStatusKind.Modified), ("n.txt", SvnStatusKind.Unversioned));

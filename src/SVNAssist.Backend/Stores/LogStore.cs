@@ -210,6 +210,9 @@ internal sealed class LogStore : ViewStore
                 if (Merge is not null)
                     await GuardMergeAsync(() => OpenMergeFileAsync(args, ct));
                 break;
+            case "mergeOnConflict":
+                Merge?.SetKeepGoing(Args.OneOf(args, "mode", "stop", "all") == "all");
+                break;
             case "mergeAll":
                 if (Merge is not null)
                     await Merge.RunAsync(all: true, ct);

@@ -389,17 +389,18 @@ namespace SVNAssist.Host
             var svc = await _pkg.GetServiceAsync(typeof(SVsDifferenceService)) as IVsDifferenceService;
             if (svc == null) throw new InvalidOperationException(Loc.T("IVsDifferenceService non disponibile."));
             uint flags = (uint)__VSDIFFSERVICEOPTIONS.VSDIFFOPT_DetectBinaryFiles;
-            if (IsUnderTemp(leftPath)) flags |= (uint)__VSDIFFSERVICEOPTIONS.VSDIFFOPT_LeftFileIsTemporary;
-            if (IsUnderTemp(rightPath)) flags |= (uint)__VSDIFFSERVICEOPTIONS.VSDIFFOPT_RightFileIsTemporary;
+            if (IsOurTemp(leftPath)) flags |= (uint)__VSDIFFSERVICEOPTIONS.VSDIFFOPT_LeftFileIsTemporary;
+            if (IsOurTemp(rightPath)) flags |= (uint)__VSDIFFSERVICEOPTIONS.VSDIFFOPT_RightFileIsTemporary;
             svc.OpenComparisonWindow2(leftPath, rightPath, caption, caption, leftLabel, rightLabel, caption, null, flags);
         }
 
-        private static bool IsUnderTemp(string path)
+        /// <summary>Solo i nostri file: VS cancella quelli temporanei alla chiusura, e una working copy puo' stare sotto %TEMP%.</summary>
+        private static bool IsOurTemp(string path)
         {
             if (string.IsNullOrEmpty(path)) return false;
             try
             {
-                var tmp = Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+                var tmp = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "SVNAssist", "diff")) + Path.DirectorySeparatorChar;
                 return Path.GetFullPath(path).StartsWith(tmp, StringComparison.OrdinalIgnoreCase);
             }
             catch { return false; }

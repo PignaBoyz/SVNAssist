@@ -903,6 +903,36 @@
       }
     },
     {
+      "title": "mergeOnConflict",
+      "description": "Log in modalita merge: cosa fare al primo conflitto. stop = fermarsi alla revisione in conflitto; all = applicare tutte le revisioni e risolvere i conflitti alla fine.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "args"
+      ],
+      "properties": {
+        "name": {
+          "const": "mergeOnConflict"
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "stop",
+                "all"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
       "title": "mergeAll",
       "description": "Log in modalita merge: unisce tutto quello che e da unire (svn merge SRC), non committa. Richiede una working copy senza modifiche locali.",
       "type": "object",

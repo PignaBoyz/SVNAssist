@@ -154,6 +154,43 @@ internal sealed class MergeRunner
         return steps;
     }
 
+    /// <summary>
+    /// "Applica tutto e risolvi alla fine": un solo intervallo per gruppo di revisioni adiacenti (svn non si ferma e lascia un conflitto per file).
+    /// Un gruppo che tocca un file gia' in conflitto non parte: svn lo rifiuta (E155035) e puo' averne gia' applicato una parte.
+    /// </summary>
+    internal async Task<MergeRunResult> RunAllAsync(IReadOnlyList<long> revs, IReadOnlyList<long> eligible, CancellationToken ct)
+    {
+        var result = new MergeRunResult();
+        foreach (var group in Groups(revs, eligible))
+        {
+            if (StopRequested?.Invoke() == true)
+            {
+                result.StoppedByUser = true;
+                return result;
+            }
+
+            if (result.Conflicts > 0)
+            {
+                var conflicts = MergeFiles.ConflictPaths(result.Output).Select(Normalize).ToList();
+                var touched = await _touched(group, ct);
+                if (group.SelectMany(r => touched.GetValueOrDefault(r) ?? new HashSet<string>()).Select(Normalize).Any(f => conflicts.Any(c => Related(f, c))))
+                {
+                    result.Stopped = true;
+                    return result;
+                }
+            }
+
+            if (!await ExecuteAsync(new MergeStep(group), result, ct, keepGoing: true))
+                return result;
+        }
+
+        return result;
+    }
+
+    /// <summary>Stesso percorso, o uno contiene l'altro (conflitto ad albero su una cartella).</summary>
+    private static bool Related(string a, string b)
+        => a.Equals(b, StringComparison.OrdinalIgnoreCase) || a.StartsWith(b + "/", StringComparison.OrdinalIgnoreCase) || b.StartsWith(a + "/", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Applica <paramref name="revs"/> (crescenti, quelle ancora da unire) fino in fondo o al primo conflitto.</summary>
     internal async Task<MergeRunResult> RunAsync(IReadOnlyList<long> revs, IReadOnlyList<long> eligible, CancellationToken ct)
     {
@@ -226,7 +263,7 @@ internal sealed class MergeRunner
     }
 
     /// <summary>Esegue il passaggio; <c>false</c> = fermarsi (conflitto, errore).</summary>
-    private async Task<bool> ExecuteAsync(MergeStep step, MergeRunResult result, CancellationToken ct)
+    private async Task<bool> ExecuteAsync(MergeStep step, MergeRunResult result, CancellationToken ct, bool keepGoing = false)
     {
         StepStarting?.Invoke(step);
         InFlight = step;
@@ -265,7 +302,7 @@ internal sealed class MergeRunner
             return false;
         }
 
-        if (output is { Conflicts: > 0 })
+        if (output is { Conflicts: > 0 } && !keepGoing)
         {
             result.Stopped = true;
             if (step.Revs.Count == 1 || step.Separate)

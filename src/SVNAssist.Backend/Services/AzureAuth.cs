@@ -130,7 +130,7 @@ internal sealed class AzureTokens(Func<Task<long>>? windowHandle = null,
 
     private static async Task<(string Token, DateTimeOffset Expires)> FetchCliTokenAsync(CancellationToken ct)
     {
-        var psi = new ProcessStartInfo("cmd.exe", $"/d /c az account get-access-token --resource {Resource} -o json");
+        var psi = new ProcessStartInfo("cmd.exe", "/d /c " + AzureCli.Command($"account get-access-token --resource {Resource} -o json"));
         var (exit, output, error) = await RunCliAsync(psi, TimeSpan.FromSeconds(60), ct);
         if (exit != 0)
             throw new AzureDevOpsException(HttpStatusCode.Unauthorized, CliError(error), CliCode(error));

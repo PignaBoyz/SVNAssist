@@ -1,0 +1,12 @@
+This folder contains the Apache Subversion command line client (svn.exe) and its libraries,
+as built and distributed by SlikSVN (https://sliksvn.com/).
+
+Apache Subversion
+Copyright The Apache Software Foundation. Licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+Source code: https://subversion.apache.org/
+
+Copyright and license details of the bundled libraries: run "svn.exe --version --verbose"
+and see https://sliksvn.com/.
+
+SVNAssist uses this copy only when no other svn.exe is installed on the PC.

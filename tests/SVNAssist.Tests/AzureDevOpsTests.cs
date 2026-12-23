@@ -613,7 +613,39 @@ public class AzureAuthTests
     public void Console_AzureCli()
     {
         Assert.Equal(("cmd.exe", "/k az login --allow-no-subscriptions"), ConsoleLauncher.Build(ConsoleCommand.AzureLogin));
-        Assert.Contains("Microsoft.AzureCLI", ConsoleLauncher.Build(ConsoleCommand.InstallAzureCli).Arguments);
+        Assert.Contains("installazurecliwindowszipx64", ConsoleLauncher.Build(ConsoleCommand.InstallAzureCli).Arguments);
+        Assert.DoesNotContain("\"", ConsoleLauncher.InstallAzureScript); // sta dentro -Command "..."
+    }
+
+    /// <summary>Scarica davvero lo ZIP (~100 MB): solo dove SVNASSIST_TEST_AZ=1 (passo dedicato della CI).</summary>
+    [Fact]
+    public async Task InstallAzureScript_Vero_ScaricaEParte()
+    {
+        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("SVNASSIST_TEST_AZ") != "1")
+            return;
+        var local = Directory.CreateTempSubdirectory("SVNAssist az ").FullName;
+        var result = await new ProcessRunner().RunAsync("powershell.exe", ["-NoProfile", "-Command", ConsoleLauncher.InstallAzureScript], null, CancellationToken.None,
+            environment: new Dictionary<string, string> { ["LOCALAPPDATA"] = local });
+        Assert.True(result.ExitCode == 0, result.StandardError);
+        Assert.Contains("azure-cli", result.StandardOutput);
+        Assert.True(File.Exists(Path.Combine(local, "SVNAssist", "az", "bin", "az.cmd")));
+    }
+
+    [Fact]
+    public void AzureCli_SenzaInstallazione_UsaQuellaDellaCartellaUtente()
+    {
+        if (SvnLocator.FindExecutable("az.cmd") is not null)
+            return; // PC (o CI) con Azure CLI installata: ha la precedenza
+        var dir = Directory.CreateTempSubdirectory("SVNAssist az ").FullName;
+        try
+        {
+            Assert.Equal("az version", AzureCli.Command("version", dir));
+            Directory.CreateDirectory(Path.Combine(dir, "bin"));
+            var az = Path.Combine(dir, "bin", "az.cmd");
+            File.WriteAllText(az, "");
+            Assert.Equal($"\"\"{az}\" version\"", AzureCli.Command("version", dir));
+        }
+        finally { Directory.Delete(dir, true); }
     }
 }
 
@@ -638,7 +670,7 @@ public class AzureFixTests
         Assert.Equal(action, fix!.Action);
         Assert.NotEmpty(fix.Text);
         if (action is "install" or "login")
-            Assert.StartsWith(action == "install" ? "winget" : "az login", fix.Command);
+            Assert.StartsWith(action == "install" ? string.Empty : "az login", fix.Command); // install: solo il pulsante, niente comando da copiare
     }
 
     [Fact]

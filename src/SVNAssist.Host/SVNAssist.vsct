@@ -15,6 +15,11 @@
         <Parent guid="guidSVNAssistCmdSet" id="GroupLangHost" />
         <Strings><ButtonText>Language / Lingua</ButtonText></Strings>
       </Menu>
+      <!-- Solution Explorer > SVN: senza voci visibili (fuori da una working copy) VS nasconde il sottomenu. -->
+      <Menu guid="guidSVNAssistCmdSet" id="MenuSe" priority="0x0100" type="Menu">
+        <Parent guid="guidSVNAssistCmdSet" id="GroupSeMenu" />
+        <Strings><ButtonText>SVN</ButtonText></Strings>
+      </Menu>
     </Menus>
 
     <Groups>
@@ -31,6 +36,10 @@
       <Group guid="guidSVNAssistCmdSet" id="GroupCode" priority="0x0F00" />
       <!-- Menu contestuale di Solution Explorer (file, progetto, cartella): solo "Show Log". -->
       <Group guid="guidSVNAssistCmdSet" id="GroupSe" priority="0x0F00" />
+      <Group guid="guidSVNAssistCmdSet" id="GroupSeMenu" priority="0x0F01" />
+      <Group guid="guidSVNAssistCmdSet" id="GroupSeSync" priority="0x0000"><Parent guid="guidSVNAssistCmdSet" id="MenuSe" /></Group>
+      <Group guid="guidSVNAssistCmdSet" id="GroupSeEdit" priority="0x0100"><Parent guid="guidSVNAssistCmdSet" id="MenuSe" /></Group>
+      <Group guid="guidSVNAssistCmdSet" id="GroupSeLock" priority="0x0200"><Parent guid="guidSVNAssistCmdSet" id="MenuSe" /></Group>
     </Groups>
 
     <Buttons>
@@ -56,6 +65,14 @@
       <Button guid="guidSVNAssistCmdSet" id="CmdSeAdd" priority="0x0001" type="Button"><Parent guid="guidSVNAssistCmdSet" id="GroupSe" /><CommandFlag>DefaultInvisible</CommandFlag><CommandFlag>DynamicVisibility</CommandFlag><Strings><CommandName>SVNAssist.SeAdd</CommandName><ButtonText>SVN Add</ButtonText></Strings></Button>
       <Button guid="guidSVNAssistCmdSet" id="CmdSeDiff" priority="0x0002" type="Button"><Parent guid="guidSVNAssistCmdSet" id="GroupSe" /><CommandFlag>DefaultInvisible</CommandFlag><CommandFlag>DynamicVisibility</CommandFlag><Strings><CommandName>SVNAssist.SeDiff</CommandName><ButtonText>Check for Modifications</ButtonText></Strings></Button>
       <Button guid="guidSVNAssistCmdSet" id="CmdSeMerge" priority="0x0003" type="Button"><Parent guid="guidSVNAssistCmdSet" id="GroupSe" /><CommandFlag>DefaultInvisible</CommandFlag><CommandFlag>DynamicVisibility</CommandFlag><Strings><CommandName>SVNAssist.SeMerge</CommandName><ButtonText>SVN Merge...</ButtonText></Strings></Button>
+      <Button guid="guidSVNAssistCmdSet" id="CmdSeUpdate" priority="0x0000" type="Button"><Parent guid="guidSVNAssistCmdSet" id="GroupSeSync" /><CommandFlag>DefaultInvisible</CommandFlag><CommandFlag>DynamicVisibility</CommandFlag><Strings><CommandName>SVNAssist.SeUpdate</CommandName><ButtonText>Update</ButtonText></Strings></Button>
+      <Button guid="guidSVNAssistCmdSet" id="CmdSeUpdateRev" priority="0x0001" type="Button"><Parent guid="guidSVNAssistCmdSet" id="GroupSeSync" /><CommandFlag>DefaultInvisible</CommandFlag><CommandFlag>DynamicVisibility</CommandFlag><Strings><CommandName>SVNAssist.SeUpdateToRevision</CommandName><ButtonText>Update to revision...</ButtonText></Strings></Button>
+      <Button guid="guidSVNAssistCmdSet" id="CmdSeCommit" priority="0x0002" type="Button"><Parent guid="guidSVNAssistCmdSet" id="GroupSeSync" /><CommandFlag>DefaultInvisible</CommandFlag><CommandFlag>DynamicVisibility</CommandFlag><Strings><CommandName>SVNAssist.SeCommit</CommandName><ButtonText>Commit...</ButtonText></Strings></Button>
+      <Button guid="guidSVNAssistCmdSet" id="CmdSeRevert" priority="0x0000" type="Button"><Parent guid="guidSVNAssistCmdSet" id="GroupSeEdit" /><CommandFlag>DefaultInvisible</CommandFlag><CommandFlag>DynamicVisibility</CommandFlag><Strings><CommandName>SVNAssist.SeRevert</CommandName><ButtonText>Revert...</ButtonText></Strings></Button>
+      <Button guid="guidSVNAssistCmdSet" id="CmdSeIgnore" priority="0x0001" type="Button"><Parent guid="guidSVNAssistCmdSet" id="GroupSeEdit" /><CommandFlag>DefaultInvisible</CommandFlag><CommandFlag>DynamicVisibility</CommandFlag><Strings><CommandName>SVNAssist.SeIgnore</CommandName><ButtonText>Add to ignore list</ButtonText></Strings></Button>
+      <Button guid="guidSVNAssistCmdSet" id="CmdSeLock" priority="0x0000" type="Button"><Parent guid="guidSVNAssistCmdSet" id="GroupSeLock" /><CommandFlag>DefaultInvisible</CommandFlag><CommandFlag>DynamicVisibility</CommandFlag><Strings><CommandName>SVNAssist.SeLock</CommandName><ButtonText>Get lock...</ButtonText></Strings></Button>
+      <Button guid="guidSVNAssistCmdSet" id="CmdSeUnlock" priority="0x0001" type="Button"><Parent guid="guidSVNAssistCmdSet" id="GroupSeLock" /><CommandFlag>DefaultInvisible</CommandFlag><CommandFlag>DynamicVisibility</CommandFlag><Strings><CommandName>SVNAssist.SeUnlock</CommandName><ButtonText>Release lock</ButtonText></Strings></Button>
+      <Button guid="guidSVNAssistCmdSet" id="CmdSeCleanup" priority="0x0002" type="Button"><Parent guid="guidSVNAssistCmdSet" id="GroupSeLock" /><CommandFlag>DefaultInvisible</CommandFlag><CommandFlag>DynamicVisibility</CommandFlag><Strings><CommandName>SVNAssist.SeCleanup</CommandName><ButtonText>Cleanup</ButtonText></Strings></Button>
       <Button guid="guidSVNAssistCmdSet" id="CmdLangAuto" priority="0x0000" type="Button"><Parent guid="guidSVNAssistCmdSet" id="GroupLang" /><Strings><CommandName>SVNAssist.LanguageAuto</CommandName><ButtonText>Automatica / Automatic (lingua di Visual Studio)</ButtonText></Strings></Button>
       <Button guid="guidSVNAssistCmdSet" id="CmdLangIt" priority="0x0010" type="Button"><Parent guid="guidSVNAssistCmdSet" id="GroupLang" /><Strings><CommandName>SVNAssist.LanguageItalian</CommandName><ButtonText>Italiano</ButtonText></Strings></Button>
       <Button guid="guidSVNAssistCmdSet" id="CmdLangEn" priority="0x0020" type="Button"><Parent guid="guidSVNAssistCmdSet" id="GroupLang" /><Strings><CommandName>SVNAssist.LanguageEnglish</CommandName><ButtonText>English</ButtonText></Strings></Button>
@@ -70,6 +87,10 @@
     <CommandPlacement guid="guidSVNAssistCmdSet" id="GroupSe" priority="0x0F00"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_ITEMNODE" /></CommandPlacement>
     <CommandPlacement guid="guidSVNAssistCmdSet" id="GroupSe" priority="0x0F00"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_PROJNODE" /></CommandPlacement>
     <CommandPlacement guid="guidSVNAssistCmdSet" id="GroupSe" priority="0x0F00"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_FOLDERNODE" /></CommandPlacement>
+    <CommandPlacement guid="guidSVNAssistCmdSet" id="GroupSeMenu" priority="0x0F01"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_ITEMNODE" /></CommandPlacement>
+    <CommandPlacement guid="guidSVNAssistCmdSet" id="GroupSeMenu" priority="0x0F01"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_PROJNODE" /></CommandPlacement>
+    <CommandPlacement guid="guidSVNAssistCmdSet" id="GroupSeMenu" priority="0x0F01"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_FOLDERNODE" /></CommandPlacement>
+    <CommandPlacement guid="guidSVNAssistCmdSet" id="GroupSeMenu" priority="0x0F01"><Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_SOLNNODE" /></CommandPlacement>
   </CommandPlacements>
 
   <KeyBindings>
@@ -90,6 +111,19 @@
       <IDSymbol name="CmdLangAuto" value="0x011B" />
       <IDSymbol name="GroupCode" value="0x1116" />
       <IDSymbol name="GroupSe" value="0x1117" />
+      <IDSymbol name="MenuSe" value="0x1003" />
+      <IDSymbol name="GroupSeMenu" value="0x1118" />
+      <IDSymbol name="GroupSeSync" value="0x1119" />
+      <IDSymbol name="GroupSeEdit" value="0x111A" />
+      <IDSymbol name="GroupSeLock" value="0x111B" />
+      <IDSymbol name="CmdSeUpdate" value="0x0170" />
+      <IDSymbol name="CmdSeUpdateRev" value="0x0171" />
+      <IDSymbol name="CmdSeCommit" value="0x0172" />
+      <IDSymbol name="CmdSeRevert" value="0x0173" />
+      <IDSymbol name="CmdSeIgnore" value="0x0174" />
+      <IDSymbol name="CmdSeLock" value="0x0175" />
+      <IDSymbol name="CmdSeUnlock" value="0x0176" />
+      <IDSymbol name="CmdSeCleanup" value="0x0177" />
       <IDSymbol name="CmdSeLog" value="0x0113" />
       <IDSymbol name="CmdSeAdd" value="0x0121" />
       <IDSymbol name="CmdSeDiff" value="0x0122" />

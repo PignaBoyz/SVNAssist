@@ -775,6 +775,8 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                 : Loc.T("Applicate {0} di {1}: {2}; ferma alla r{3} per conflitto.", applied.Count, e.Revs.Count, list, cr);
         else if (e.ConflictFrom is { } cf && e.ConflictTo is { } ct2)
             head = Loc.T("Applicate {0} di {1}: {2}; conflitto in un file del gruppo r{3}-r{4} (applicato in un colpo: non so quale revisione del gruppo lo causa).", applied.Count, e.Revs.Count, list, cf, ct2);
+        else if (e.State == PendingMerge.Stopped)
+            head = Loc.T("Applicate {0} di {1}: {2}; le rimaste toccano file in conflitto.", applied.Count, e.Revs.Count, list);
         else
             head = Loc.T("Applicate {0} di {1}: {2}; il merge si è interrotto prima della fine.", applied.Count, e.Revs.Count, list);
         var rest = remaining.Count <= 4 ? string.Join(", ", remaining.Select(r => $"r{r}")) : $"r{remaining[0]}…r{remaining[^1]}";
@@ -2477,7 +2479,8 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
     private List<ChangeEntry> NewParentFolders(IReadOnlyList<ChangeEntry> selected, List<ChangeEntry> all)
     {
         var chosen = new HashSet<string>(selected.Select(e => e.FullPath), StringComparer.OrdinalIgnoreCase);
-        var byPath = all.ToDictionary(e => e.FullPath, StringComparer.OrdinalIgnoreCase);
+        // DistinctBy: "File.cs" mancante e "file.cs" non versionato (rinomina delle sole maiuscole fuori da svn) sono due voci
+        var byPath = all.DistinctBy(e => e.FullPath, StringComparer.OrdinalIgnoreCase).ToDictionary(e => e.FullPath, StringComparer.OrdinalIgnoreCase);
         var root = WorkingCopyPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var found = new Dictionary<string, ChangeEntry>(StringComparer.OrdinalIgnoreCase);
 

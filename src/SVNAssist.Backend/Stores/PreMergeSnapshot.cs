@@ -221,7 +221,8 @@ internal sealed class PreMergeSnapshot
                     File.Delete(Full(wc, e.Path) + ext);
 
         // 3) aggiunte e eliminazioni che la patch non porta (cartelle, file vuoti, binari): si guarda lo stato com'e' ora
-        var status = (await svn.GetStatusAsync(wc, ct)).ToDictionary(s => Rel(wc, s.Path), s => s.Status, StringComparer.OrdinalIgnoreCase);
+        // DistinctBy: due nomi che differiscono solo per le maiuscole (file rinominato fuori da svn) romperebbero il dizionario
+        var status = (await svn.GetStatusAsync(wc, ct)).DistinctBy(s => Rel(wc, s.Path), StringComparer.OrdinalIgnoreCase).ToDictionary(s => Rel(wc, s.Path), s => s.Status, StringComparer.OrdinalIgnoreCase);
         // Un file aggiunto che torna non versionato puo' non comparire nello stato (sta sotto una cartella non versionata): conta cio' che e' su disco e non e' gia' aggiunto.
         var toAdd = Entries.Where(e => e.Status == "A" && (File.Exists(Full(wc, e.Path)) || Directory.Exists(Full(wc, e.Path)))
                                        && !(status.TryGetValue(e.Path, out var st) && st != SvnStatusKind.Unversioned))
@@ -238,7 +239,7 @@ internal sealed class PreMergeSnapshot
             await svn.DeleteAsync(toDelete, ct, force: true);
 
         // 4) verifica
-        var after = (await svn.GetLocalChangesAsync(wc, ct)).ToDictionary(s => Rel(wc, s.Path), s => Kind(s.Status), StringComparer.OrdinalIgnoreCase);
+        var after = (await svn.GetLocalChangesAsync(wc, ct)).DistinctBy(s => Rel(wc, s.Path), StringComparer.OrdinalIgnoreCase).ToDictionary(s => Rel(wc, s.Path), s => Kind(s.Status), StringComparer.OrdinalIgnoreCase);
         foreach (var e in Entries)
         {
             if (!after.TryGetValue(e.Path, out var kind) || kind != e.Status)

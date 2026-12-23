@@ -28,11 +28,13 @@ internal sealed class PendingMerge
     /// <param name="Backup">Cartella della copia di sicurezza delle modifiche pendenti di prima del merge (vuota se la working copy era pulita).</param>
     /// <param name="Reason">Perche' si e' interrotto (testo di errore o motivo), per il messaggio.</param>
     /// <param name="Unrecorded">Revisioni applicate che <c>svn mergeinfo</c> continuava a dare come da unire al momento dello stop (svn non le ha registrate): non sono un segno di working copy modificata.</param>
+    /// <param name="KeepGoing">Scelta "Applica tutto e risolvi alla fine": "Continua merge" la rispetta.</param>
     internal sealed record Entry(
         string Name, string Url, string Path, string Wc, string? Sub, string? WcUrl, long? WcRev,
         List<long> Revs, List<long> Applied, string State, DateTime Started, DateTime Updated,
         long? ConflictRev = null, long? ConflictFrom = null, long? ConflictTo = null, int ConflictFiles = 0,
-        long? InFlightFrom = null, long? InFlightTo = null, string? Backup = null, string? Reason = null, List<long>? Unrecorded = null)
+        long? InFlightFrom = null, long? InFlightTo = null, string? Backup = null, string? Reason = null, List<long>? Unrecorded = null,
+        bool KeepGoing = false)
     {
         internal List<long> Remaining => Revs.Except(Applied).Order().ToList();
     }

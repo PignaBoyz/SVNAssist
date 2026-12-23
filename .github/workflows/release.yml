@@ -56,6 +56,21 @@ jobs:
           dotnet build tests/SVNAssist.Tests/SVNAssist.Tests.csproj -c Release
           dotnet publish src/SVNAssist.Backend -c Release -o src/SVNAssist.Backend/bin/publish
 
+      # SlikSVN (Apache-2.0) nel VSIX, in backend/svn: per chi non puo' installare svn sul PC. SvnLocator lo usa solo se non ce n'e' un altro.
+      - name: Includi svn nel backend
+        shell: pwsh
+        run: |
+          $dst = 'src/SVNAssist.Backend/bin/publish/svn'
+          New-Item -ItemType Directory -Force $dst | Out-Null
+          Copy-Item 'C:\Program Files\SlikSvn\bin\*' $dst -Include 'svn.exe','*.dll'
+          Copy-Item docs/THIRD-PARTY-svn.txt $dst
+          Get-ChildItem $dst | Select-Object Name,Length | Format-Table
+          # senza PATH: deve bastare la cartella copiata
+          $env:PATH = "$env:SystemRoot\System32"
+          & (Join-Path (Resolve-Path $dst) 'svn.exe') --version
+          if ($LASTEXITCODE -ne 0) { throw 'svn incluso non parte' }
+          Get-ChildItem 'C:\Program Files\SlikSvn' -Recurse -File | Where-Object Name -match 'licen|readme|notice' | Select-Object FullName
+
       - name: Build VSIX (host in-proc net472)
         shell: pwsh
         run: |

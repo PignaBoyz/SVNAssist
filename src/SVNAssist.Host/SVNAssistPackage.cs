@@ -318,6 +318,32 @@ namespace SVNAssist.Host
             };
             mcs.AddCommand(seMerge);
 
+            // Solution Explorer > SVN: i comandi agiscono sui percorsi selezionati (progetto e solution = la loro cartella).
+            void AddSe(int id, string command, bool unversioned = false, bool showChanges = false)
+            {
+                var cmd = new OleMenuCommand((s, e) => Run(async () =>
+                {
+                    await JoinableTaskFactory.SwitchToMainThreadAsync();
+                    var ps = SelectedPaths();
+                    if (showChanges) await ShowViewAsync("changes");
+                    if (ps.Count > 0) await Host.RunPathCommandAsync(command, ps.ToArray());
+                }), new CommandID(Ids.CmdSet, id));
+                cmd.BeforeQueryStatus += (s, e) =>
+                {
+                    var ps = SelectedPathsWithKind();
+                    ((OleMenuCommand)s).Visible = ps.Count > 0 && ps.All(p => unversioned ? Scc.IsUnversioned(p.Path) : InWorkingCopy(p.Path, p.IsFolder) && !Scc.IsUnversioned(p.Path));
+                };
+                mcs.AddCommand(cmd);
+            }
+            AddSe(Ids.CmdSeUpdate, "update");
+            AddSe(Ids.CmdSeUpdateRev, "updaterev", showChanges: true);
+            AddSe(Ids.CmdSeCommit, "commit", showChanges: true);
+            AddSe(Ids.CmdSeRevert, "revert");
+            AddSe(Ids.CmdSeIgnore, "ignore", unversioned: true);
+            AddSe(Ids.CmdSeLock, "lock");
+            AddSe(Ids.CmdSeUnlock, "unlock");
+            AddSe(Ids.CmdSeCleanup, "cleanup");
+
             // Sottomenu Lingua: tre voci a scelta esclusiva, la spunta segue l'impostazione.
             void AddLang(int id, string value)
             {
@@ -391,6 +417,9 @@ namespace SVNAssist.Host
                     if (hier.GetCanonicalName(itemId, out var name) == VSConstants.S_OK && !string.IsNullOrWhiteSpace(name))
                         res.Add((name, IsPhysicalFolder(hier, itemId)));
                 }
+                else if (itemId == VSConstants.VSITEMID_ROOT && GetService(typeof(SVsSolution)) is IVsSolution sol
+                    && sol.GetSolutionInfo(out var dir, out _, out _) == VSConstants.S_OK && !string.IsNullOrEmpty(dir))
+                    res.Add((dir, true)); // nodo della solution: nessuna gerarchia, si usa la sua cartella
             }
             catch (Exception ex) { Log.Write("selezione SE: " + ex.Message); res.Clear(); }
             finally
@@ -429,12 +458,21 @@ namespace SVNAssist.Host
         }
 
         /// <summary>
-        /// "SVN: Revert Selected Changes": file e righe selezionate (o la riga del cursore) della vista di testo attiva, che e' anche
-        /// il pannello destro del diff nativo. Salva il documento se modificato (non c'e' Ctrl+Z: il backend riscrive il file su disco
-        /// e VS lo ricarica) e passa al backend [file, "da-a"].
+        /// "SVN: Revert Selected Changes": righe selezionate (o quella del cursore) della vista attiva. In un diff BASE ⇄ working copy usa le
+        /// differenze mostrate (<see cref="DiffRevert"/>); in un editor normale passa al backend [file, "da-a"].
         /// </summary>
         private async Task RevertSelectedAsync()
         {
+            if (await ActiveTextViewAsync() is IWpfTextView view && await GetServiceAsync(typeof(SComponentModel)) is IComponentModel cm
+                && cm.GetService<IWpfDifferenceViewerFactoryService>().TryGetViewerForTextView(view) is IWpfDifferenceViewer viewer)
+            {
+                if (DiffRevert.WorkingFile(viewer.DifferenceBuffer, cm.GetService<ITextDocumentFactoryService>()) == null)
+                    await MessageAsync(Loc.T("Si possono annullare solo le modifiche locali: questo diff non è tra BASE e working copy."));
+                else if (!DiffRevert.RevertSelection(viewer, view, cm.GetService<IVsEditorAdaptersFactoryService>()))
+                    await MessageAsync(Loc.T("Nessuna modifica nelle righe selezionate."));
+                return;
+            }
+
             var (file, from, to, lines) = await ActiveSelectionAsync();
             if (string.IsNullOrEmpty(file)) { await MessageAsync(Loc.T("Nessun file aperto nell'editor.")); return; }
             await RevertRangeAsync(file, from, to, lines as IVsPersistDocData);
@@ -495,10 +533,10 @@ namespace SVNAssist.Host
         }
 
         /// <summary>
-        /// Annulla le righe from..to (1-based) del file: salva prima il documento se modificato (non c'e' Ctrl+Z: il backend riscrive
-        /// il file su disco e VS lo ricarica). L'esito lo mostra il backend come messaggio di stato in Changes, senza dialoghi.
+        /// Annulla le righe from..to (1-based) del file: salva prima il documento se modificato (il backend confronta il file su disco) e
+        /// il backend rimanda il testo da applicare all'editor.
         /// </summary>
-        internal async Task RevertRangeAsync(string file, int from, int to, IVsPersistDocData doc)
+        private async Task RevertRangeAsync(string file, int from, int to, IVsPersistDocData doc)
         {
             await JoinableTaskFactory.SwitchToMainThreadAsync();
             if (doc != null && doc.IsDocDataDirty(out int dirty) == VSConstants.S_OK && dirty != 0

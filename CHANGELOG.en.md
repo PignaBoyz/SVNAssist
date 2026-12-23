@@ -2,6 +2,29 @@
 
 List of SVNAssist changes by version, from the most recent to the oldest. Button, menu and window names are those of the interface, in English.
 
+## 0.9.2 (in preparation)
+
+Contents: restoring lines from the diff, SVN menu in Solution Explorer, choice on merge conflicts, use without administrator rights.
+
+Installation: replaces 0.9.1.
+
+### New
+
+- **SVN menu in Solution Explorer.** Right-click files, folders, projects and solutions: **Update**, **Update to revision...**, **Commit...**, **Revert...**, **Get lock...**, **Release lock**, **Cleanup**; on new files **Add to ignore list**.
+- **Merge conflicts.** Before: the merge always stopped at the first conflict. Now: in the Log you choose between “Stop at the first” and “Apply all, resolve at the end”. The second one stops only if the remaining revisions touch files already in conflict.
+- **svn included.** Before: svn had to be installed on the PC. Now: if it is missing, SVNAssist uses the included copy; if it is there, it uses the installed one.
+- **Azure CLI without administrator rights.** Before: the installation asked for administrator rights. Now: Microsoft's official package is downloaded to the user folder.
+
+### Fixes
+
+- **Restoring lines from the diff.** Before: in the diff against BASE the arrow to restore a block did not appear. Now: it appears, works on the block or on the selected lines only, saves the file and can be undone with Ctrl+Z.
+- **Line endings when restoring.** Before: restored lines could have a different line ending from the rest of the file. Now: they use the file's own.
+- **Diff of projects and solutions.** Before: on `.csproj` and `.sln` the folder's diff opened. Now: the file's.
+- **Folder revert from the menu.** Before: it asked for confirmation without saying which files it touched. Now: it lists them and first saves a copy of the changes (binary files excluded).
+- **Overlapping operations.** Before: Solution Explorer commands could start during a merge or a commit. Now: they say that an operation is already running.
+- **Commit after a case-only rename.** Before: it could fail. Now: it succeeds.
+- **Working copy in the temporary folder.** Before: when opening a diff, files of a working copy under the Windows temporary folder could be deleted on close. Now: only the copies created by SVNAssist are deleted.
+
 ## 0.9.1 (2026-12-11)
 
 Contents: link and comment on the work item, Log and working copy fixes.

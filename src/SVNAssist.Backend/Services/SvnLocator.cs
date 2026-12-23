@@ -46,7 +46,14 @@ public static class SvnLocator
     /// <param name="exeName">Nome del file eseguibile (es. <c>svn.exe</c>).</param>
     /// <returns>Il percorso completo, oppure <c>null</c> se non trovato.</returns>
     public static string? FindExecutable(string exeName) =>
-        FindExecutableOnce(exeName) ?? (PathRefresh.Refresh() ? FindExecutableOnce(exeName) : null);
+        FindExecutableOnce(exeName) ?? (PathRefresh.Refresh() ? FindExecutableOnce(exeName) : null) ?? Bundled(exeName);
+
+    /// <summary>
+    /// Copia di SlikSVN inclusa nel VSIX (<c>backend/svn</c>, la mette la CI): per chi non puo' installare nulla sul PC.
+    /// Ultima scelta: un client installato dall'utente ha la precedenza (stesso formato della working copy degli altri strumenti).
+    /// </summary>
+    internal static string? Bundled(string exeName, string? baseDir = null)
+        => Path.Combine(baseDir ?? AppContext.BaseDirectory, "svn", exeName) is var file && File.Exists(file) ? file : null;
 
     private static string? FindExecutableOnce(string exeName)
     {

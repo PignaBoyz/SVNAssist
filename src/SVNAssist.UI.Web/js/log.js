@@ -169,6 +169,8 @@
       return `<div class="ld-h mp"><div class="mp-top"><div class="mp-info"><b>${esc(m.title)}</b> <span class="muted">· ${mgState(m)}${n && !m.pending ? ' · ' + t('{0} scelte', n) : ''}</span>` +
         `<p class="muted small">${t('Clic su una revisione per sceglierla (cherry-pick). Senza scelta, Anteprima e Merge tutto valgono per tutte le revisioni da unire.')}</p></div>` +
         `<div class="mact">` +
+        `<label class="lo-c lo-t" title="${esc(t('Fermati al primo: ti fermi sulla revisione in conflitto, risolvi e premi Continua merge. Applica tutto: unisce tutte le revisioni e i conflitti restano da risolvere alla fine.'))}"><span>${t('Conflitti')}</span><select id="mgconf" ${m.busy || intr ? 'disabled' : ''}>` +
+        [['stop', t('Fermati al primo')], ['all', t('Applica tutto, risolvi alla fine')]].map(([v, l]) => `<option value="${v}"${(m.keepGoing ? 'all' : 'stop') === v ? ' selected' : ''}>${l}</option>`).join('') + `</select></label>` +
         U.btn('btn', t('Anteprima'), 'refresh', 'mergePreview', null, n ? t('Simula il merge delle {0} revisioni scelte (svn merge --dry-run)', n) : t('Simula il merge di tutte le revisioni da unire (svn merge --dry-run)'), off) +
         U.btn('btn primary', t('Merge tutto'), 'branch', 'mergeAll', null, t('Unisce tutte le revisioni da unire nella working copy (svn merge); non committa'), off) +
         U.btn('btn', t('Merge selezionate ({0})', n), 'branch', 'mergeSelected', null, t('Cherry-pick: unisce solo le revisioni scelte (svn merge -c)'), n ? off : 'disabled') +
@@ -225,6 +227,7 @@
       });
       root.addEventListener('change', e => {
         if (e.target.id === 'lonly') { onlyAffected = e.target.checked; if (st) render(root); return; }
+        if (e.target.id === 'mgconf') { U.bridge.send('mergeOnConflict', { mode: e.target.value }); return; }
         if (e.target.id === 'logtheme') { U.bridge.send('setLogTheme', { mode: e.target.value }); return; }
         if (!e.target.closest('#logopts')) return;
         const v = n => e.target.closest('#logopts').querySelector(`[name=${n}]`).checked;

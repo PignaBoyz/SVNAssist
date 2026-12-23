@@ -54,7 +54,7 @@ For privacy, the diff leaves your computer only after you confirm, and each cred
 
 You need:
 - **Visual Studio 2026 (18.x)**. From 0.8.0 Visual Studio 2022 is no longer supported (Visual Studio 2026 options).
-- **`svn.exe`** in the PATH (from TortoiseSVN with the command line tools, SlikSVN or CollabNet).
+- **`svn.exe`**: SVNAssist includes a copy (SlikSVN); if there is another one in the PATH (TortoiseSVN with the command line tools, SlikSVN, CollabNet) it uses that.
 - **.NET 10 runtime** (if missing, SVNAssist offers to install it).
 
 Then download **`SVNAssist-<version>.vsix`** from the [Releases page](https://github.com/PignaBoyz/SVNAssist/releases), double-click it and restart Visual Studio. If a requirement is missing, the **Prerequisites** button at the bottom of the panel turns red and guides you through fixing it.

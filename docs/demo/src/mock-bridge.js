@@ -172,7 +172,7 @@
   }
   function mergeSnap(m) {   // il Log in modalita merge (come MergeStore)
     const el = mgEligible(m.name);
-    return { source: m.name, title: tr('Merge da ' + m.name), loading: !!m.loading, busy: !!m.busy, error: tr(m.error || ''), blocked: tr(m.blocked || ''), selected: m.sel.slice().sort((a, b) => a - b), eligible: el.length, result: m.result || null, pending: !S.pendMerge && !!(S.vm.mergeBanner && commitSet().files.length), needsUpdate: /E195020/.test(m.error || ''), ...(mgDirty().length ? { dirty: mgDirty().length } : {}), ...(mgFilesSnap(m) ? { files: mgFilesSnap(m) } : {}), ...(S.pendMerge ? { interrupted: pendSnap(), appliedInfo: S.pendMerge.applied.map(r => { const e = (MG[S.pendMerge.name] || []).find(x => x.rev === r); return { rev: r, author: e ? e.author : '', msg: e ? String(e.msg).split('\n')[0] : '' }; }) } : {}) };
+    return { source: m.name, title: tr('Merge da ' + m.name), loading: !!m.loading, busy: !!m.busy, error: tr(m.error || ''), blocked: tr(m.blocked || ''), selected: m.sel.slice().sort((a, b) => a - b), eligible: el.length, result: m.result || null, pending: !S.pendMerge && !!(S.vm.mergeBanner && commitSet().files.length), needsUpdate: /E195020/.test(m.error || ''), keepGoing: !!S.mgKeepGoing, ...(mgDirty().length ? { dirty: mgDirty().length } : {}), ...(mgFilesSnap(m) ? { files: mgFilesSnap(m) } : {}), ...(S.pendMerge ? { interrupted: pendSnap(), appliedInfo: S.pendMerge.applied.map(r => { const e = (MG[S.pendMerge.name] || []).find(x => x.rev === r); return { rev: r, author: e ? e.author : '', msg: e ? String(e.msg).split('\n')[0] : '' }; }) } : {}) };
   }
   // "Includi revisioni unite": sotto la 2a revisione compaiono due revisioni di un ramo entrate per merge (una e' un merge inverso)
   function logRows(l) {
@@ -320,6 +320,7 @@ Il file .patch viene cancellato e non si recupera.`)) return;
     mergeRev: a => { const m = S.lvm.merge; if (!m || m.busy || m.loading || !mgEligible(m.name).some(r => r.rev === +a.rev)) return; m.sel = [+a.rev]; m.result = null; m.focus = null; return mgRun(false); },
     mergeFileOpen: a => { setStatus('Diff aperto: ' + String(a.p).split('/').pop() + (a.rev ? ` r${a.rev - 1} ↔ r${a.rev}` : '')); render(); },
     mergePreview: () => mgPreview(),
+    mergeOnConflict: a => { S.mgKeepGoing = a.mode === 'all'; render(); },
     mergeAll: () => mgRun(true),
     mergeSelected: () => mgRun(false),
     mergeClose: () => { S.lvm.merge = null; return lvmLoad(50); },

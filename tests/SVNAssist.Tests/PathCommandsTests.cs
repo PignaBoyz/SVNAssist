@@ -63,6 +63,41 @@ public class PathCommandsTests : IDisposable
     }
 
     [Fact]
+    public async Task Revert_Cartella_ElencaIFileESalvaUnaPatch_SenzaModificheNonFaNulla()
+    {
+        await Run("revert", P("wc", "src"));
+        Assert.Empty(_svn.Reverted);
+
+        _host.Prompts.Clear();
+        _svn.Statuses.Add(new SvnFileStatus("src/a.cs", SvnStatusKind.Modified));
+        _svn.Statuses.Add(new SvnFileStatus("altro.cs", SvnStatusKind.Modified));
+        await Run("revert", P("wc", "src"));
+
+        Assert.Contains("a.cs", _host.Prompts[0].Message);
+        Assert.DoesNotContain("altro.cs", _host.Prompts[0].Message);
+        Assert.Equal([P("wc", "src")], _svn.Reverted.Single());
+    }
+
+    [Fact]
+    public async Task ConUnAltraOperazioneInCorso_NonParte_ELoDice()
+    {
+        var cmd = new PathCommands(_svn, _host, () => Task.CompletedTask, Path.Combine(_root, "tmp"), exclusive: _ => Task.CompletedTask);
+        await cmd.RunAsync("revert", [P("wc", "src", "a.cs")], CancellationToken.None);
+
+        Assert.Empty(_svn.Reverted);
+        Assert.Contains("in corso", _host.Prompts.Single().Message);
+    }
+
+    [Fact]
+    public void SvnIncluso_SiUsaSoloSeCe()
+    {
+        Assert.Null(SVNAssist.Services.SvnLocator.Bundled("svn.exe", _root));
+        Directory.CreateDirectory(P("svn"));
+        File.WriteAllText(P("svn", "svn.exe"), "");
+        Assert.Equal(P("svn", "svn.exe"), SVNAssist.Services.SvnLocator.Bundled("svn.exe", _root));
+    }
+
+    [Fact]
     public async Task Csproj_AgisceSullaCartellaChiContiene()
     {
         await Run("ignore", P("wc", "src", "App.csproj"));
@@ -97,6 +132,15 @@ public class PathCommandsTests : IDisposable
         await Run("diff", P("wc", "src", "a.cs"));
 
         Assert.Equal(P("wc", "src", "a.cs"), _host.Diffs.Single().Right);
+    }
+
+    [Fact]
+    public async Task Diff_FileProgetto_ApreIlDiffDelFile_NonDellaCartella()
+    {
+        await Run("diff", P("wc", "src", "App.csproj"));
+
+        Assert.Equal(P("wc", "src", "App.csproj"), _host.Diffs.Single().Right);
+        Assert.Empty(_host.FolderDiffs);
     }
 
     [Fact]

@@ -2,6 +2,29 @@
 
 Elenco delle modifiche di SVNAssist per versione, dalla più recente alla più vecchia. I nomi di pulsanti, menu e finestre sono quelli dell'interfaccia, in inglese.
 
+## 0.9.2 (in preparazione)
+
+Contenuti: ripristino di righe dal diff, menu SVN in Solution Explorer, scelta sui conflitti del merge, uso senza amministratore.
+
+Installazione: sostituisce la 0.9.1.
+
+### Novità
+
+- **Menu SVN in Solution Explorer.** Su file, cartelle, progetti e solution, con il tasto destro: **Update**, **Update to revision...**, **Commit...**, **Revert...**, **Get lock...**, **Release lock**, **Cleanup**; sui file nuovi **Add to ignore list**.
+- **Conflitti nel merge.** Prima: il merge si fermava sempre al primo conflitto. Ora: nel Log si sceglie tra “Fermati al primo” e “Applica tutto, risolvi alla fine”. Con la seconda si ferma solo se le revisioni rimaste toccano file già in conflitto.
+- **svn incluso.** Prima: serviva installare svn sul PC. Ora: se non c'è, SVNAssist usa la copia inclusa; se c'è, usa quello installato.
+- **Azure CLI senza amministratore.** Prima: l'installazione chiedeva i diritti di amministratore. Ora: il pacchetto ufficiale di Microsoft si scarica nella cartella dell'utente.
+
+### Correzioni
+
+- **Ripristino di righe dal diff.** Prima: nel diff con la versione BASE la freccia per ripristinare un blocco non compariva. Ora: compare, vale per il blocco o per le sole righe selezionate, salva il file e si annulla con Ctrl+Z.
+- **Fine riga nel ripristino.** Prima: le righe ripristinate potevano avere un fine riga diverso dal resto del file. Ora: usano quello del file.
+- **Diff di progetti e solution.** Prima: su `.csproj` e `.sln` si apriva quello della cartella. Ora: quello del file.
+- **Revert di una cartella dal menu.** Prima: chiedeva conferma senza dire quali file toccava. Ora: li elenca e salva prima una copia delle modifiche (esclusi i file binari).
+- **Operazioni sovrapposte.** Prima: i comandi di Solution Explorer potevano partire durante un merge o un commit. Ora: avvisano che c'è già un'operazione in corso.
+- **Commit dopo una rinomina di sole maiuscole.** Prima: poteva dare errore. Ora: riesce.
+- **Working copy nella cartella temporanea.** Prima: aprendo un diff, i file di una working copy sotto la cartella temporanea di Windows potevano essere eliminati alla chiusura. Ora: si eliminano solo le copie create da SVNAssist.
+
 ## 0.9.1 (2026-12-11)
 
 Contenuti: link e commento sul work item, correzioni del Log e della working copy.

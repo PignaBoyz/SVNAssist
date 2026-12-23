@@ -39,20 +39,54 @@ public sealed class ChangeBarsTests
         Assert.Equal(expected, ChangeBars.Find(hunks, first, last));
     }
 
-    /// <summary>L'intervallo passato a "Revert Selected Changes" riporta davvero il blocco alla BASE.</summary>
+    /// <summary>Un blocco delle barre riportato davvero alla BASE.</summary>
     [Theory]
-    // BASE, lavoro, svn diff (con contesto), differenza per righe (vecchio inizio/conto, nuovo inizio/conto)
-    [InlineData("a\nb\nc\n", "a\nX\nc\n", "@@ -1,3 +1,3 @@\n a\n-b\n+X\n c\n", 1, 1, 1, 1)]
-    [InlineData("a\nc\n", "a\nb\nc\n", "@@ -1,2 +1,3 @@\n a\n+b\n c\n", 1, 0, 1, 1)]
-    [InlineData("a\nb\nc\n", "a\nc\n", "@@ -1,3 +1,2 @@\n a\n-b\n c\n", 1, 1, 1, 0)]
-    [InlineData("a\nb\n", "b\n", "@@ -1,2 +1 @@\n-a\n b\n", 0, 1, 0, 0)]
-    [InlineData("a\nb\n", "a\n", "@@ -1,2 +1 @@\n a\n-b\n", 1, 1, 1, 0)] // in fondo al file
-    [InlineData("a\nb\n", "a", "@@ -1,2 +1 @@\n a\n-b\n", 1, 1, 1, 0)]   // in fondo, senza a capo finale
-    public void RevertRange_RiportaIlBloccoAllaBase(string baseText, string work, string diff, int os, int oc, int ns, int nc)
+    // BASE, lavoro, differenza per righe (vecchio inizio/conto, nuovo inizio/conto)
+    [InlineData("a\nb\nc\n", "a\nX\nc\n", 1, 1, 1, 1)]
+    [InlineData("a\nc\n", "a\nb\nc\n", 1, 0, 1, 1)]
+    [InlineData("a\nb\nc\n", "a\nc\n", 1, 1, 1, 0)]
+    [InlineData("a\nb\n", "b\n", 0, 1, 0, 0)]
+    [InlineData("a\nb\n", "a\n", 1, 1, 1, 0)] // in fondo al file
+    [InlineData("a\nb\n", "a", 1, 1, 1, 0)]   // in fondo, senza a capo finale
+    public void RevertEdit_RiportaIlBloccoAllaBase(string baseText, string work, int os, int oc, int ns, int nc)
     {
         var lineCount = work.Split('\n').Length; // come ITextSnapshot: dopo l'ultimo a capo c'e' una riga vuota
-        var (from, to) = ChangeBars.RevertRange(ChangeBars.Classify(os, oc, ns, nc, lineCount));
-        Assert.Equal(baseText, LineRevert.Apply(work, baseText, LineRevert.ParseHunks(diff), from, to).Text);
+        var h = ChangeBars.Classify(os, oc, ns, nc, lineCount);
+        var (s, l, t) = ChangeBars.RevertEdit(work, baseText, h.OldStart, h.OldCount, h.AtEnd ? h.Start + 1 : h.Start, h.Count)!.Value;
+        Assert.Equal(baseText, work.Remove(s, l).Insert(s, t));
+    }
+
+    /// <summary>Riportare a BASE tutti i blocchi (dall'ultimo al primo, come in una sola modifica) ridà il testo BASE, con qualunque fine file.</summary>
+    [Fact]
+    public void RevertEdit_BloccoIntero_RidaLaBase_AncheInFondoESenzaACapoFinale()
+    {
+        var rnd = new Random(7);
+        string Text() => string.Concat(Enumerable.Range(0, rnd.Next(5)).Select(_ => "abc"[rnd.Next(3)] + "\r\n")) + (rnd.Next(2) == 0 ? "z" : "");
+        for (var n = 0; n < 5000; n++)
+        {
+            string baseText = Text(), work = Text();
+            var (b, w) = (baseText.Split("\r\n"), work.Split("\r\n")); // righe come nell'editor
+            int pre = 0, suf = 0;
+            while (pre < Math.Min(b.Length, w.Length) && b[pre] == w[pre]) pre++;
+            while (suf < Math.Min(b.Length, w.Length) - pre && b[^(suf + 1)] == w[^(suf + 1)]) suf++;
+            if (pre == b.Length && pre == w.Length) continue;
+            var (s, l, t) = ChangeBars.RevertEdit(work, baseText, pre, b.Length - pre - suf, pre, w.Length - pre - suf)!.Value;
+            Assert.Equal(baseText, work.Remove(s, l).Insert(s, t));
+        }
+    }
+
+    [Theory]
+    [InlineData("a\nb\nc\nd\n", "a\nX\nY\nd\n", 1, 2, 1, 2, 1, 1, "a\nb\nY\nd\n")]        // solo la prima riga del blocco
+    [InlineData("a\nb\nc\nd\n", "a\nX\nY\nd\n", 1, 2, 1, 2, 2, 9, "a\nX\nc\nd\n")]        // solo la seconda, selezione oltre il blocco
+    [InlineData("a\nd\n", "a\nX\nY\nd\n", 1, 0, 1, 2, 2, 2, "a\nX\nd\n")]                // riga aggiunta
+    [InlineData("a\nb\nc\nd\n", "a\nX\nd\n", 1, 2, 1, 1, 1, 1, "a\nb\nc\nd\n")]           // vecchie in piu': con l'ultima
+    [InlineData("a\nb\nc\n", "a\r\nX\r\nc\r\n", 1, 1, 1, 1, 1, 1, "a\r\nb\r\nc\r\n")]    // tiene gli a capo del file di lavoro
+    [InlineData("a\nb\n", "a\nX\n", 1, 1, 1, 1, 0, 0, null)]                                // fuori dal blocco
+    [InlineData("a\nb\nc\n", "a\nc\n", 1, 1, 1, 0, 0, 0, "a\nb\nc\n")]                      // cancellazione sfiorata
+    public void RevertEdit_SoloLeRigheScelte(string baseText, string work, int os, int oc, int ns, int nc, int from, int to, string? expected)
+    {
+        var edit = ChangeBars.RevertEdit(work, baseText, os, oc, ns, nc, from, to);
+        Assert.Equal(expected, edit is var (s, l, t) ? work.Remove(s, l).Insert(s, t) : null);
     }
 
     [Fact]

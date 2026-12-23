@@ -290,6 +290,10 @@
           "minimum": 0,
           "description": "Numero di revisioni da unire."
         },
+        "keepGoing": {
+          "type": "boolean",
+          "description": "true = applica tutte le revisioni e risolvi i conflitti alla fine; false = fermati al primo conflitto."
+        },
         "needsUpdate": {
           "type": "boolean",
           "description": "L errore suggerisce SVN Update (revisioni miste, E195020): la UI mostra il pulsante SVN Update ora (mergeUpdate)."

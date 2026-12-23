@@ -1161,7 +1161,7 @@ async function mgRun(all) {
     }
     const pick = all ? [] : m.sel.slice(); let revs = all ? mgEligible(m.name).map(r => r.rev).sort((a, b) => a - b) : pick.sort((a, b) => a - b);
     const allRevs = revs, cIdx = revs.findIndex(rv => (MG[m.name] || []).some(r => r.rev === rv && r.files.some(([k]) => k === 'C')));
-    if (cIdx >= 0 && cIdx < revs.length - 1) revs = revs.slice(0, cIdx + 1);   // un conflitto a meta': si ferma DOPO la revisione in conflitto, le successive restano da unire
+    if (!S.mgKeepGoing && cIdx >= 0 && cIdx < revs.length - 1) revs = revs.slice(0, cIdx + 1);   // un conflitto a meta': si ferma DOPO la revisione in conflitto, le successive restano da unire
     const probe = { name: m.name, sel: pick }, label = mgLabel(probe, allRevs);
     await svn(`merge --accept postpone ${all ? '' : '-c ' + revs.join(',') + ' '}^/${m.name}`, 300);
     const mlines = [`--- Merging r${revs[0]} through r${revs[revs.length - 1]} into '.':`];
