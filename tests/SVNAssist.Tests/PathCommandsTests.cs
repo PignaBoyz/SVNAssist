@@ -79,6 +79,17 @@ public class PathCommandsTests : IDisposable
     }
 
     [Fact]
+    public async Task Revert_CartelleDiDueWorkingCopy_NonToccaQuellaSenzaConferma()
+    {
+        Directory.CreateDirectory(P("wc2", ".svn"));
+        Directory.CreateDirectory(P("wc2", "src"));
+        _svn.Statuses.Add(new SvnFileStatus(P("wc", "src", "a.cs"), SvnStatusKind.Modified)); // solo la prima ha modifiche
+        await Run("revert", P("wc", "src"), P("wc2", "src"));
+
+        Assert.Equal([P("wc", "src")], _svn.Reverted.Single());
+    }
+
+    [Fact]
     public async Task ConUnAltraOperazioneInCorso_NonParte_ELoDice()
     {
         var cmd = new PathCommands(_svn, _host, () => Task.CompletedTask, Path.Combine(_root, "tmp"), exclusive: _ => Task.CompletedTask);

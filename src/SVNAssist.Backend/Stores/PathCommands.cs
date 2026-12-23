@@ -241,6 +241,15 @@ internal sealed class PathCommands
 
     private async Task RevertAsync(List<SvnTarget> targets, CancellationToken ct)
     {
+        // Una working copy alla volta: elenco, conferma e patch valgono per una sola radice
+        var copies = targets.GroupBy(t => t.WorkingCopyRoot, StringComparer.OrdinalIgnoreCase).Select(g => g.ToList()).ToList();
+        if (copies.Count > 1)
+        {
+            foreach (var copy in copies)
+                await RevertAsync(copy, ct);
+            return;
+        }
+
         var paths = targets.Select(t => t.Path).ToList();
         if (targets.Any(t => t.IsDirectory))
         {
