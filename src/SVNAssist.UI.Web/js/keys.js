@@ -14,7 +14,7 @@
   U.editKey = (key, ctrl, v, start, end, fwd, multi) => {
     const pos = fwd ? end : start, collapsed = start === end;
     switch (key) {
-      case 'Home': return { to: ctrl || !multi ? 0 : v.lastIndexOf('\n', pos - 1) + 1 };
+      case 'Home': return { to: ctrl || !multi || !pos ? 0 : v.lastIndexOf('\n', pos - 1) + 1 };
       case 'End': return { to: ctrl || !multi ? v.length : (i => i < 0 ? v.length : i)(v.indexOf('\n', pos)) };
       case 'ArrowLeft': return ctrl ? { to: wordLeft(v, pos) } : null;
       case 'ArrowRight': return ctrl ? { to: wordRight(v, pos) } : null;
@@ -45,6 +45,7 @@
     const el = e.target, ctrl = e.ctrlKey; if (e.defaultPrevented || e.altKey || e.metaKey) return;
     if (!el || typeof el.selectionStart !== 'number' || el.disabled) return;   // non e' un campo di testo (o tipo senza selezione: number, email...)
     const clip = U.clipKey(e.key, ctrl, e.shiftKey);
+    if ((clip === 'copy' || clip === 'cut') && el.type === 'password') return;   // il browser non copia le password (token, API key): nemmeno noi
     if (clip) { if (el.readOnly && clip !== 'copy') return; }
     else if (e.key === 'Backspace' || e.key === 'Delete') { if (!ctrl || el.readOnly) return; }
     else if (e.key === 'a' || e.key === 'A') { if (!ctrl || e.shiftKey) return; }
@@ -53,13 +54,13 @@
     let before; try { before = [el.selectionStart, el.selectionEnd, el.selectionDirection, el.value]; } catch (x) { return; }
     for (const k in seen) delete seen[k];
     setTimeout(() => {
-      if (!el.isConnected || el.selectionStart !== before[0] || el.selectionEnd !== before[1] || el.value !== before[3]) return;   // il browser l'ha gestito
+      if (e.defaultPrevented || !el.isConnected || el.selectionStart !== before[0] || el.selectionEnd !== before[1] || el.value !== before[3]) return;   // l'ha gestito il browser o un elenco della pagina
       const [s, en, dir, v] = before, fwd = dir !== 'backward';
       if (clip) {
         if (clip === 'undo' || clip === 'redo') { if (!seen.input) try { document.execCommand(clip); } catch (x) { /* niente da fare */ } return; }
         if (seen[clip]) return;
         if (clip === 'paste') {
-          if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(t => { if (t && el.isConnected) { const one = el.tagName !== 'TEXTAREA'; replace(el, el.selectionStart, el.selectionEnd, one ? t.replace(/\s*[\r\n]+\s*/g, ' ') : t); } }).catch(() => { /* appunti non accessibili */ });
+          if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(t => { if (t && el.isConnected && (document.activeElement || el) === el) { const one = el.tagName !== 'TEXTAREA'; replace(el, el.selectionStart, el.selectionEnd, one ? t.replace(/\s*[\r\n]+\s*/g, ' ') : t); } }).catch(() => { /* appunti non accessibili */ });
           return;
         }
         if (s === en) return;   // niente selezionato: niente da copiare o tagliare

@@ -21,6 +21,7 @@ function keysHandler(timers, extra = {}) {
   const ctx = vm.createContext({ console, Event: class { constructor(t) { this.type = t; } }, setTimeout: f => timers.push(f), ...extra,
     document: { addEventListener: (n, f) => { on[n] = f; }, ...(extra.document || {}) } });
   ctx.window = ctx; ctx.SVNUI = { views: {}, copyText: t => (ctx.copied = ctx.copied || []).push(t) };
+  keysHandler.last = ctx;
   vm.runInContext(read('src/SVNAssist.UI.Web/js/keys.js'), ctx);
   return [on.keydown, ctx.SVNUI, on, ctx];
 }
@@ -111,6 +112,25 @@ test('Ctrl+Z / Ctrl+Y: se il browser non reagisce, usa il comando undo/redo; non
   assert.deepEqual(cmds, ['undo', 'redo', 'redo']);
   h({ key: 'z', ctrlKey: true, target: el }); on.input(); t.splice(0).forEach(f => f());
   assert.equal(cmds.length, 3);
+});
+test('campo password: il contenuto non finisce mai negli appunti e il taglio non lo cancella', () => {
+  const t = [], [h, , , ctx] = keysHandler(t), el = field('segreto', 0, 7); el.type = 'password';
+  press(h, t, el, 'c', { ctrlKey: true }); press(h, t, el, 'x', { ctrlKey: true }); press(h, t, el, 'Delete', { shiftKey: true });
+  assert.equal(ctx.copied, undefined); assert.equal(el.value, 'segreto');
+});
+test('tasto gestito da un elenco (preventDefault dopo): la pagina non muove il cursore', () => {
+  const t = [], [h] = keysHandler(t), el = field('abcdef', 3, 3), e = { key: 'Home', target: el, defaultPrevented: false };
+  h(e); e.defaultPrevented = true; t.splice(0).forEach(f => f());
+  assert.deepEqual(pos(el), [3, 3]);
+});
+test('Home a inizio testo resta li\' anche se la prima riga e\' vuota', () => {
+  const t = [], [h] = keysHandler(t), ta = field('\nuno', 0, 0, 'TEXTAREA');
+  press(h, t, ta, 'Home'); assert.deepEqual(pos(ta), [0, 0]);
+});
+test('Ctrl+V: se intanto il cursore e\' passato a un altro campo non incolla', async () => {
+  const t = [], [h] = keysHandler(t, { navigator: { clipboard: { readText: () => Promise.resolve('x') } } }), el = field('ab', 1, 1);
+  h({ key: 'v', ctrlKey: true, target: el }); t.splice(0).forEach(f => f()); keysHandler.last.document.activeElement = {};
+  await new Promise(r => setImmediate(r)); assert.equal(el.value, 'ab');
 });
 test('la cancellazione di parola passa dal comando del browser (resta nella cronologia di Ctrl+Z)', () => {
   const cmds = [], t = [], [h] = keysHandler(t, { document: { execCommand: c => { cmds.push(c); return true; } } }), el = field('uno due', 7, 7);

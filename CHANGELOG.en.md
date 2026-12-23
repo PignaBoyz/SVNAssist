@@ -22,6 +22,7 @@ Installation: replaces 0.9.2. Pre-release for testing.
 - **Diff of projects and solutions.** Before: on `.csproj` and `.sln` the folder's diff opened. Now: the file's.
 - **Folder revert from the menu.** Before: it asked for confirmation without saying which files it touched. Now: it lists them and first saves a copy of the changes (binary files excluded).
 - **Overlapping operations.** Before: Solution Explorer commands could start during a merge or a commit. Now: they say that an operation is already running.
+- **Tokens and keys cannot be copied.** Before: Ctrl+C and Ctrl+X in hidden fields (PAT token, API key) copied the text in the clear. Now: they do not copy it.
 - **Commit after a case-only rename.** Before: it could fail. Now: it succeeds.
 - **Working copy in the temporary folder.** Before: when opening a diff, files of a working copy under the Windows temporary folder could be deleted on close. Now: only the copies created by SVNAssist are deleted.
 
@@ -33,7 +34,7 @@ Installation: replaces 0.9.1. Pre-release for testing.
 
 ### Changes
 
-- **Copy branch and path.** Before: the branch at the top and the working copy path could not be copied. Now: each has a copy button next to it; the right-click menu (or the Menu key, or Shift+F10) offers **Copia il nome del branch** and **Copia il percorso locale della working copy**.
+- **Copy branch and path.** Before: the branch at the top and the working copy path could not be copied. Now: each has a copy button next to it; the right-click menu (or the Menu key, or Shift+F10) offers **Copy the branch name** and **Copy the local path of the working copy**.
 - **Windows shortcuts in text fields.** Before: Home and End did not work. Now: Home, End, Ctrl+Home, Ctrl+End, Ctrl+Left and Right arrow (word jump), Ctrl+Backspace and Ctrl+Delete (delete a word), Ctrl+A, Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+Ins, Shift+Ins and Shift+Del work; with Shift the selection extends.
 - **Page Up and Page Down.** Before: they did not move the selection. Now: in the Changes list and in the Log they move by a page of rows.
 

@@ -22,6 +22,7 @@ Installazione: sostituisce la 0.9.2. Pre-release per il collaudo.
 - **Diff di progetti e solution.** Prima: su `.csproj` e `.sln` si apriva quello della cartella. Ora: quello del file.
 - **Revert di una cartella dal menu.** Prima: chiedeva conferma senza dire quali file toccava. Ora: li elenca e salva prima una copia delle modifiche (esclusi i file binari).
 - **Operazioni sovrapposte.** Prima: i comandi di Solution Explorer potevano partire durante un merge o un commit. Ora: avvisano che c'è già un'operazione in corso.
+- **Token e chiavi non copiabili.** Prima: Ctrl+C e Ctrl+X nei campi nascosti (token PAT, API key) copiavano il testo in chiaro. Ora: non lo copiano.
 - **Commit dopo una rinomina di sole maiuscole.** Prima: poteva dare errore. Ora: riesce.
 - **Working copy nella cartella temporanea.** Prima: aprendo un diff, i file di una working copy sotto la cartella temporanea di Windows potevano essere eliminati alla chiusura. Ora: si eliminano solo le copie create da SVNAssist.
 
