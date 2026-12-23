@@ -50,7 +50,7 @@ jobs:
         run: |
           $dst = 'src/SVNAssist.Backend/bin/publish/svn'
           New-Item -ItemType Directory -Force $dst | Out-Null
-          Copy-Item 'C:\Program Files\SlikSvn\bin\*' $dst -Include 'svn.exe','*.dll'
+          Copy-Item 'C:\Program Files\SlikSvn\bin\*' $dst -Include 'svn.exe','*.dll' -Exclude 'libsvnjavahl*' # javahl: solo per Java
           Copy-Item docs/THIRD-PARTY-svn.txt $dst
           Get-ChildItem $dst | Select-Object Name,Length | Format-Table
           # senza PATH: deve bastare la cartella copiata
