@@ -11,10 +11,10 @@
   U.logView = (s, p) => (p != null && !s.merge && s.sel !== p ? Object.assign({}, s, { sel: p }) : s);
   // Clic su una revisione: Ctrl/Maiusc+clic su un'altra revisione la confronta con quella selezionata.
   U.logClick = (sel, rev, multi) => multi && sel != null && sel !== rev ? { cmd: 'logCompare', args: { a: sel, b: rev } } : { cmd: 'logSelect', args: { rev } };
-  // Tastiera sulla tabella: revisione da selezionare (null = tasto ignorato). Frecce/Home/End spostano, Invio/Spazio confermano la corrente.
-  U.logKey = (key, revs, cur) => {
+  // Tastiera sulla tabella: revisione da selezionare (null = tasto ignorato). Frecce/Pagina su-giù/Home/End spostano, Invio/Spazio confermano la corrente.
+  U.logKey = (key, revs, cur, page = 10) => {
     const i = revs.indexOf(cur); if (i < 0) return null;
-    const to = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: revs.length - 1, Enter: i, ' ': i }[key];
+    const to = { ArrowDown: i + 1, ArrowUp: i - 1, PageDown: i + page, PageUp: i - page, Home: 0, End: revs.length - 1, Enter: i, ' ': i }[key];
     return to == null ? null : revs[Math.max(0, Math.min(revs.length - 1, to))];
   };
   const fld =(name, label, val, ph, type) => `<label for="lf-${name}">${label}</label><input id="lf-${name}" name="${name}" type="${type || 'text'}" value="${esc(val)}"${ph ? ` placeholder="${esc(ph)}"` : ''} spellcheck="false">`;
@@ -22,11 +22,7 @@
   const mgState = m => m.interrupted ? t('Merge interrotto: applicate {0} di {1}', m.interrupted.applied, m.interrupted.total) : m.pending ? t('Merge eseguito, da committare') : t('{0} revisioni da unire', m.eligible);
   let onlyAffected = false;   // "Solo percorsi interessati" (come TortoiseSVN): nasconde i percorsi della revisione fuori dalla cartella/file di cui si legge il log
   const inBase = (p, b) => !b || b === '/' || p === b || p.startsWith(b + '/');
-  const copyText = txt => {
-    const fb = () => { const a = document.createElement('textarea'); a.value = txt; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (e) { /* niente appunti */ } a.remove(); };
-    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).catch(fb); return; } } catch (e) { /* ripiega su execCommand */ }
-    fb();
-  };
+  const copyText = txt => U.copyText(txt);
   // menu contestuale di una riga (tasto destro, tasto Menu, Maiusc+F10): azioni sulla revisione; in modalita' merge anche scelta, anteprima e merge di quella revisione
   // Azure DevOps attivo: badge "Bug 81018 · Active" (stato attuale) sulle revisioni che citano work item; clic = apre il work item
   U.wiBadges = list => (list || []).map(w => `<button type="button" class="wi-b" ${U.cmd('azOpen', { id: w.id })} title="${esc(t('Apre il work item in Azure DevOps: {0}', w.title))}">${esc((w.type || '#') + ' ' + w.id)}${w.state ? ` <span class="wi-st">· ${esc(w.state)}</span>` : ''}</button>`).join('');
@@ -259,7 +255,8 @@
       list.addEventListener('keydown', e => {
         const rs = [...list.querySelectorAll('.lr')], i = rs.indexOf(document.activeElement); if (i < 0) return;
         if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); const b = rs[i].getBoundingClientRect(); U.menu.open(b.left + 24, b.bottom, U.logRowMenu(st, +rs[i].dataset.rev), rs[i]); return; }
-        const rev = U.logKey(e.key, rs.map(r => +r.dataset.rev), +rs[i].dataset.rev); if (rev == null) return;
+        const page = Math.max(1, Math.floor(list.clientHeight / (rs[i].offsetHeight || 28)) - 1);
+        const rev = U.logKey(e.key, rs.map(r => +r.dataset.rev), +rs[i].dataset.rev, page); if (rev == null) return;
         e.preventDefault();
         if (st && st.merge) {   // nel merge le frecce spostano il focus, Spazio/Invio scelgono o tolgono la revisione
           mcur = rev; if (e.key === 'Enter' || e.key === ' ') U.bridge.send('mergeToggle', { rev }); else { rs.forEach(r => r.tabIndex = +r.dataset.rev === rev ? 0 : -1); }

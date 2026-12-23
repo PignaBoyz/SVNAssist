@@ -14,5 +14,11 @@
   U.fmtDate = iso => { const d = new Date(iso); if (isNaN(d)) return String(iso || ''); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
   const SN = { M: 'Modificato', A: 'Aggiunto', D: 'Eliminato', C: 'Conflitto', '?': 'Non versionato', '!': 'Mancante', R: 'Sostituito', K: 'Bloccato (lock)' };
   U.statusName = c => (SN[c] ? U.t(SN[c]) : c);
+  // Copia negli appunti (API del browser, ripiego execCommand); con `what` mostra il toast "Copiato: ..."
+  U.copyText = (text, what) => {
+    const fb = () => { const a = document.createElement('textarea'); a.value = text; a.setAttribute('readonly', ''); a.style.cssText = 'position:fixed;opacity:0;left:-1000px'; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); } catch (e) { /* niente appunti */ } a.remove(); };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(fb); else fb(); } catch (e) { fb(); }
+    if (what && U.toast) U.toast(U.t('Copiato: {0}', what));
+  };
   U.stClass = s => 'st-' + (s === '?' ? 'U' : s === '!' ? 'X' : s);
 })(typeof window !== 'undefined' ? window : globalThis);

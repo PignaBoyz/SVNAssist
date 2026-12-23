@@ -2,11 +2,11 @@
 
 Elenco delle modifiche di SVNAssist per versione, dalla più recente alla più vecchia. I nomi di pulsanti, menu e finestre sono quelli dell'interfaccia, in inglese.
 
-## 0.9.2 (in preparazione)
+## 0.9.3 (2026-12-23)
 
 Contenuti: ripristino di righe dal diff, menu SVN in Solution Explorer, scelta sui conflitti del merge, uso senza amministratore.
 
-Installazione: sostituisce la 0.9.1.
+Installazione: sostituisce la 0.9.2. Pre-release per il collaudo.
 
 ### Novità
 
@@ -24,6 +24,18 @@ Installazione: sostituisce la 0.9.1.
 - **Operazioni sovrapposte.** Prima: i comandi di Solution Explorer potevano partire durante un merge o un commit. Ora: avvisano che c'è già un'operazione in corso.
 - **Commit dopo una rinomina di sole maiuscole.** Prima: poteva dare errore. Ora: riesce.
 - **Working copy nella cartella temporanea.** Prima: aprendo un diff, i file di una working copy sotto la cartella temporanea di Windows potevano essere eliminati alla chiusura. Ora: si eliminano solo le copie create da SVNAssist.
+
+## 0.9.2 (2026-12-11)
+
+Contenuti: copia di branch e percorso, scorciatoie come in Windows nei campi di testo, Pagina su e giù.
+
+Installazione: sostituisce la 0.9.1. Pre-release per il collaudo.
+
+### Modifiche
+
+- **Copia di branch e percorso.** Prima: il branch in alto e il percorso della working copy non si potevano copiare. Ora: accanto a ciascuno c'è un pulsante di copia; il menu del tasto destro (o il tasto Menu, o Maiusc+F10) offre **Copia il nome del branch** e **Copia il percorso locale della working copy**.
+- **Scorciatoie come in Windows nei campi di testo.** Prima: Home e Fine non funzionavano. Ora: funzionano Home, Fine, Ctrl+Home, Ctrl+Fine, Ctrl+Freccia sinistra e destra (salto di parola), Ctrl+Backspace e Ctrl+Canc (cancellano una parola), Ctrl+A, Ctrl+Z, Ctrl+Y, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+Ins, Maiusc+Ins e Maiusc+Canc; con Maiusc la selezione si estende.
+- **Pagina su e Pagina giù.** Prima: non spostavano la selezione. Ora: nell'elenco di Changes e nel Log spostano di una pagina di righe.
 
 ## 0.9.1 (2026-12-11)
 
