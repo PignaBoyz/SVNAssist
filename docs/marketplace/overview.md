@@ -21,7 +21,7 @@
 - **AI commit messages and summaries**, with a service you already have: GitHub Copilot, Claude, Gemini or an OpenAI-compatible service, including Ollama on your computer.
 - **Azure DevOps**: link each commit to a work item and move it to its next state.
 
-Both are off until you set them up. See [options and hidden features](https://pignaboyz.github.io/SVNAssist/options.html).
+Neither is needed for the rest. See [options and hidden features](https://pignaboyz.github.io/SVNAssist/options.html).
 
 ## Get started
 
@@ -33,7 +33,7 @@ You need Visual Studio 2026 on Windows and the .NET 10 runtime, which SVNAssist 
 
 ## Privacy
 
-SVNAssist talks to your SVN server. If you set up AI, it sends your changes to the service you chose, after asking you to confirm once per Visual Studio session. If you connect Azure DevOps, it talks to your organization there.
+SVNAssist talks to your SVN server. Nothing goes to an AI service until you press an AI button. For commit messages it also asks you to confirm, once per Visual Studio session; the summary before an update, which is off at first, starts as soon as you press its button. In automatic mode it uses the services already available on your computer, in order: if the first one fails, it tries the next. You can choose a single service in the options. If you connect Azure DevOps, it talks to your organization there.
 
 ## Help and support
 
