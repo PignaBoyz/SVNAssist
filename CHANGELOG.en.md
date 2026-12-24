@@ -2,7 +2,7 @@
 
 List of SVNAssist changes by version, from the most recent to the oldest. Button, menu and window names are those of the interface, in English.
 
-## 0.9.3 (2026-12-23)
+## 0.9.3 (2026-12-24)
 
 Contents: restoring lines from the diff, SVN menu in Solution Explorer, choice on merge conflicts, use without administrator rights.
 

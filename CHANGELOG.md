@@ -2,7 +2,7 @@
 
 Elenco delle modifiche di SVNAssist per versione, dalla più recente alla più vecchia. I nomi di pulsanti, menu e finestre sono quelli dell'interfaccia, in inglese.
 
-## 0.9.3 (2026-12-23)
+## 0.9.3 (2026-12-24)
 
 Contenuti: ripristino di righe dal diff, menu SVN in Solution Explorer, scelta sui conflitti del merge, uso senza amministratore.
 
