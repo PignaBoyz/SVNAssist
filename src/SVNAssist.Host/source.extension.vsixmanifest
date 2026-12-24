@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="SVNAssist" Version="0.9.3" Language="en-US" Publisher="Andrea Pinelli" />
+    <Identity Id="SVNAssist" Version="0.9.4" Language="en-US" Publisher="Andrea Pinelli" />
     <DisplayName>SVNAssist</DisplayName>
     <Description xml:space="preserve">SVN (Subversion) inside Visual Studio: see your changes, commit, update, merge and fix conflicts in a panel next to your code. Free, with optional AI commit messages and Azure DevOps links.</Description>
     <MoreInfo>https://pignaboyz.github.io/SVNAssist/</MoreInfo>

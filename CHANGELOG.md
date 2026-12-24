@@ -2,6 +2,18 @@
 
 Elenco delle modifiche di SVNAssist per versione, dalla più recente alla più vecchia. I nomi di pulsanti, menu e finestre sono quelli dell'interfaccia, in inglese.
 
+## 0.9.4 (2026-12-24)
+
+Contenuti: scheda dell'estensione, guida alle opzioni, demo a capitoli.
+
+Installazione: sostituisce la 0.9.3.
+
+### Novità
+
+- **Scheda dell'estensione.** Prima: in **Extensions > Manage Extensions** SVNAssist non aveva icona e la descrizione era solo in italiano. Ora: ha un'icona, la descrizione in inglese, la licenza e i link al sito e alle novità di ogni versione.
+- **Guida alle opzioni.** Una pagina web spiega le opzioni spente all'inizio, le funzioni che stanno nei menu e tutte le impostazioni: [Opzioni e funzioni nascoste](https://pignaboyz.github.io/SVNAssist/opzioni.html).
+- **Demo nel browser.** È divisa in 6 capitoli e comprende update con riassunto AI, merge con conflitti di testo e ad albero, Azure DevOps, rami, shelve e cleanup: [apri la demo](https://pignaboyz.github.io/SVNAssist/demo/svnassist-demo.html?lang=it).
+
 ## 0.9.3 (2026-12-24)
 
 Contenuti: ripristino di righe dal diff, menu SVN in Solution Explorer, scelta sui conflitti del merge, uso senza amministratore.
