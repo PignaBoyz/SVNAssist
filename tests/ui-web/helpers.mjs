@@ -40,6 +40,7 @@ export async function loadDemo() {
   const ctx = vm.createContext({ document: nul, localStorage: nul, innerWidth: 1500, innerHeight: 900, console, setInterval: () => 0, setTimeout: (f) => { f(); return 0; }, queueMicrotask, clearTimeout() { } });
   ctx.window = ctx;
   const run = (code, name) => vm.runInContext(code, ctx, { filename: name });
+  run(read('docs/demo/src/lang-en.js'), 'lang-en.js');
   run(read('docs/demo/src/mock-bridge.js'), 'mock-bridge.js');
   try { run(read('docs/demo/src/demo.js'), 'demo.js'); } catch (e) { if (!/modal|overlay|Cannot|not a function/i.test(String(e))) throw e; }
   return { ctx, run, bridge: () => ctx.__mockBridge };

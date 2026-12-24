@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Costruisce docs/demo/svnassist-demo.html (file unico, apribile da file://) inlineando:
 //   src/SVNAssist.UI.Web (index.html + css + js)  ->  incorporata come srcdoc negli iframe della shell finta
-//   docs/demo/src/{shell.html, shell.css, mock-bridge.js, demo.js}
+//   docs/demo/src/{shell.html, shell.css, lang-en.js, mock-bridge.js, demo.js, guide.js}
 // Uso: node tools/build-demo.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,9 @@ let out = read(dm + 'src/shell.html');
 out = put(out, '/*TOKENS*/', read(ui + 'css/tokens.css'));
 out = put(out, '/*SHELLCSS*/', read(dm + 'src/shell.css'));
 out = put(out, '/*UIDOC*/', uidoc);
+out = put(out, '/*LANGEN*/', safe('lang-en.js', read(dm + 'src/lang-en.js')));
 out = put(out, '/*MOCKBRIDGE*/', safe('mock-bridge.js', read(dm + 'src/mock-bridge.js')));
 out = put(out, '/*DEMOJS*/', safe('demo.js', read(dm + 'src/demo.js')));
+out = put(out, '/*GUIDEJS*/', safe('guide.js', read(dm + 'src/guide.js')));
 writeFileSync(dm + 'svnassist-demo.html', out);
 console.log('svnassist-demo.html: ' + Math.round(out.length / 1024) + ' KB');

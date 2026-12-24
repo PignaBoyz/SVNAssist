@@ -27,20 +27,23 @@ img{width:100%;height:auto;border:1px solid var(--bd);border-radius:6px}
 <body><main>
 <div class="top"><div>
 <h1>SVN (Subversion) extension for Visual Studio 2026</h1>
-<p>SVNAssist puts everyday Subversion work in a panel next to your code: see what you changed, commit, update, merge branches and resolve conflicts without leaving the IDE. Free and open source (MIT).</p>
-<div class="go"><a href="https://github.com/PignaBoyz/SVNAssist/releases/latest">Download the VSIX</a><a href="demo/svnassist-demo.html">Try the demo in the browser</a><a href="https://github.com/PignaBoyz/SVNAssist">Source on GitHub</a></div>
-<h2>What it does</h2>
+<p>Does your team keep its code in SVN, and do you work in Visual Studio? SVNAssist puts both in the same window. See which files you changed, send them to the server, get your colleagues' work and fix conflicts from a panel next to your code. Free and open source.</p>
+<div class="go"><a href="demo/svnassist-demo.html">Watch the 1-minute demo</a><a href="https://github.com/PignaBoyz/SVNAssist/releases/latest">Download</a><a href="https://github.com/PignaBoyz/SVNAssist">Source on GitHub</a></div>
+<h2>Is it for me?</h2>
+<p>SVN is a system that keeps every version of a team's files on a server. Visual Studio works with Git out of the box, but not with SVN, so people switch to another program for every operation. SVNAssist removes that switch. If your code is in Git, you do not need it.</p>
+<h2>What you can do</h2>
 <ul>
-<li><b>Commit and update</b> from the SVN Changes panel, with files grouped by folder.</li>
-<li><b>Diff against BASE</b> in the Visual Studio diff, restoring a block or just the selected lines.</li>
-<li><b>Merge</b>: stop at the first conflict, or apply everything and resolve at the end.</li>
-<li><b>Log and blame</b>, switch, branch and tag, shelve, patches, locks.</li>
-<li><b>SVN menu in Solution Explorer</b> on files, folders, projects and solutions.</li>
-<li><b>Commit messages with AI</b>, optional: GitHub Copilot, Claude or any OpenAI-compatible service. The diff leaves your computer only after you confirm.</li>
-<li><b>Azure DevOps work items</b> linked to SVN commits, optional.</li>
+<li><b>Send and receive changes</b> (commit and update), choosing the files one by one or all together.</li>
+<li><b>Compare</b> each file with its previous version, and undo a block or just a few lines.</li>
+<li><b>Resolve conflicts</b> when you and a colleague changed the same lines.</li>
+<li><b>Look at the history</b>: who changed what, when and why, down to the single line.</li>
+<li><b>Work with branches</b>: create, switch and merge them, with a preview.</li>
+<li><b>Right-click in Solution Explorer</b> to use SVN on a file, folder or project.</li>
+<li><b>Let AI write the commit message</b>, if you want: GitHub Copilot, Claude, Gemini or an OpenAI-compatible service. It asks you to confirm before sending your changes, once per session.</li>
+<li><b>Link commits to Azure DevOps work items</b>, if your team keeps its tasks there.</li>
 </ul>
 </div><img src="img/en/changes.png" width="942" height="1280" alt="The SVN Changes panel of SVNAssist in Visual Studio"></div>
 <h2>Requirements</h2>
-<p>Visual Studio 2026 (18.x) and the .NET 10 runtime, which SVNAssist offers to install if missing. An SVN client is included; if TortoiseSVN with the command line tools is installed, SVNAssist uses that one. It works on the same working copy as TortoiseSVN.</p>
+<p>Visual Studio 2026 (18.x) on Windows and the .NET 10 runtime, which SVNAssist offers to install if it is missing. SVN is included. You can keep using TortoiseSVN on the same folder.</p>
 <p class="mu"><a href="https://github.com/PignaBoyz/SVNAssist/blob/main/README.it.md" lang="it" hreflang="it">Leggi in italiano</a> · <a href="https://github.com/PignaBoyz/SVNAssist/blob/main/CHANGELOG.en.md">Changelog</a> · <a href="https://github.com/PignaBoyz/SVNAssist/issues">Report a problem</a></p>
 </main></body></html>

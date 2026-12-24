@@ -255,9 +255,9 @@ try {
       const page = await ctx.newPage();
       const ui = helpers(page, lang);
       if (usesDemo(sc)) {
-        await page.goto(pathToFileURL(demoPath).href);
+        await page.goto(pathToFileURL(demoPath).href + '#free');   // esempio completo, senza benvenuto
         await page.waitForTimeout(500);
-        await page.click('text=Esplora liberamente');
+        const hello = page.locator('text=Esplora liberamente'); if (await hello.count()) await hello.click();   // demo dei tag fino alla 0.9.3
         await ui.setLang(lang);
       }
       const shot = async clip => page.screenshot({ clip });

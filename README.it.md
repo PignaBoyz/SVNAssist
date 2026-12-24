@@ -1,98 +1,116 @@
 # SVNAssist: estensione SVN (Subversion) per Visual Studio 2026
 
-**Subversion dentro Visual Studio.** Vedi cosa hai modificato, scrivi il messaggio (anche con l'AI), committi, unisci i rami e risolvi i conflitti senza lasciare l'IDE.
+**Se la tua squadra tiene il codice in SVN e lavori con Visual Studio, SVNAssist ti fa fare tutto nella stessa finestra.** Vedi quali file hai modificato, li mandi sul server, ricevi il lavoro dei colleghi e risolvi i conflitti da un pannello accanto al codice. Gratuito e open source.
 
-Italiano · [English](README.md)
+**[▶ Guarda la demo di 1 minuto](https://pignaboyz.github.io/SVNAssist/demo/svnassist-demo.html?lang=it)** (nel browser, senza installare niente) · **[Scarica](https://github.com/PignaBoyz/SVNAssist/releases/latest)** · [Read in English](README.md)
 
-![Visual Studio](https://img.shields.io/badge/Visual%20Studio-2026%20(18.x)-blue)
-![SVN](https://img.shields.io/badge/SVN-CLI-orange)
-![.NET](https://img.shields.io/badge/backend-.NET%2010-purple)
+<img src="docs/img/it/changes.png" width="420" alt="Il pannello di SVNAssist in Visual Studio: file modificati, messaggio di commit e pulsante Commit">
 
-<img src="docs/img/it/changes.png" width="420" alt="Il pannello SVN Changes">
+## Fa per me?
 
-## A cosa serve
+**SVN** (Subversion) è un sistema che conserva su un server tutte le versioni dei file di una squadra, come fa Git in un modo diverso. Visual Studio gestisce già Git, ma non SVN: di solito si passa a un altro programma, come TortoiseSVN, per ogni operazione.
 
-Se il tuo progetto sta in un repository SVN e lavori con Visual Studio, di solito alterni IDE, TortoiseSVN e riga di comando. SVNAssist mette le operazioni di ogni giorno in un pannello accanto al codice, con il comportamento di `svn.exe` e la comodità di Git Changes. Non sostituisce SVN: lo usa e lo guida.
+SVNAssist fa per te se:
 
-## Come si usa
+- il tuo progetto è in un repository **SVN**;
+- usi **Visual Studio 2026** su Windows.
 
-1. Apri una solution che sta in una working copy SVN.
-2. **Extensions > SVNAssist > SVN Changes**: le modifiche compaiono raggruppate per cartella.
-3. Spunta ciò che vuoi committare, scrivi il messaggio (o premi **Genera con AI**) e premi **Commit**.
+Non fa per te se il codice è in Git, compresi i repository Git su GitHub o Azure DevOps: quelli Visual Studio li gestisce già.
 
-Il resto sta a un click di distanza:
+Puoi continuare a usare TortoiseSVN sulla stessa cartella: SVNAssist non cambia il modo in cui è salvato il progetto.
+
+## Per iniziare
+
+1. Scarica il file `.vsix` dall'[ultima versione](https://github.com/PignaBoyz/SVNAssist/releases/latest), fai doppio click e riavvia Visual Studio.
+2. Apri la tua solution, nella cartella che usi già con SVN.
+3. Scegli **Extensions > SVNAssist > SVN Changes**. Il pannello elenca i file che hai modificato.
+4. Premi **+** sui file da mandare, scrivi un breve messaggio e premi **Commit**. Per mandarli tutti, salta il **+** e premi **Commit All**.
+
+Se sul computer manca qualcosa, il pulsante **Prerequisiti** in fondo al pannello diventa rosso e ti aiuta a installarlo.
+
+### Cinque parole di SVN, in breve
+
+| Parola | Significato |
+|--------|-------------|
+| **Working copy** | la cartella del progetto sul tuo computer |
+| **Commit** | mandare le tue modifiche sul server |
+| **Update** | ricevere le modifiche mandate dai colleghi |
+| **Branch** (ramo) | una linea di lavoro separata, da riunire poi con un **merge** |
+| **Conflitto** | tu e un collega avete cambiato le stesse righe, e qualcuno deve scegliere |
+
+## Cosa puoi fare
 
 | Voglio... | Dove |
 |-----------|------|
-| aggiornare, vedere la cronologia | **SVN Update**, **Show Log** in alto nel pannello |
-| cambiare ramo | il nome del ramo in alto: **Switch** con elenco, recenti e filtri |
-| creare un branch o un tag | menu **...** > **SVN Branch/Tag...** |
-| unire un ramo | **Show Log** > selezione delle revisioni > **SVN Merge...**, oppure tasto destro su una cartella |
-| risolvere un conflitto | riquadro **Conflitti** del pannello (mia, loro, entrambe, editor a 3 vie) |
-| mettere da parte il lavoro | tasto destro > **Shelve...**; si riprende da **Shelved** |
-| scambiare modifiche senza committare | **Create Patch...** e **Apply Patch...** |
-| annullare una riga di un diff | **SVN: Revert Selected Changes** nel diff di Visual Studio |
+| vedere cosa ho cambiato in un file | doppio click sul file nel pannello |
+| annullare solo alcune righe | selezionale nel diff > tasto destro > **SVN: Revert Selected Changes** |
+| ricevere le modifiche dei colleghi | **SVN Update** in alto nel pannello |
+| vedere la storia del progetto | **Show Log** in alto nel pannello |
+| sapere chi ha cambiato una riga | tasto destro nel codice > **SVN: Who Changed This Line** |
+| risolvere un conflitto | **Conflitti** nel pannello: tieni la mia, la loro, entrambe, o apri l'editor di merge |
+| passare a un altro ramo | click sul nome del ramo in alto nel pannello |
+| creare un branch o un tag | menu **⋯** > **SVN Branch/Tag...** |
+| unire un ramo | menu **⋯** > **SVN Merge...**, con anteprima; può fermarsi al primo conflitto o arrivare in fondo |
+| mettere da parte il lavoro | tasto destro sui file > **Shelve...** |
+| passare modifiche a qualcuno senza commit | **Create Patch...** e **Apply Patch...** |
+| lavorare su un file, una cartella o un progetto | tasto destro in Esplora soluzioni > **SVN** |
 
-SVNAssist avvisa prima dei guai: revisioni di altri non ancora scaricate, file con marcatori di conflitto, modifiche locali che un revert o un merge porterebbe via (le salva in un backup).
+SVNAssist avvisa anche prima dei guai: quando i colleghi hanno mandato modifiche che non hai ancora, quando un file contiene ancora un conflitto e prima di un'operazione che scarterebbe il tuo lavoro.
 
-## Messaggi di commit con l'AI
+## Facoltativo: il messaggio di commit lo scrive l'AI
 
-**Genera con AI** legge il diff dei file che stai per committare e scrive il messaggio; **Migliora** rifinisce una bozza tua. Il progetto può imporre le sue regole in `.github/copilot-instructions.md`.
+**Genera con AI** legge le modifiche che stai per committare e propone il messaggio. Puoi correggerlo, oppure ignorare il pulsante: tutto il resto funziona senza AI.
 
-| Provider | Cosa serve |
-|----------|-----------|
-| GitHub Copilot | abbonamento Copilot e `gh auth login` |
-| Claude Code | Claude Code installato, con login (abbonamento) |
-| Claude API | API key Anthropic |
-| Compatibile OpenAI | endpoint e API key: GitHub Models (di default), OpenAI, Azure, Ollama, Gemini |
+Si collega un servizio che hai già; la procedura guidata è in **Extensions > SVNAssist > Change AI Provider...**
 
-Con `auto` prova i provider in ordine e passa al successivo se uno fallisce. L'elenco dei modelli viene dal provider collegato. Una procedura guidata ti accompagna nella scelta (**Extensions > SVNAssist > Change AI Provider...**), e se l'accesso scade compare **Rifai l'accesso**.
+| Servizio | Cosa serve |
+|----------|------------|
+| GitHub Copilot | un abbonamento Copilot |
+| Claude Code | un abbonamento Claude |
+| Claude API | una API key Anthropic (a consumo) |
+| Gemini | una API key di Google AI Studio |
+| Compatibile OpenAI | GitHub Models, OpenAI, Azure OpenAI, oppure Ollama sul tuo computer |
 
-Per privacy, il diff lascia il computer solo dopo la tua conferma, e ogni credenziale va solo al proprio servizio.
+Prima di inviare le modifiche al servizio, SVNAssist ti chiede conferma, una volta per sessione di Visual Studio. Ogni chiave va solo al suo servizio. Per dare all'AI le regole della tua squadra, scrivile in `.github/copilot-instructions.md`.
 
-## Installazione
+## Facoltativo: work item di Azure DevOps
 
-Servono:
-- **Visual Studio 2026 (18.x)**. Dalla 0.8.0 Visual Studio 2022 non è più supportato (opzioni moderne di VS 2026).
-- **`svn.exe`**: SVNAssist ne include una copia (SlikSVN); se sul PC ce n'è un altro (TortoiseSVN con i command line tools, SlikSVN, CollabNet) usa quello.
-- **Runtime .NET 10** (se manca, SVNAssist propone l'installazione).
+Alcune squadre tengono il codice in SVN e l'elenco di attività e bug (i *work item*) in Azure DevOps. SVNAssist può collegare le due cose: scegli il work item mentre scrivi il messaggio e il commit resta collegato. Puoi anche portarlo allo stato successivo.
 
-Poi scarica **`SVNAssist-<versione>.vsix`** dalla [pagina delle Release](https://github.com/PignaBoyz/SVNAssist/releases), doppio click e riavvia Visual Studio. Se manca un requisito, il pulsante **Prerequisiti** in fondo al pannello diventa rosso e guida la sistemazione.
+Resta spento finché non lo attivi da **Collega Azure DevOps…** nel pannello. Se non usi Azure DevOps puoi saltarlo.
 
-Ogni Release contiene anche una demo dell'interfaccia che si apre nel browser.
+## Requisiti
+
+- **Visual Studio 2026** (18.x) su Windows.
+- **Runtime .NET 10**: se manca, SVNAssist propone di installarlo.
+- **SVN**: già incluso. Se hai TortoiseSVN con gli strumenti a riga di comando, SVNAssist usa quello.
 
 ## Impostazioni
 
-**Tools > Options > SVNAssist**. Di solito non serve toccarle: la working copy è rilevata dalla solution e l'AI si configura dalla procedura guidata.
+Di solito non serve cambiare niente. Le opzioni sono in **Tools > Options > SVNAssist**; la lingua (italiano o inglese) è in **Extensions > SVNAssist > Language / Lingua**.
 
-| Impostazione | Predefinito | Note |
-|--------------|-------------|------|
-| AI Provider | `auto` | `auto`, `copilot`, `claudecode`, `claude`, `openai` |
-| Mostra modello e costo nel messaggio generato | spento | il costo è quello dichiarato dal provider; se manca, "costo non disponibile" |
-| Lingua dei commit message | `auto` | `auto`, `italiano`, `english` |
-| Repo layout | `trunk/branches/tags` | se l'URL non corrisponde viene rilevato |
-| New revision check (minutes) | 5 | controllo di nuove revisioni sul ramo; 0 = spento |
-| Working Copy Path | vuoto | ha la precedenza sul rilevamento |
+| Impostazione | Predefinito | Cosa fa |
+|--------------|-------------|---------|
+| Provider AI per i commit message | `auto` | quale servizio AI usare |
+| Lingua dei commit message | `auto` | lingua dei messaggi scritti dall'AI |
+| Mostra modello e costo nel messaggio generato | spento | aggiunge al messaggio il modello AI e il suo costo |
+| Layout del repository | `trunk/branches/tags` | nomi delle cartelle dei rami sul server |
+| Controllo nuove revisioni (minuti) | 5 | ogni quanto cercare modifiche dei colleghi; 0 = mai |
+| Working Copy Path | vuoto | cartella del progetto, se non viene rilevata dalla solution |
 
-La lingua dell'interfaccia (italiano o inglese) è nel menu **Extensions > SVNAssist**; il tema in **Tools > Options > SVNAssist**. Elenco completo: [docs/ui-protocol.md](docs/ui-protocol.md).
+## Aiuto e novità
 
-## Limiti noti
-
-- In Solution Explorer restano le icone di stato standard di Visual Studio.
-- Gli elenchi dei modelli non sono ancora verificati con tutti i provider reali.
-
-## Documentazione
-
-| Per... | Leggi |
-|--------|-------|
-| le modifiche di ogni versione | [CHANGELOG.md](CHANGELOG.md) · [English](CHANGELOG.en.md) |
-| le funzioni nel dettaglio | [docs/FUNZIONALITA.md](docs/FUNZIONALITA.md) |
-| l'architettura | [DESIGN.md](DESIGN.md), [docs/host.md](docs/host.md) |
-| i prossimi passi | [docs/ROADMAP.md](docs/ROADMAP.md) |
+- Qualcosa non funziona o hai un'idea: [apri una segnalazione](https://github.com/PignaBoyz/SVNAssist/issues).
+- Cosa è cambiato in ogni versione: [CHANGELOG.md](CHANGELOG.md).
+- Tutte le funzioni in dettaglio: [docs/FUNZIONALITA.md](docs/FUNZIONALITA.md).
 
 ## Per chi sviluppa
 
-L'**Host** (`src/SVNAssist.Host`, net472) è il pacchetto Visual Studio con le finestre in WebView2. Il **backend** (`src/SVNAssist.Backend`, .NET 10) esegue `svn.exe` e parla con i provider AI, collegato all'Host con StreamJsonRpc. L'interfaccia (`src/SVNAssist.UI.Web`) è la stessa della demo.
+Questa parte serve solo a chi vuole modificare il codice di SVNAssist.
+
+- `src/SVNAssist.Host` (.NET Framework 4.7.2): il pacchetto per Visual Studio, con finestre WebView2.
+- `src/SVNAssist.Backend` (.NET 10): esegue `svn.exe` e parla con i servizi AI.
+- `src/SVNAssist.UI.Web`: l'interfaccia, usata anche dalla demo.
 
 ```bash
 dotnet test tests/SVNAssist.Tests/SVNAssist.Tests.csproj
@@ -100,8 +118,8 @@ node --test tests/ui-web/*.test.mjs
 node tools/build-demo.mjs
 ```
 
-I test di integrazione richiedono `svn.exe` nel PATH. Il VSIX si compila come in [docs/host.md](docs/host.md); `tools/collaudo-mirato.ps1` lo installa in un'istanza sperimentale con un repository di prova. Come si scrivono note di rilascio e changelog: [docs/release-notes/GUIDA.md](docs/release-notes/GUIDA.md).
+I test di integrazione richiedono `svn.exe` nel PATH. Altro: [architettura](DESIGN.md), [come si costruisce il VSIX](docs/host.md), [protocollo dell'interfaccia](docs/ui-protocol.md), [note di rilascio](docs/release-notes/GUIDA.md), [roadmap](docs/ROADMAP.md).
 
 ## Licenza
 
-Vedi [LICENSE](LICENSE).
+[MIT](LICENSE)

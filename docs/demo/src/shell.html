@@ -1,9 +1,11 @@
 <!DOCTYPE html>
-<html lang="it" data-theme="dark">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SVNAssist - Demo interattiva</title>
+<title>SVNAssist - Interactive demo</title>
+<meta name="description" content="See SVNAssist at work in your browser: a simulated Visual Studio with the SVN extension. Nothing to install.">
+<link rel="canonical" href="https://pignaboyz.github.io/SVNAssist/demo/svnassist-demo.html">
 <style>
 /*TOKENS*/
 /*SHELLCSS*/
@@ -11,17 +13,14 @@
 </head>
 <body class="panel-closed">
 <header class="demo-top">
-  <h1>SVN<span>Assist</span> &middot; demo interattiva</h1><span class="tag soon" title="Versione">0.9.3</span>
-  <nav class="tabs" role="tablist" aria-label="Sezioni della demo">
-    <button role="tab" id="tabbtn-sim" aria-selected="true" data-act="tab" data-arg="sim">Simulazione</button>
-    <button role="tab" id="tabbtn-soon" aria-selected="false" data-act="tab" data-arg="soon">Prossimamente</button>
-  </nav>
-  <span class="tag info" title="Tutto quello che vedi e' simulato in memoria nel browser">Simulazione: nessuna connessione reale</span>
+  <h1>SVN<span>Assist</span></h1><span class="tag soon" id="ver">0.9.3</span>
+  <span class="lead" data-it="Demo nel browser: è tutto simulato, non puoi rompere niente." data-en="Browser demo: everything is simulated, you cannot break anything.">Browser demo: everything is simulated, you cannot break anything.</span>
   <span class="sp"></span>
-  <button class="btn" data-act="tourStart">Primo utilizzo (tour)</button>
-  <button class="btn" id="btnLang" data-act="lang" title="Lingua dell'interfaccia SVNAssist / SVNAssist interface language" aria-label="Lingua / Language">IT | EN</button>
-  <button class="btn" id="btnPanel" data-act="togglePanel" aria-pressed="false">Pannello simulazione</button>
-  <button class="btn" data-act="reset">Reset demo</button>
+  <button class="btn primary" data-act="guide" id="btnGuide" data-it="▶ Guarda la demo" data-en="▶ Watch the demo">▶ Watch the demo</button>
+  <button class="btn" data-act="reset" data-it="Ricomincia" data-en="Start over">Start over</button>
+  <span class="seg" role="group" aria-label="Language / Lingua"><button data-act="lang" data-arg="en" lang="en" aria-label="English">EN</button><button data-act="lang" data-arg="it" lang="it" aria-label="Italiano">IT</button></span>
+  <a class="btn" href="https://github.com/PignaBoyz/SVNAssist/releases/latest" target="_blank" rel="noopener" data-it="Scarica" data-en="Download">Download</a>
+  <button class="btn" id="btnPanel" data-act="togglePanel" aria-pressed="false" hidden>Pannello simulazione</button>
 </header>
 <main id="page">
   <section class="view" id="view-sim">
@@ -30,38 +29,43 @@
         <div class="vs-title">
           <div class="vs-logo" aria-hidden="true">VS</div>
           <div class="menubar" id="menubar" role="menubar"></div>
-          <div class="nv"><button class="btn sm" data-act="nvSe">Esplora</button><button class="btn sm" data-act="nvView" data-arg="doc">Editor / Log</button><button class="btn sm" data-act="nvView" data-arg="dock">SVN Changes</button></div>
+          <div class="nv"><button class="btn sm" data-act="nvSe" data-it="File" data-en="Files">Files</button><button class="btn sm" data-act="nvView" data-arg="doc" data-it="Codice / Log" data-en="Code / Log">Code / Log</button><button class="btn sm" data-act="nvView" data-arg="dock">SVN Changes</button></div>
           <div class="sp"></div>
           <span class="sol-name" id="solName"></span>
         </div>
         <div class="vs-body v-dock" id="vsBody">
-          <aside class="se" aria-label="Esplora soluzioni">
-            <div class="pane-h"><span>Esplora soluzioni</span><span class="muted small" id="seNote"></span></div>
+          <aside class="se" aria-label="Solution Explorer">
+            <div class="pane-h"><span data-it="Esplora soluzioni" data-en="Solution Explorer">Solution Explorer</span><span class="muted small" id="seNote"></span></div>
             <div class="se-tree" id="seTree"></div>
           </aside>
           <div class="center">
             <div class="doc-tabs" id="docTabs" role="tablist"></div>
             <div class="doc-body" id="docBody"></div>
           </div>
-          <aside class="dock" id="dock" aria-label="Finestre strumenti"></aside>
+          <aside class="dock" id="dock" aria-label="SVNAssist"></aside>
         </div>
         <div class="vs-status" id="vsStatus"></div>
       </div>
       <aside class="sim-panel" id="simPanel" aria-label="Pannello simulazione"></aside>
     </div>
   </section>
-  <section class="view" id="view-soon" hidden></section>
 </main>
 <div id="overlay" role="presentation"></div>
 <div id="toasts" aria-live="polite"></div>
 <div id="ctxhost"></div>
-<div id="tour" hidden role="dialog" aria-label="Tour primo utilizzo"></div>
+<div id="guide" hidden></div>
 <script>/*UIDOC*/</script>
+<script>
+/*LANGEN*/
+</script>
 <script>
 /*MOCKBRIDGE*/
 </script>
 <script>
 /*DEMOJS*/
+</script>
+<script>
+/*GUIDEJS*/
 </script>
 </body>
 </html>

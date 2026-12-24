@@ -9,13 +9,14 @@
   let lastTheme = '', rev = 0;
 
   // ---------- lingua ----------
-  // Come in VS: "auto" = lingua del browser. Il campo lang di ogni messaggio state fa cambiare al volo i testi della UI.Web (js/i18n.js).
-  // I testi simulati dal backend finto (stati, messaggi) si traducono qui con un dizionario minimo; la cornice della demo (menu, tour,
-  // pannello simulazione) resta in italiano.
+  // Inglese, salvo scelta salvata o ?lang=it nell'indirizzo. Il campo lang di ogni messaggio state fa cambiare al volo i testi della UI.Web (js/i18n.js).
+  // I testi simulati dal backend finto si traducono con i dizionari qui sotto e con lang-en.js, su tutto lo snapshot (trAll) e nei dialoghi (TR in demo.js).
+  // Resta in italiano solo il pannello simulazione, che i visitatori non vedono (serve agli screenshot: pagina aperta con #free).
   let lang = 'it';
   try {
     const saved = w.localStorage.getItem('svnassist.demoLang');
-    lang = saved === 'it' || saved === 'en' ? saved : (typeof navigator !== 'undefined' && !/^it/i.test(navigator.language || 'it') ? 'en' : 'it');
+    const asked = typeof location === 'undefined' ? '' : (/[?&]lang=(it|en)/.exec(location.search) || [])[1];
+    lang = asked || (saved === 'it' || saved === 'en' ? saved : typeof location === 'undefined' ? 'it' : 'en');   // predefinito: inglese
   } catch (e) { /* storage non disponibile */ }
   const TRM = {
     'Staged': 'Staged', 'Modifiche': 'Changes', 'Non versionati': 'Unversioned',
@@ -69,12 +70,23 @@
     [/^Merge annullato: le tue (\d+) modifiche pendenti sono state ripristinate\.$/, 'Merge undone: your $1 pending changes have been restored.'],
     [/^(\d+) file cambiati tra r(\d+) e r(\d+)\.$/, '$1 files changed between r$2 and r$3.'], [/^(\d+) file modificati\.$/, '$1 files modified.'],
   ];
-  const tr = s => {
-    if (lang !== 'en' || typeof s !== 'string' || !s) return s;
+  // lang-en.js: [italiano, inglese] con segnaposto {0}, {1}...; prima le frasi piu' lunghe, cosi' quelle generiche non prendono il posto delle altre
+  const TPL = (w.__demoEn || []).slice().sort((a, b) => b[0].length - a[0].length).map(([it, en]) => [new RegExp('^' + it.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\d\\\}/g, '([\\s\\S]*?)') + '$'), en]);
+  const cache = new Map();
+  function tr1(s) {
     if (TRM[s] != null) return TRM[s];
+    for (const [re, to] of TPL) { const m = re.exec(s); if (m) return to.replace(/\{(\d)\}/g, (_, i) => tr(m[+i + 1])); }
     for (const [re, to] of TRX) if (re.test(s)) return s.replace(re, to);
+    for (const sep of ['\n\n', '\n', ' → ']) if (s.includes(sep)) return s.split(sep).map(tr).join(sep);
     return s;
-  };
+  }
+  function tr(s) {
+    if (lang !== 'en' || typeof s !== 'string' || !s || s.length > 4000) return s;
+    if (!cache.has(s)) { if (cache.size > 4000) cache.clear(); cache.set(s, tr1(s)); }
+    return cache.get(s);
+  }
+  const RAW = ['diff', 'path', 'key', 'id', 'cmd', 'svnVersion'];   // dati, non testi
+  const trAll = o => typeof o === 'string' ? tr(o) : Array.isArray(o) ? o.map(trAll) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, RAW.includes(k) && typeof v === 'string' ? v : trAll(v)])) : o;
 
   // ---------- snapshot ----------
   const kindOf = () => theme.mode === 'auto' ? theme.vs : theme.mode;
@@ -211,12 +223,11 @@
     }
     for (const f of frames) {
       if (f.theme !== t) { f.theme = t; deliver(f, { v: 1, type: 'theme', kind: kindOf(), vars: {} }); }
-      const st = stateFor(f), s = JSON.stringify(st);
+      const st = lang === 'en' ? trAll(stateFor(f)) : stateFor(f), s = JSON.stringify(st);
       const sig = lang + s;
       if (f.last !== sig) { f.last = sig; deliver(f, { v: 1, type: 'state', view: f.view, id: f.id, lang, rev: ++rev, state: st }); }
     }
     lastTheme = t;
-    setTimeout(() => { try { applyTarget(); } catch (e) { } }, 0);
   }
 
   // ---------- comandi ----------
@@ -287,7 +298,7 @@
       if (!a.keep) S.shelves = S.shelves.filter(x => x !== sh);
       await vmRefresh(a.keep ? `Shelve applicato: ${sh.files} file (resta in Shelved).` : `Shelve applicato ed eliminato: ${sh.files} file.`);
     },
-    shelveSave: () => { setStatus('Patch salvata: C:\Users\demo\shelve.patch (demo: nessun file scritto).'); render(); },
+    shelveSave: () => { setStatus('Patch salvata: C:\\Users\\demo\\shelve.patch (demo: nessun file scritto).'); render(); },
     shelveDelete: async a => {
       const sh = (S.shelves || []).find(x => x.id === a.id); if (!sh) return;
       if (!await confirmBox(`Eliminare lo shelve "${sh.name}"?
@@ -400,7 +411,7 @@ Il file .patch viene cancellato e non si recupera.`)) return;
   };
 
   w.__mockBridge = {
-    theme, commands: Object.keys(C), snapshotChanges, snapshotLog, snapshotDiff, pushAll,
+    theme, tr, commands: Object.keys(C), snapshotChanges, snapshotLog, snapshotDiff, pushAll,
     getLang: () => lang,
     setLang(l) { lang = l === 'en' ? 'en' : 'it'; try { w.localStorage.setItem('svnassist.demoLang', lang); } catch (e) { /* storage non disponibile */ } pushAll(); },
     attach(win, fn) { handlers.set(win, fn); },

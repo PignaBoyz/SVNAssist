@@ -2,14 +2,16 @@
 /* =====================================================================
    SVNAssist - demo interattiva. Tutto e' simulato in memoria.
    Organizzazione:  utilita' -> dati di esempio -> diff -> stato (S)
-   -> livello "svn" simulato -> AI -> view model -> render -> azioni -> tour
+   -> livello "svn" simulato -> AI -> view model -> render -> azioni
+   La presentazione guidata e l'avvio per i visitatori sono in guide.js; l'inglese dei testi simulati in lang-en.js.
    ===================================================================== */
 
 // ---------- utilita' ----------
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Un'attesa vale solo per lo stato in cui e' nata: con "Ricomincia" le operazioni a meta' si fermano invece di toccare lo stato nuovo.
+const sleep = ms => { const s0 = S; return new Promise(r => setTimeout(() => { if (S === s0) r(); }, ms)); };
 const pad = n => String(n).padStart(2, '0');
 const fmtDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const WC = 'C:\\dev\\Acme.Shop';
@@ -18,6 +20,7 @@ const GH_MODELS = 'https://models.github.ai/inference/chat/completions';
 const base = p => p.split('\\').pop();
 const parentDir = p => { const i = p.lastIndexOf('\\'); return i < 0 ? '.' : p.slice(0, i); };
 const fwd = p => p.replace(/\\/g, '/');
+const L = (it, en) => __mockBridge.getLang() === 'en' ? en : it;
 
 // ---------- contenuti dei file di esempio ----------
 const T = {};
@@ -62,7 +65,7 @@ namespace Acme.Shop.Core.Services
             if (order.Coupon == null)
                 return subtotal;
 
-            // il coupon non puo' mai portare il totale sotto zero
+            // a coupon can never bring the total below zero
             return Math.Max(0, order.Coupon.Apply(subtotal));
         }
     }
@@ -104,7 +107,7 @@ namespace Acme.Shop.Web.Controllers
         public IActionResult ApplyCoupon(string code)
         {
             var ok = _orders.TryApplyCoupon(User, code);
-            TempData["Coupon"] = ok ? "Coupon applicato" : "Coupon non valido";
+            TempData["Coupon"] = ok ? "Coupon applied" : "Invalid coupon";
             return RedirectToAction(nameof(Index));
         }
     }
@@ -142,7 +145,7 @@ namespace Acme.Shop.Web.Controllers
         {
 <<<<<<< .mine
             var result = _gateway.Charge(request, retries: 3);
-            _log.Info($"Pagamento {request.OrderId}: {result.Success}");
+            _log.Info($"Payment {request.OrderId}: {result.Success}");
 =======
             var result = _gateway.ChargeAsync(request).GetAwaiter().GetResult();
 >>>>>>> .r125
@@ -164,7 +167,7 @@ namespace Acme.Shop.Web.Controllers
         public IActionResult Pay(PaymentRequest request)
         {
             var result = _gateway.ChargeAsync(request, retries: 3).GetAwaiter().GetResult();
-            _log.Info($"Pagamento {request.OrderId}: {result.Success}");
+            _log.Info($"Payment {request.OrderId}: {result.Success}");
             return result.Success ? RedirectToAction("Done") : View("Error");
         }
     }
@@ -176,7 +179,7 @@ T.payBase = `namespace Acme.Shop.Core.Services
     {
         public PaymentResult Charge(PaymentRequest request)
         {
-            // vecchia integrazione sincrona
+            // old synchronous integration
             return LegacyClient.Send(request.Amount, request.CardToken);
         }
     }
@@ -277,13 +280,13 @@ T.orderModel = `namespace Acme.Shop.Core.Models
         public Coupon Coupon { get; set; }
     }
 }`;
-T.notes = `TODO (appunti locali)
-- chiedere a Marco il formato dei coupon
-- verificare scadenze in UTC
-- aggiungere test per Coupon.Apply`;
+T.notes = `TODO (local notes)
+- ask Marco about the coupon format
+- check expiry dates in UTC
+- add tests for Coupon.Apply`;
 T.export = `param([string]$Out = ".\\orders.csv")
 Get-Content .\\data\\orders.json | ConvertFrom-Json | Export-Csv $Out -NoTypeInformation
-Write-Host "Esportato in $Out"`;
+Write-Host "Exported to $Out"`;
 T.sln = `Microsoft Visual Studio Solution File, Format Version 12.00
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Acme.Shop.Core", "Core\\Acme.Shop.Core.csproj", "{1}"
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Acme.Shop.Web", "Web\\Acme.Shop.Web.csproj", "{2}"
@@ -359,6 +362,20 @@ function freshFiles() {
   ];
 }
 
+// Scenario dei visitatori: poche modifiche e nessun problema aperto. Il conflitto arriva dopo, con SVN Update.
+T.cartGuide = T.cartMod.replace('return View(order);', 'return View("Cart", order);');
+function guideFiles() {
+  const same = (p, t) => F(p, 'N', t, t);
+  return [
+    same('Acme.Shop.sln', T.sln), same('Core\\Models\\Order.cs', T.orderModel), same('Core\\Services\\InventoryService.cs', T.invBase),
+    same('Core\\Services\\PaymentGateway.cs', T.payBase), same('Web\\Controllers\\CheckoutController.cs', T.checkoutBase), same('Web\\Program.cs', T.progBase), same('Web\\Views\\Cart\\Index.cshtml', T.cshtmlBase),
+    F('Core\\Models\\Coupon.cs', 'A', null, T.couponNew, 'la classe Coupon', 'the Coupon class'),
+    F('Core\\Services\\OrderService.cs', 'M', T.orderBase, T.orderMod, 'il calcolo del totale con coupon', 'order total with coupon support'),
+    F('Web\\Controllers\\CartController.cs', 'M', T.cartBase, T.cartGuide, "l'azione ApplyCoupon nel carrello", 'the ApplyCoupon cart action'),
+    F('docs\\notes.txt', '?', null, T.notes, 'gli appunti su coupon e scadenze', 'notes about coupons and expiry'),
+  ];
+}
+
 function seedLog() {
   const d = (days, h, m) => { const x = new Date(); x.setDate(x.getDate() - days); x.setHours(h, m, 0, 0); return x; };
   const H = (p, a, b, r) => mkDiff(p, a, b, r - 1, r);
@@ -398,26 +415,21 @@ function freshLVM() {
   return { path: '', limit: 50, canMore: false, msg: 'Inserisci il percorso della working copy e premi Carica log.', entries: [], sel: null, diff: '', merge: null };
 }
 function freshState(mode) {
-  const free = mode !== 'first';
   const s = {
     mode,
-    vsInstalled: free, restarting: false,
-    solution: free ? { name: 'Acme.Shop', dir: WC, inWc: true } : null,
+    vsInstalled: true, restarting: false,
+    solution: { name: 'Acme.Shop', dir: WC, inWc: true },
     env: freshEnv(), settings: freshSettings(),
     sess: { svnPrompted: false, aiPrompted: false },   // flag "una volta per sessione" (si azzerano con "Riavvia VS")
-    files: freshFiles(), ign: { '.': ['*.suo', '.vs'], 'Web': ['bin'] }, ignBase: { '.': ['*.suo', '.vs'], 'Web': ['bin'] },
+    files: mode === 'guide' ? guideFiles() : freshFiles(), ign: { '.': ['*.suo', '.vs'], 'Web': ['bin'] }, ignBase: { '.': ['*.suo', '.vs'], 'Web': ['bin'] },
     log: seedLog().concat(fillerLog()), headRev: 124, wcRev: 124, branch: 'trunk', recentMsgs: ['feat(coupon): aggiunge il calcolo del totale con coupon\n\nIl totale dell\'ordine applica ora il coupon prima dell\'IVA, con scadenza e importo minimo.\nOrderService espone ApplyCoupon; il carrello mostra lo sconto applicato.\nRefs #482', "fix(iva): corregge l'arrotondamento dell'IVA\n\nL'arrotondamento avveniva per riga invece che sul totale: differenze di un centesimo nelle fatture.", 'chore(deps): aggiorna le dipendenze', 'refactor(checkout): estrae la validazione dell\'indirizzo\n\nLa logica era duplicata in CheckoutController e CartController.\nOra vive in AddressValidator, con i suoi test.\n\nBREAKING CHANGE: ICheckoutValidator richiede un AddressValidator nel costruttore.', 'docs: aggiorna le istruzioni di installazione'],
-    scn: 0, simStep: 0, cmd: [],
+    scn: mode === 'guide' ? 'guide' : 0, simStep: 0, cmd: [],
     ui: { menu: null, sub: false, open: [], active: null, statusOpen: false, logOpen: false, buf: {}, selFile: null, panelOpen: false, view: 'dock', seOpen: false, prereq: false, diffs: [] },
     vm: freshVM(), lvm: freshLVM(),
     watch: { pending: false, last: 0, fire: 0, note: '' },
-    f: { svnPromptDone: false, svnPromptChoice: null, wcLoaded: false, aiNone: false, aiPromptShown: false, tourCommits: 0, optionsSaved: false },
-    tour: { on: false, step: 0, done: false },
+    f: { svnPromptDone: false, svnPromptChoice: null, wcLoaded: false, aiNone: false, aiPromptShown: false, optionsSaved: false },
     wiz: freshWiz(), toasts: [], pending: {}, prq: { snap: null, feedback: '', init: false, busy: false },
   };
-  if (!free) {  // primo utilizzo: macchina "vergine"
-    Object.assign(s.env, { svn: false, ghInstalled: false, gh: false, claudeInstalled: false, claudeLogin: false, anthropicKey: false, copilotRuntime: false, tortoise: false });
-  }
   return s;
 }
 
@@ -527,13 +539,23 @@ function svnCommit(paths, message) {
 // ---------- update: modifiche in arrivo da un collega ----------
 function inc(rev, author, msg, paths, diff) { return { rev, author, date: new Date(), msg, paths, diff }; }
 function svnUpdate() {
-  const out = []; const r = S.headRev + 1;
+  const out = []; const r = S.mode === 'guide' && S.headRev > S.wcRev ? S.headRev : S.headRev + 1;   // guida: la revisione del collega e' gia' annunciata in basso
   const iv = fileBy('Core\\Services\\InventoryService.cs');
   const cart = fileBy('Web\\Controllers\\CartController.cs');
   const order = fileBy('Core\\Models\\Order.cs');
   const ck = fileBy('Web\\Controllers\\CheckoutController.cs');
   const k = S.scn;
-  if (k === 0) {
+  if (k === 'guide') {   // tu e un collega avete cambiato la stessa riga
+    const mine = '            return View("Cart", order);', theirs = '            return View(order ?? new Order());', nt = cart.base.replace('            return View(order);', theirs);
+    const diff = mkDiff(cart.path, cart.base, nt, r - 1, r);
+    cart.base = nt; S.headRev = r; S.env.colleague = false; S.scn = -1;
+    S.log.unshift(inc(r, 'lbianchi', 'Carrello: gestisce ordine nullo', [{ a: 'M', p: '/' + S.branch + '/Web/Controllers/CartController.cs' }], diff));
+    if (cart.st === 'M' && cart.text.includes(mine)) {
+      cart.merged = cart.text.replace(mine, '            return View("Cart", order ?? new Order());');
+      cart.text = cart.text.replace(mine, '<<<<<<< .mine\n' + mine + '\n=======\n' + theirs + '\n>>>>>>> .r' + r);
+      cart.st = 'C'; cart.cfl = { kind: 'update', old: r - 1, neu: r }; out.push('C    Web/Controllers/CartController.cs');
+    } else { if (cart.st === 'N') cart.text = nt; out.push('U    Web/Controllers/CartController.cs'); }
+  } else if (k === 0) {
     const nt = iv.base.replace('public int Available(string sku) => _repo.GetQty(sku);', 'public int Available(string sku) => Math.Max(0, _repo.GetQty(sku));');
     const diff = mkDiff(iv.path, iv.base, nt, r - 1, r);
     iv.base = nt; if (iv.st === 'N') iv.text = nt;
@@ -574,6 +596,7 @@ function svnUpdate() {
 // ---------- modali (stile message box di VS) ----------
 const overlay = () => $('#overlay');
 const mstack = [];
+const TR = s => __mockBridge.tr(s);
 function modal(o) {
   return new Promise(resolve => {
     const el = document.createElement('div');
@@ -581,9 +604,9 @@ function modal(o) {
     el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
     const btns = (o.buttons || [{ label: 'OK', value: true, primary: true }]);
     el.innerHTML = `${o.banner ? `<div class="banner">${o.banner}</div>` : ''}
-      <div class="m-title"><span>${esc(o.title || 'SVNAssist')}</span><button class="btn ghost sm" data-m="x" aria-label="Chiudi">&#10005;</button></div>
+      <div class="m-title"><span>${esc(TR(o.title || 'SVNAssist'))}</span><button class="btn ghost sm" data-m="x" aria-label="${L('Chiudi', 'Close')}">&#10005;</button></div>
       <div class="m-body ${o.icon ? 'msg' : ''}">${o.icon ? `<div class="m-ico">${o.icon}</div>` : ''}<div style="flex:1;min-width:0">${o.body || ''}</div></div>
-      <div class="m-foot">${o.footLeft ? `<span class="l">${o.footLeft}</span>` : ''}${btns.map((b, i) => `<button class="btn ${b.primary ? 'primary' : ''}" data-m="${i}" ${b.disabled ? 'disabled' : ''}>${esc(b.label)}</button>`).join('')}</div>`;
+      <div class="m-foot">${o.footLeft ? `<span class="l">${o.footLeft}</span>` : ''}${btns.map((b, i) => `<button class="btn ${b.primary ? 'primary' : ''}" data-m="${i}" ${b.disabled ? 'disabled' : ''}>${esc(TR(b.label))}</button>`).join('')}</div>`;
     const entry = { el, close: null };
     const close = v => {
       const i = mstack.indexOf(entry); if (i >= 0) mstack.splice(i, 1);
@@ -610,12 +633,12 @@ function syncModals() {
   mstack.forEach((m, i) => m.el.style.display = i === mstack.length - 1 ? '' : 'none');
 }
 const prompt = (text, kind = 'ok', title) => modal({
-  title: title || 'SVNAssist', icon: kind === 'okcancel' ? '&#10067;' : '&#8505;&#65039;', body: `<p>${esc(text)}</p>`,
+  title: title || 'SVNAssist', icon: kind === 'okcancel' ? '&#10067;' : '&#8505;&#65039;', body: `<p>${esc(TR(text))}</p>`,
   buttons: kind === 'okcancel' ? [{ label: 'OK', value: true, primary: true }, { label: 'Annulla', value: false }] : [{ label: 'OK', value: true, primary: true }],
   cancel: kind === 'okcancel' ? false : true,
 });
 function toast(msg, ms = 3200) {
-  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; $('#toasts').appendChild(t);
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = TR(msg); $('#toasts').appendChild(t);
   setTimeout(() => t.remove(), ms);
 }
 
@@ -676,7 +699,7 @@ async function downloadCopilot(setDl) {
 }
 
 // ---------- generazione messaggi (simulata, derivata dalle modifiche vere) ----------
-function langOf(l) { l = (l || 'auto').toLowerCase(); return l === 'english' ? 'en' : 'it'; }
+function langOf(l) { l = (l || 'auto').toLowerCase(); return l === 'english' || (l === 'auto' && __mockBridge.getLang() === 'en') ? 'en' : 'it'; }
 const VERB = { it: { A: 'Aggiunge', M: 'Aggiorna', D: 'Rimuove', R: 'Riscrive', C: 'Risolve il conflitto in' }, en: { A: 'Add', M: 'Update', D: 'Remove', R: 'Rewrite', C: 'Resolve conflict in' } };
 function changedForAi() {
   const sel = new Set(S.vm.files.filter(x => x.sel).map(x => x.path));
@@ -850,7 +873,6 @@ async function vmCommit(ask = true, addNew = false) {
     S.mixed = true;   // come svn: i file committati sono a una revisione piu' recente della radice (revisioni miste)
     S.recentMsgs = [vm.commitMsg.trim()].concat(S.recentMsgs.filter(x => x !== vm.commitMsg.trim())).slice(0, 25);   // tendina "Recenti": al massimo 25, senza doppioni
     vm.commitMsg = ''; vm.aiMsg = ''; vm.trace = [];
-    if (S.tour.on) S.f.tourCommits++;
     toast(`Creata la revisione r${rev} (visibile in Log / History)`);
     await vmRefresh(`Commit completato: revisione ${rev} (${sel.length} elementi).`, true);
   } catch (e) { await vmRefresh(`Errore commit: ${e.message}`); }
@@ -913,15 +935,18 @@ async function offerResolve(n) {
 // Sezione Conflitti: edit = editor di merge a 3 vie (nella demo un risultato di esempio), mine/theirs con conferma, resolved = resolve --accept working
 const cflAux = f => { const c = f.cfl || { kind: 'update', old: S.headRev - 1, neu: S.headRev }; return c.kind === 'merge' ? [f.path + '.working', f.path + '.merge-left.r' + c.old, f.path + '.merge-right.r' + c.neu] : [f.path + '.mine', f.path + '.r' + c.old, f.path + '.r' + c.neu]; };
 async function conflictOp(op, key) {
-  const row = getRow(key), f = row && row.file;
+  const row = getRow(key), f = row && row.file && (fileBy(row.file.path) || row.file);   // il file vero, non la copia mostrata nell'elenco: qui il testo cambia
   if (!f || f.st !== 'C') { setStatus('Seleziona un file in conflitto da risolvere.'); return render(); }
   try {
     if (op === 'edit') {
       const [mine, left, right] = cflAux(f);
       await svn(`vsDiffMerge.exe "${fwd(right)}" "${fwd(mine)}" "${fwd(left)}" "${fwd(f.path)}" /m`, 500);
-      const ok = await modal({ title: 'vsDiffMerge', icon: '&#10067;', cancel: false, wide: true,
-        body: `<p>Qui si apre l'editor di merge a 3 vie di Visual Studio con base, mia, loro e il risultato di "${esc(base(f.path))}".\n\nNella demo il risultato è già pronto: "Accetta il merge" lo salva sul file (senza marcatori); poi premi "Segna come risolto".</p>`,
-        buttons: [{ label: 'Accetta il merge', value: true, primary: true }, { label: 'Chiudi senza salvare', value: false }] });
+      const line = t => esc((t || '').trim()), cut = side => { const a = lines(f.text), i = a.findIndex(x => x.startsWith('<<<<<<<')), m = a.findIndex(x => x.startsWith('=======')), e = a.findIndex(x => x.startsWith('>>>>>>>')); return i < 0 ? '' : a.slice(side ? m + 1 : i + 1, side ? e : m).join('\n'); };
+      const done = lines(f.merged || T.checkoutMerged).filter(x => !lines(f.text).includes(x)).join('\n');
+      const ok = await modal({ title: L('Editor di merge: ', 'Merge editor: ') + base(f.path), cancel: false, wide: true,
+        body: `<p>${L('Nella vera estensione qui si apre l\'editor di merge di Visual Studio, con tutto il file. Questa è la riga che avete cambiato tutti e due:', 'In the real extension this is the Visual Studio merge editor, with the whole file. This is the line you both changed:')}</p>
+          <div class="mrg"><h5>${L('La tua versione', 'Your version')}</h5><pre>${line(cut(0))}</pre><h5>${L('La versione del collega', 'Your colleague\'s version')}</h5><pre>${line(cut(1))}</pre><h5>${L('Risultato: tutte e due insieme', 'Result: both together')}</h5><pre class="res">${line(done)}</pre></div>`,
+        buttons: [{ label: L('Accetta il risultato', 'Accept the result'), value: true, primary: true }, { label: L('Chiudi senza salvare', 'Close without saving'), value: false }] });
       if (ok) { f.text = f.merged || T.checkoutMerged; S.ui.buf[f.path] = undefined; setStatus('Editor di merge aperto (vsDiffMerge): salva il risultato, poi premi "Segna come risolto".'); }
       else setStatus('Editor di merge chiuso senza salvare: il file ha ancora i marcatori di conflitto.');
       return render();
@@ -1196,7 +1221,6 @@ async function mgRun(all) {
   m.busy = false; render();
 }
 // Merge fermo a meta' (S.pendMerge): testi come PendingMergeDto del backend
-const L = (it, en) => __mockBridge.getLang() === 'en' ? en : it;
 const revsText = rs => rs.length <= 6 ? rs.map(r => 'r' + r).join(', ') : `r${rs[0]}, r${rs[1]} … r${rs[rs.length - 1]} (${rs.length} ${L('revisioni', 'revisions')})`;
 function pendText() {
   const p = S.pendMerge, rem = p.revs.filter(r => !p.applied.includes(r)), nc = S.files.filter(f => f.st === 'C').length;
@@ -1350,9 +1374,9 @@ function render() {
   const f = saveFocus();
   document.body.classList.toggle('panel-closed', !S.ui.panelOpen);
   $('#btnPanel').setAttribute('aria-pressed', S.ui.panelOpen);
-  langBtn();
+  shellLang();
   $('#vsBody').className = 'vs-body v-' + S.ui.view + (S.ui.seOpen ? ' se-open' : '');
-  renderMenu(); renderSE(); renderDoc(); renderDock(); renderStatusBar(); renderSim(); renderTour(); renderSplash(); applyTarget();
+  renderMenu(); renderSE(); renderDoc(); renderDock(); renderStatusBar(); renderSim(); renderSplash();
   restoreFocus(f);
   document.documentElement.dataset.theme = __mockBridge.theme.vs; __mockBridge.pushAll();
   $$('input[data-indet]').forEach(e => { e.indeterminate = true; });
@@ -1363,27 +1387,26 @@ function renderSplash() {
     if (!sp) { sp = document.createElement('div'); sp.id = 'splash'; sp.style.cssText = 'position:absolute;inset:0;background:#2b1a40;z-index:80;display:grid;place-items:center;color:#fff;text-align:center'; sp.innerHTML = '<div><div style="font-size:26px;font-weight:300">Visual Studio</div><p><span class="spin"></span>Riavvio in corso...</p></div>'; $('#vs').style.position = 'relative'; $('#vs').appendChild(sp); }
   } else if (sp) sp.remove();
 }
-const MENUS = [['file', 'File'], ['edit', 'Modifica'], ['view', 'Visualizza'], ['proj', 'Progetto'], ['build', 'Compila'], ['dbg', 'Debug'], ['test', 'Test'], ['tools', 'Strumenti'], ['ext', 'Estensioni'], ['win', 'Finestra'], ['help', '?']];
+const MENUS = [['file', 'File', 'File'], ['edit', 'Modifica', 'Edit'], ['view', 'Visualizza', 'View'], ['proj', 'Progetto', 'Project'], ['build', 'Compila', 'Build'], ['dbg', 'Debug', 'Debug'], ['test', 'Test', 'Test'], ['tools', 'Strumenti', 'Tools'], ['ext', 'Estensioni', 'Extensions'], ['win', 'Finestra', 'Window'], ['help', '?', 'Help']];
+const liveMenus = () => S.mode === 'guide' ? ['ext'] : ['file', 'tools', 'ext'];   // ai visitatori serve solo Estensioni > SVNAssist
 function renderMenu() {
-  const m = S.ui.menu;
-  $('#menubar').innerHTML = MENUS.map(([id, label]) => {
+  const m = S.ui.menu, live = liveMenus();
+  $('#menubar').innerHTML = MENUS.map(([id, it, en]) => {
     let dd = '';
     if (m === id) {
       if (id === 'file') dd = `<div class="dd" role="menu"><button data-act="openSolDlg" ${S.solution ? 'disabled' : ''}>Apri progetto/soluzione...<kbd>Ctrl+Maiusc+O</kbd></button><button data-act="closeSol" ${S.solution ? '' : 'disabled'}>Chiudi soluzione</button></div>`;
       if (id === 'tools') dd = `<div class="dd" role="menu"><button data-act="optionsOpen">Opzioni...</button></div>`;
-      if (id === 'ext') dd = `<div class="dd" role="menu"><button data-act="vsixOpen">Gestisci estensioni...</button><hr>` +
-        (S.vsInstalled ? `<div class="sub"><button data-act="subToggle" aria-haspopup="true" aria-expanded="${S.ui.sub}">SVNAssist <span>&#9656;</span></button>${S.ui.sub ? `<div class="dd" role="menu">
+      if (id === 'ext') dd = `<div class="dd" role="menu"><div class="sub"><button data-act="subToggle" aria-haspopup="true" aria-expanded="${S.ui.sub}">SVNAssist <span>&#9656;</span></button>${S.ui.sub ? `<div class="dd" role="menu">
           <button data-act="cmd" data-arg="status">SVN Changes</button><button data-act="cmd" data-arg="commit">Commit...</button><hr>
-          <button data-act="cmd" data-arg="update">Update</button><button data-act="cmd" data-arg="log">Log / History</button></div>` : ''}</div>`
-          : `<button disabled>SVNAssist (non installato)</button>`) + '</div>';
+          <button data-act="cmd" data-arg="update">Update</button><button data-act="cmd" data-arg="log">Log / History</button></div>` : ''}</div></div>`;
     }
-    return `<div class="${['file', 'tools', 'ext'].includes(id) ? '' : 'dummy'}"><button data-act="menu" data-arg="${id}" aria-haspopup="true" aria-expanded="${m === id}">${label}</button>${dd}</div>`;
+    return `<div class="${live.includes(id) ? '' : 'dummy'}"><button data-act="menu" data-arg="${id}" aria-haspopup="true" aria-expanded="${m === id}">${L(it, en)}</button>${dd}</div>`;
   }).join('');
-  $('#solName').textContent = S.solution ? `${S.solution.name} · ${S.solution.dir}` : 'Nessuna soluzione';
+  $('#solName').textContent = S.solution ? `${S.solution.name} · ${S.solution.dir}` : L('Nessuna soluzione', 'No solution');
 }
 function renderSE() {
   const el = $('#seTree');
-  if (!S.solution) { el.innerHTML = `<div class="se-empty">Nessuna soluzione aperta.<br><br><button class="btn primary" data-act="openSolDlg">Apri una soluzione...</button></div>`; $('#seNote').textContent = ''; return; }
+  if (!S.solution) { el.innerHTML = `<div class="se-empty">${L('Nessuna soluzione aperta.', 'No solution open.')}<br><br><button class="btn primary" data-act="openSolDlg">${L('Apri una soluzione...', 'Open a solution...')}</button></div>`; $('#seNote').textContent = ''; return; }
   const vis = S.files.filter(f => f.text !== null || f.dir).sort((a, b) => a.path.toLowerCase().localeCompare(b.path.toLowerCase()));
   const tree = {};
   vis.forEach(f => { const seg = f.path.split('\\'); let n = tree; seg.forEach((s, i) => { if (i === seg.length - 1 && !f.dir) n[s] = f; else n = (n[s] = n[s] && !n[s].path ? n[s] : {}); }); });
@@ -1392,15 +1415,15 @@ function renderSE() {
     if (v.path) return `<button class="node ${S.ui.selFile === v.path ? 'sel' : ''}" style="padding-left:${pad_ + 14}px" data-act="openFile" data-arg="${esc(v.path)}" data-sectx="file|${esc(v.path)}"><span class="ic ${k.endsWith('.cs') ? 'cs' : 'cfg'}">${k.endsWith('.cs') ? 'C#' : '&#9679;'}</span>${esc(k)}</button>`;
     const fp = pre ? pre + '\\' + k : k; return `<div class="node" style="padding-left:${pad_}px" data-sectx="${depth === 1 && ['Core', 'Web'].includes(k) ? 'project' : 'folder'}|${esc(fp)}"><span class="ic fld">&#9662;</span><span class="fld">&#128193;</span> ${esc(k)}</div>` + draw(v, depth + 1, fp);
   }).join('');
-  el.innerHTML = `<div class="node" data-sectx="solution|" style="padding-left:6px"><span class="ic">&#9662;</span><b>Soluzione '${esc(S.solution.name)}'</b></div>` + draw(tree, 1, '');
+  el.innerHTML = `<div class="node" data-sectx="solution|" style="padding-left:6px"><span class="ic">&#9662;</span><b>${L('Soluzione', 'Solution')} '${esc(S.solution.name)}'</b></div>` + draw(tree, 1, '');
   $('#seNote').textContent = '';
 }
 function renderDoc() {
   const open = S.ui.open.filter(p => { const f = fileBy(p); return f && f.text !== null; });
   S.ui.open = open;
-  const x = id => `<span data-act="closeTab" data-arg="${esc(id)}" title="Chiudi" style="margin-left:6px;color:var(--fg3)">&#10005;</span>`;
+  const x = id => `<span data-act="closeTab" data-arg="${esc(id)}" title="${L('Chiudi', 'Close')}" style="margin-left:6px;color:var(--fg3)">&#10005;</span>`;
   const tab = (id, label) => `<button role="tab" aria-selected="${S.ui.active === id}" data-act="activate" data-arg="${esc(id)}">${esc(label)} ${x(id)}</button>`;
-  $('#docTabs').innerHTML = open.map(p => tab(p, base(p))).join('') + (S.ui.logOpen ? tab('__log', S.lvm.merge ? 'Merge da ' + S.lvm.merge.name : 'SVN Log') : '') + S.ui.diffs.map(d => tab(d.id, d.title)).join('');
+  $('#docTabs').innerHTML = open.map(p => tab(p, base(p))).join('') + (S.ui.logOpen ? tab('__log', S.lvm.merge ? L('Merge da ', 'Merge from ') + S.lvm.merge.name : 'SVN Log') : '') + S.ui.diffs.map(d => tab(d.id, d.title)).join('');
   const body = $('#docBody');
   if (!body.firstChild) body.innerHTML = '<div id="docText" style="flex:1;display:flex;flex-direction:column;min-height:0"></div><div class="doc-frames" id="docFrames" hidden></div>';
   const fr = (S.ui.logOpen ? [['__log', 'log']] : []).concat(S.ui.diffs.map(d => [d.id, 'diff']));
@@ -1411,13 +1434,13 @@ function renderDoc() {
   const text = $('#docText');
   const f = open.includes(S.ui.active) ? fileBy(S.ui.active) : null;
   if (!f) {
-    text.innerHTML = `<div class="welcome"><h2>Visual Studio</h2><p>${S.solution ? 'Apri un file da Esplora soluzioni per modificarlo: salvandolo, il FileSystemWatcher di SVNAssist aggiorna da solo il pannello SVN Changes.' : 'Apri una soluzione dal menu File per iniziare.'}</p>${S.vsInstalled ? '<p class="small">Menu <b>Estensioni &gt; SVNAssist</b>: SVN Changes, Commit..., Update, Log / History.</p>' : '<p class="small">Installa prima l\'estensione SVNAssist.</p>'}</div>`;
+    text.innerHTML = `<div class="welcome"><h2>${L('Qui c\'è il tuo codice', 'Your code goes here')}</h2><p>${S.solution ? L('SVNAssist è il pannello a destra: elenca i file che hai modificato. Fai doppio click su un file per vedere cosa è cambiato.', 'SVNAssist is the panel on the right: it lists the files you changed. Double-click a file to see what is different.') : L('Apri una soluzione dal menu File per iniziare.', 'Open a solution from the File menu to start.')}</p></div>`;
     return;
   }
   const txt = S.ui.buf[f.path] != null ? S.ui.buf[f.path] : f.text;
   const n = txt.split('\n').length;
   text.innerHTML = `<div class="editor"><div class="gutter" id="gut">${Array.from({ length: n }, (_, i) => i + 1).join('\n')}</div><textarea id="edtext" spellcheck="false" aria-label="Editor ${esc(f.path)}">${esc(txt)}</textarea></div>
-   <div class="ed-bar"><button class="btn sm" data-act="saveFile" data-arg="${esc(f.path)}">Salva (Ctrl+S)</button><span>${esc(f.path)} · stato SVN: <b style="color:var(--st-${f.st === '?' ? 'U' : f.st === '!' ? 'X' : f.st === 'N' ? 'U' : f.st})">${f.st === 'N' ? 'invariato' : f.st}</b></span></div>`;
+   <div class="ed-bar"><button class="btn sm" data-act="saveFile" data-arg="${esc(f.path)}">${L('Salva', 'Save')} (Ctrl+S)</button><span>${esc(f.path)} · ${L('stato SVN', 'SVN status')}: <b style="color:var(--st-${f.st === '?' ? 'U' : f.st === '!' ? 'X' : f.st === 'N' ? 'U' : f.st})">${f.st === 'N' ? L('invariato', 'unchanged') : esc(TR(STNAME[f.st]))}</b></span></div>`;
 }
 function traceHTML(v) {
   let h = '';
@@ -1434,17 +1457,17 @@ function traceHTML(v) {
 }
 
 function renderDock() {
-  const d = $('#dock'), key = S.ui.statusOpen ? 'open' : S.vsInstalled ? 'closed-i' : 'closed';
+  const d = $('#dock'), key = S.ui.statusOpen ? 'open' : 'closed-' + __mockBridge.getLang();
   if (d.__k === key) return;
   d.__k = key;
-  if (!S.ui.statusOpen) { __mockBridge.syncFrames(null, [], null); d.innerHTML = `<div class="dock-empty">Nessuna finestra strumenti aperta.<br><br>${S.vsInstalled ? 'Usa <b>Estensioni &gt; SVNAssist &gt; SVN Changes</b>.' : 'Installa prima l\'estensione SVNAssist.'}<br><br>${S.vsInstalled ? '<button class="btn" data-act="cmd" data-arg="status">Apri SVN Changes</button>' : ''}</div>`; return; }
-  d.innerHTML = '<div class="dock-tabs"><button role="tab" aria-selected="true">SVN Changes</button><button class="x" data-act="statusClose" aria-label="Chiudi SVN Changes">&#10005;</button></div><div class="dock-body" id="dockBody"></div>';
+  if (!S.ui.statusOpen) { __mockBridge.syncFrames(null, [], null); d.innerHTML = `<div class="dock-empty">${L('Il pannello di SVNAssist è chiuso.', 'The SVNAssist panel is closed.')}<br><br><button class="btn primary" data-act="cmd" data-arg="status">${L('Apri SVN Changes', 'Open SVN Changes')}</button></div>`; return; }
+  d.innerHTML = `<div class="dock-tabs"><button role="tab" aria-selected="true">SVN Changes</button><button class="x" data-act="statusClose" aria-label="${L('Chiudi', 'Close')} SVN Changes">&#10005;</button></div><div class="dock-body" id="dockBody"></div>`;
   __mockBridge.makeFrame($('#dockBody'), 'changes', null);
 }
 function renderStatusBar() {
   const b = $('#vsStatus'), inWc = S.solution && S.solution.inWc;
   b.className = 'vs-status';
-  b.innerHTML = `<span>${S.vm.loading || S.vm.aiBusy ? '<span class="spin"></span>Operazione in corso...' : 'Pronto'}</span><span class="sp"></span>${inWc ? `<span>&#9095; ${esc(S.branch)} · r${S.wcRev}</span>` : ''}<span>${S.vsInstalled ? 'SVNAssist 0.2.0' : 'SVNAssist non installato'}</span>`;
+  b.innerHTML = `<span>${S.vm.loading || S.vm.aiBusy ? '<span class="spin"></span>' + L('Operazione in corso...', 'Working...') : L('Pronto', 'Ready')}</span><span class="sp"></span>${inWc ? `<span>&#9095; ${esc(S.branch)} · r${S.wcRev}</span>` : ''}<span>SVNAssist ${esc($('#ver').textContent)}</span>`;
 }
 function renderSim() {
   const e = S.env, chain = resolveChain();
@@ -1481,44 +1504,6 @@ function renderSim() {
    <h3>Comandi svn (log demo)</h3>
    <div class="cmdlog" id="cmdlog">${S.cmd.map(l => `<div>${l.startsWith('svn ') ? '<span class="c">$</span> ' : ''}${esc(l)}</div>`).join('')}</div>`;
   const cl = $('#cmdlog'); if (cl) cl.scrollTop = cl.scrollHeight;
-}
-
-// ---------- tour ----------
-const STEPS = [
-  { t: 'Installa il VSIX', p: 'SVNAssist si distribuisce come file .vsix. Un doppio clic apre il VSIX Installer; poi Visual Studio va riavviato.', doLabel: 'Doppio clic sul .vsix', done: () => S.vsInstalled, doIt: () => vsixFlow() },
-  { t: 'Apri una solution', p: 'Menu File > Apri progetto/soluzione. Scegli Acme.Shop (dentro una working copy SVN).', hint: 'Prova anche l\'altra solution: fuori da una working copy il pannello lo segnala.', doLabel: 'Apri Acme.Shop', done: () => !!S.solution, doIt: () => openSolDlg() },
-  { t: 'Primo comando: manca svn.exe', p: 'Apri Estensioni > SVNAssist > SVN Changes. Se svn.exe non c\'è, SVNAssist chiede (una volta per sessione) se installarlo. Prova OK (winget) oppure Annulla.', doLabel: 'Apri SVN Changes', done: () => S.f.svnPromptDone, doIt: () => openStatus(), extra: () => S.f.svnPromptChoice === 'cancel' ? `<div class="hint">Hai scelto Annulla: il pannello resta vuoto e il prompt non ricompare nella sessione. <button class="btn sm" data-act="tourRetrySvn">Riprova con OK</button></div>` : '' },
-  { t: 'Working copy rilevata', p: "Con svn installato premi Ricontrolla nei Prerequisiti (il pannello si apre da solo se svn manca): SVNAssist trova la working copy risalendo dalla solution fino alla cartella .svn e mostra branch e file modificati.", doLabel: 'Ricontrolla', done: () => S.f.wcLoaded, doIt: async () => { await openStatus(); if (Object.keys(S.pending).length) await prqRecheck(); } },
-  { t: 'Primo clic su Genera con AI', p: 'Senza nessun provider AI configurato si apre la procedura guidata: provider, prerequisiti, accesso e modello (si riapre anche da Cambia provider AI...).', doLabel: 'Clicca Genera con AI', done: () => S.f.aiNone, doIt: () => vmAi('gen') },
-  { t: 'Configura un provider in Tools > Options', p: 'Apri Strumenti > Opzioni > SVNAssist. Esempio: AI Provider = claude e una Anthropic API Key qualsiasi (la demo non la invia da nessuna parte). Oppure imposta "GitHub CLI loggato" nel Pannello simulazione.', doLabel: 'Apri Opzioni', done: () => resolveChain().chain.length > 0, doIt: () => optionsDlg() },
-  { t: 'Genera il messaggio e committa', p: 'Premi Genera con AI: il messaggio nasce dai file realmente modificati. Poi, con i file giusti nella sezione Staged (il + li sposta), premi Commit e controlla la nuova revisione in Log / History.', hint: 'I file in conflitto non possono andare in Staged: risolvili (clic destro > Risolvi conflitto...) prima di committare. I non versionati messi in Staged vengono aggiunti e i mancanti eliminati in automatico.', doLabel: 'Genera con AI', done: () => S.f.tourCommits > 0, doIt: () => vmAi('gen') },
-];
-const TARGETS = [null, '[data-act="menu"][data-arg="file"]', '[data-act="menu"][data-arg="ext"]', '#dock', 'frame:[data-cmd="genAi"]', '[data-act="menu"][data-arg="tools"]', 'frame:[data-cmd="commit"]'];
-function applyTarget() {
-  $$('.tour-target').forEach(e => e.classList.remove('tour-target'));
-  const fr = $('#dock iframe'), fd = fr && fr.contentDocument;
-  if (fd) fd.querySelectorAll('.tour-target').forEach(e => e.classList.remove('tour-target'));
-  if (!S.tour.on || S.tour.finished || S.tour.min) return;
-  const sel = TARGETS[S.tour.step]; if (!sel) return;
-  if (sel.startsWith('frame:')) {
-    if (!fd || !fd.head) return;
-    if (!fd.getElementById('tour-css')) { const st = fd.createElement('style'); st.id = 'tour-css'; st.textContent = '.tour-target{outline:2px solid #ffd24a!important;outline-offset:2px;animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{50%{outline-color:#ffd24a00}}'; fd.head.appendChild(st); }
-    const el = fd.querySelector(sel.slice(6)); if (el) el.classList.add('tour-target'); return;
-  }
-  const el = $(sel); if (el && el.offsetParent !== null) el.classList.add('tour-target');
-}
-function renderTour() {
-  const t = $('#tour'), T_ = S.tour;
-  if (!T_.on) { t.hidden = true; return; }
-  t.hidden = false;
-  if (T_.finished) { t.innerHTML = `<div class="tcard"><div class="tl"><div class="th2"><b>Tour completato</b></div><h4>Hai completato il primo utilizzo</h4><p>Ora esplora liberamente: Update (con possibili conflitti), Add to Ignore List, Log / History, i Prerequisiti, il Pannello simulazione e la scheda Prossimamente.</p></div><div class="tr"><button class="btn primary" data-act="tourSkip">Chiudi il tour</button></div></div>`; return; }
-  const s = STEPS[T_.step], done = s.done();
-  if (T_.min) { t.innerHTML = `<div class="tcard"><div class="tl"><div class="th2"><b>Passo ${T_.step + 1} di ${STEPS.length}</b> <span>${esc(s.t)}</span></div></div><div class="tr"><button class="btn sm" data-act="tourMin">Espandi</button><button class="btn sm ghost" data-act="tourSkip">Salta tour</button></div></div>`; return; }
-  const prq = [2, 5].includes(T_.step) ? `<div class="hint">Mancano dei prerequisiti? <button class="btn sm" data-act="prereqOpen">Apri Prerequisiti</button></div>` : '';
-  t.innerHTML = `<div class="tcard"><div class="tl"><div class="th2"><b>Passo ${T_.step + 1} di ${STEPS.length}</b><span class="dots">${STEPS.map((_, i) => `<i class="${i < T_.step ? 'on' : i === T_.step ? 'cur' : ''}"></i>`).join('')}</span></div>
-   <h4>${esc(s.t)}</h4><p>${esc(s.p)}</p>${TARGETS[T_.step] ? '<div class="ptr">&#9650; L\'elemento da usare è evidenziato in giallo nell\'interfaccia.</div>' : ''}${s.hint ? `<div class="hint">${esc(s.hint)}</div>` : ''}${s.extra ? s.extra() : ''}${prq}${done ? '<p class="done">&#10003; Passo completato</p>' : ''}</div>
-   <div class="tr"><button class="btn" data-act="tourPrev" ${T_.step === 0 ? 'disabled' : ''}>Indietro</button>${done ? '' : `<button class="btn" data-act="tourDo">${esc(s.doLabel)}</button>`}
-   <button class="btn primary" data-act="tourNext" ${done ? '' : 'disabled'}>${T_.step === STEPS.length - 1 ? 'Fine' : 'Avanti'}</button><button class="btn ghost" data-act="tourMin">Riduci</button><button class="btn ghost" data-act="tourSkip">Salta tour</button></div></div>`;
 }
 
 // =====================================================================
@@ -1569,20 +1554,20 @@ async function consoleRun(key) {
   const p = CONSOLES[key], prompt_ = p.shell === 'ps' ? 'PS C:\\Users\\' + USER + '>' : 'C:\\Users\\' + USER + '>';
   let box, finished = false;
   const done = modal({
-    title: (p.shell === 'ps' ? 'Windows PowerShell' : 'Prompt dei comandi'), cancel: true, banner: 'Finestra esterna simulata (la vera estensione apre cmd.exe / powershell.exe)',
+    title: (p.shell === 'ps' ? 'Windows PowerShell' : 'Prompt dei comandi'), cancel: true, banner: L('Finestra esterna simulata (la vera estensione apre cmd.exe / powershell.exe)', 'Simulated external window (the real extension opens cmd.exe / powershell.exe)'),
     body: `<pre id="cs" style="margin:0;background:#0c0c0c;border:1px solid var(--bd);padding:8px;min-height:170px;font:11.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all"></pre><div id="cst" style="margin-top:8px"></div>`,
     buttons: [{ label: 'Chiudi finestra', value: true, primary: true, disabled: true }], onOpen: el => { box = el; },
   });
   await sleep(80);
   const pre = box.querySelector('#cs'), live = () => box.isConnected;
   pre.textContent = prompt_ + ' ' + p.cmd + '\n'; logCmd('[console] ' + p.cmd); await sleep(500);
-  const stream = async ls => { for (const l of ls) { if (!live()) return; pre.textContent += l + '\n'; await sleep(450); } };
+  const stream = async ls => { for (const l of ls) { if (!live()) return; pre.textContent += TR(l) + '\n'; await sleep(450); } };
   if (p.wg && !S.env.winget) { await stream(["'winget' non è riconosciuto come comando interno o esterno,", 'un programma eseguibile o un file batch.']); }
   else {
     await stream(p.lines);
     for (const st of (p.inter || [])) {
       if (!live()) return;
-      const holder = box.querySelector('#cst'); holder.innerHTML = `<button class="btn primary" id="cstep">${esc(st.label)}</button>`;
+      const holder = box.querySelector('#cst'); holder.innerHTML = `<button class="btn primary" id="cstep">${esc(TR(st.label))}</button>`;
       await new Promise(r => { const b = holder.querySelector('#cstep'); b.focus(); b.onclick = r; });
       holder.innerHTML = ''; await stream(st.lines);
     }
@@ -1757,8 +1742,8 @@ function getRow(key) {
   if (f) return { kind: 'file', entries: [f], file: f, section: sec };
   return { kind: 'folder', section: sec, key: p, entries: under(all, p), name: p };
 }
-const confirmBox = text => modal({ title: 'SVNAssist', icon: '&#10067;', cancel: false, body: `<p>${esc(text)}</p>`, buttons: [{ label: 'OK', value: true, primary: true }, { label: 'Annulla', value: false }] });
-const listForConfirm = es => es.slice(0, 8).map(e => `• ${e.path} (${STNAME[e.st]})`).join('\n') + (es.length > 8 ? `\n… e altri ${es.length - 8}` : '');
+const confirmBox = text => modal({ title: 'SVNAssist', icon: '&#10067;', cancel: false, body: `<p>${esc(TR(text))}</p>`, buttons: [{ label: 'OK', value: true, primary: true }, { label: 'Annulla', value: false }] });
+const listForConfirm = es => es.slice(0, 8).map(e => `• ${e.path} (${TR(STNAME[e.st])})`).join('\n') + (es.length > 8 ? `\n… ${L('e altri', 'and')} ${es.length - 8}${L('', ' more')}` : '');
 const IS_REV = ['M', 'A', 'D', 'C', '!', 'R'];
 async function rowOp(op0, key) {
   const op = { add: 'add', deleteFile: 'del', revert: 'rev', resolve: 'res', ignore: 'ign', lock: 'lock', unlock: 'unlock' }[op0];
@@ -1815,7 +1800,7 @@ async function rowOp(op0, key) {
       const f = row.file; if (!f || f.st !== 'C') { setStatus('Seleziona un file in conflitto da risolvere.'); return render(); }
       const pick = await modal({
         title: 'SVNAssist', icon: '&#10067;', cancel: null,
-        body: `<p>Come vuoi risolvere il conflitto su "${esc(base(f.path))}"?\n\n• Ho risolto a mano: tieni il file com'è (sistemato a mano, senza marcatori &lt;&lt;&lt;&lt;&lt;&lt;&lt;)\n• Tieni il mio file: scarta le modifiche del server, vale il tuo file intero\n• Prendi quello del server: scarta le TUE modifiche locali\n• Torna alla base: scarta le modifiche di entrambi</p>`,
+        body: `<p>${L('Come vuoi risolvere il conflitto su', 'How do you want to resolve the conflict on')} "${esc(base(f.path))}"?\n\n${L('• Ho risolto a mano: tieni il file com\'è, già sistemato\n• Tieni il mio file: scarta le modifiche del server\n• Prendi quello del server: scarta le TUE modifiche locali\n• Torna alla base: scarta le modifiche di entrambi', '• I resolved it by hand: keep the file as it is, already fixed\n• Keep my file: discard the changes from the server\n• Take the one from the server: discard YOUR local changes\n• Back to the base: discard both changes')}</p>`,
         buttons: [{ label: 'Ho risolto a mano', value: 'working', primary: true }, { label: 'Tieni il mio file', value: 'mine-full' }, { label: 'Prendi quello del server', value: 'theirs-full' }, { label: 'Torna alla base', value: 'base' }, { label: 'Annulla', value: null }],
       });
       if (!pick) return;
@@ -1962,6 +1947,7 @@ const SETDEF = [
 const PROV_HINT = { auto: 'Ordine: Copilot (se runtime già scaricato) → Claude Code → Claude API → OpenAI-compatibile. Se uno fallisce si passa al successivo.', copilot: "Serve 'gh auth login'. Al primo uso scarica il runtime (~100 MB, verifica SHA-256).", claudecode: 'Serve Claude Code installato e con login (esegue "claude -p").', claude: 'Serve una Anthropic API Key (qui sotto) oppure la variabile ANTHROPIC_API_KEY.', openai: "Serve una AI API Key; per GitHub Models basta il token di 'gh auth login'." };
 async function optionsDlg() {
   S.ui.menu = null;
+  if (S.mode === 'guide') return prompt(L('Nella vera estensione qui si aprono le impostazioni: Tools > Options > SVNAssist.', 'In the real extension this opens the settings: Tools > Options > SVNAssist.'));
   const st = S.settings;
   const LBL = { aiprovider: 'Provider AI per i commit message', claudemodel: 'Modello Claude (solo Claude Code e Claude API)', anthropicapikey: 'API key Anthropic (solo Claude API; vuota = variabile ANTHROPIC_API_KEY)', copilotmodel: "Modello Copilot (solo Copilot). Serve un abbonamento Copilot e 'gh auth login'", aiendpoint: 'URL endpoint (solo OpenAI-compatibile; default GitHub Models)', aiapikey: 'API key o GitHub PAT (solo OpenAI-compatibile)', aimodel: 'Modello (solo OpenAI-compatibile / GitHub Models)', defaultlanguage: 'Lingua dei commit message', workingcopypath: 'Working Copy Path' };
   const PROVS = [['auto', 'Automatico (consigliato)'], ['copilot', 'GitHub Copilot (abbonamento)'], ['claudecode', 'Claude Code (abbonamento Claude)'], ['claude', 'Claude API (API key Anthropic)'], ['openai', 'OpenAI-compatibile / GitHub Models']];
@@ -1977,75 +1963,6 @@ async function optionsDlg() {
 }
 
 async function vmAi(kind, style) { if (S.vm.aiBusy) return; await aiCore(kind === 'improve' ? 'improve' : 'gen', vmAiUi(), style); }
-
-// mini wizard riusabile dalle anteprime "Prossimamente"
-function wizard(title, steps) {
-  let i = 0, elRef;
-  const draw = () => {
-    const s = steps[i]; elRef.querySelector('.m-body > div').innerHTML = s.body;
-    const nb = elRef.querySelector('[data-m="1"]'); nb.textContent = s.next || (i === steps.length - 1 ? 'Fine' : 'Avanti'); nb.disabled = false;
-    if (s.onEnter) s.onEnter(elRef, nb);
-  };
-  return modal({
-    title: title + ' (anteprima)', wide: true, banner: 'ANTEPRIMA — funzione NON ancora presente nell\'estensione', cancel: false, body: '',
-    buttons: [{ label: 'Annulla', value: false }, { label: 'Avanti', value: true, primary: true, onClick: (el, close) => { if (i < steps.length - 1) { i++; draw(); return false; } } }],
-    onOpen: el => { elRef = el; draw(); },
-  });
-}
-const SOON = {
-  mergeConflicts: () => wizard('Risoluzione dei conflitti di merge', [
-    { body: '<p>Esegui il merge di <b>branches/feature-coupon</b> in <b>trunk</b> (<code>svn merge</code>).</p><label class="tg"><input type="checkbox" checked><span>Esegui prima un dry-run</span></label>', next: 'Avvia merge' },
-    { body: '<p id="mo" style="font-family:var(--mono);font-size:12px;white-space:pre-wrap"></p>', onEnter: async (el, nb) => { nb.disabled = true; const o = el.querySelector('#mo'); for (const l of ['--- Merging r126 through r131 into \'.\':', 'U    Core/Models/Coupon.cs', 'U    Core/Services/OrderService.cs', 'C    Web/Controllers/CheckoutController.cs', 'Summary of conflicts: Text conflicts: 1']) { o.textContent += l + '\n'; await sleep(420); } nb.disabled = false; nb.textContent = 'Risolvi il conflitto'; } },
-    { body: `<p>Conflitto in <b>Web/Controllers/CheckoutController.cs</b>: scegli come risolvere.</p><div class="three"><div><h5>Mia (trunk)</h5><pre id="c1">var result = _gateway.Charge(request, retries: 3);\n_log.Info(...);</pre></div><div><h5>Loro (feature-coupon)</h5><pre id="c2">var result = _gateway.ChargeAsync(request)\n   .GetAwaiter().GetResult();</pre></div><div><h5>Risultato</h5><pre id="c3" contenteditable="true">var result = _gateway.ChargeAsync(request, retries: 3)\n   .GetAwaiter().GetResult();\n_log.Info(...);</pre></div></div><p style="margin-top:8px"><button class="btn sm" data-r="1">Usa mia</button> <button class="btn sm" data-r="2">Usa loro</button> <button class="btn sm" data-r="3">Unisci entrambe</button></p>`, next: 'Segna come risolto',
-      onEnter: el => el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { el.querySelector('#c3').textContent = el.querySelector('#c' + (b.dataset.r === '3' ? '3' : b.dataset.r)).textContent; toast('Anteprima: risultato aggiornato'); }) },
-    { body: '<p><b>Merge completato.</b> 1 conflitto risolto. Le modifiche sono nella working copy e compaiono in SVN Changes: ora puoi fare Commit.</p>' },
-  ]),
-  branchtag: () => wizard('Crea Branch / Tag', [
-    { body: `<div class="opt-row"><label>Tipo</label><select id="bt"><option>Branch</option><option>Tag</option></select></div><div class="opt-row"><label>Nome</label><input type="text" id="bn" value="feature-wishlist"></div><div class="opt-row"><label>Messaggio</label><input type="text" value="Crea il branch per la wishlist"></div><div class="note" id="bc"></div>`, next: 'Crea',
-      onEnter: el => { const u = () => el.querySelector('#bc').textContent = `svn copy ^/${S.branch} ^/${el.querySelector('#bt').value === 'Tag' ? 'tags' : 'branches'}/${el.querySelector('#bn').value} -m "..."`; el.addEventListener('input', u); u(); } },
-    { body: '<p><b>Creato.</b> Vuoi passare subito al nuovo branch (switch)?</p><label class="tg"><input type="checkbox" checked><span>Switch automatico</span></label>' },
-  ]),
-  cleanup: () => wizard('Cleanup', [
-    { body: '<p>Pulisci la working copy (<code>svn cleanup</code>):</p>' + ['Rimuovi i lock', 'Rimuovi file non versionati', 'Rimuovi file ignorati', 'Ripristina i file mancanti'].map((x, i) => `<label class="tg"><input type="checkbox" ${i === 0 ? 'checked' : ''}><span>${x}</span></label>`).join(''), next: 'Esegui' },
-    { body: '<p id="co" style="font-family:var(--mono);font-size:12px;white-space:pre-wrap"></p>', onEnter: async el => { const o = el.querySelector('#co'); for (const l of ['$ svn cleanup', 'Rimossi 2 lock', 'Working copy pulita.']) { o.textContent += l + '\n'; await sleep(400); } } },
-  ]),
-  blame: () => {
-    const ls = T.orderMod.split('\n'), bs = T.orderBase.split('\n'), au = ['lbianchi', 'mrossi', 'andre', 'gverdi'], msg = ['Import iniziale', 'Aggiunge log pagamenti', 'Refactoring InventoryService', 'Corregge IVA'];
-    const rows = ls.map((l, i) => { const inb = bs.includes(l); const k = i % 4; return `<tr title="${inb ? 'r' + (118 + k * 2) + ' · ' + msg[k] : 'modifica locale non ancora committata'}"><td>${i + 1}</td><td>${inb ? 'r' + (118 + k * 2) : '—'}</td><td>${inb ? au[k] : USER + ' (locale)'}</td><td>${esc(l)}</td></tr>`; }).join('');
-    return modal({ title: 'Blame: Core/Services/OrderService.cs (anteprima)', wide: true, banner: 'ANTEPRIMA — funzione NON ancora presente nell\'estensione', body: `<div style="overflow:auto;max-height:55vh"><table class="blame">${rows}</table></div><p class="small muted">Passa il mouse su una riga per vedere il messaggio della revisione.</p>` });
-  },
-  auto: () => modal({ title: 'Autocompletamento messaggio (anteprima)', wide: true, banner: 'ANTEPRIMA — funzione NON ancora presente nell\'estensione', body: `<p class="small muted">Scrivi <code>#</code> per i ticket, oppure inizia con "Fix", "Agg"… Tab o clic per accettare.</p><div style="position:relative"><textarea id="ac" style="min-height:110px" placeholder="Messaggio di commit"></textarea><div class="sugg" id="acs" hidden></div></div>`,
-    onOpen: el => {
-      const ta = el.querySelector('#ac'), box = el.querySelector('#acs');
-      const issues = ['#1423 Coupon scaduti applicati per errore', '#1431 Checkout lento con carrello grande', '#1440 Aggiungere wishlist'];
-      const recent = S.log.slice(0, 4).map(l => l.msg);
-      const files = ['OrderService', 'CartController', 'CheckoutController', 'PaymentGateway'];
-      let cur = [];
-      const upd = () => {
-        const v = ta.value, w = (v.split(/\s/).pop() || ''), lastLine = v.split('\n').pop();
-        cur = [];
-        if (w.startsWith('#')) cur = issues.filter(x => x.startsWith(w)).map(x => ({ label: x, rep: w, ins: x.split(' ')[0] + ' ' }));
-        else if (w.length >= 2) cur = files.filter(x => x.toLowerCase().startsWith(w.toLowerCase())).map(x => ({ label: x + ' (file modificato)', rep: w, ins: x }));
-        if (!cur.length && lastLine.length >= 3 && !v.includes('\n')) cur = recent.filter(x => x.toLowerCase().startsWith(lastLine.toLowerCase())).map(x => ({ label: x + '  (da cronologia)', rep: lastLine, ins: x }));
-        box.hidden = !cur.length; box.style.top = '100%'; box.innerHTML = cur.map((c, i) => `<button class="${i === 0 ? 'on' : ''}" data-i="${i}">${esc(c.label)}</button>`).join('');
-      };
-      const acc = i => { const c = cur[i]; if (!c) return; ta.value = ta.value.slice(0, ta.value.length - c.rep.length) + c.ins; box.hidden = true; ta.focus(); };
-      ta.addEventListener('input', upd);
-      ta.addEventListener('keydown', e => { if (e.key === 'Tab' && !box.hidden) { e.preventDefault(); e.stopPropagation(); acc(0); } });
-      box.addEventListener('click', e => { const b = e.target.closest('button'); if (b) acc(+b.dataset.i); });
-    } }),
-};
-const SOON_CARDS = [
-  ['mergeConflicts', 'Risoluzione guidata dei conflitti di merge', 'Un risolutore dei conflitti a tre pannelli (mia / loro / risultato). Il merge da un branch, con anteprima e cherry-pick, c\'e\' gia\': SVN Merge...', ['Risoluzione guidata di ogni conflitto']],
-  ['branchtag', 'Creazione di Branch e Tag', 'Crea branch e tag (svn copy) con un modulo, con switch automatico opzionale.', ['Anteprima del comando', 'Messaggio di commit predefinito']],
-  ['blame', 'Blame / Annotate', 'Chi ha scritto ogni riga e in quale revisione, con il messaggio al passaggio del mouse.', ['Vista affiancata all\'editor']],
-  ['cleanup', 'Cleanup', 'Pulizia della working copy: lock, file non versionati e ignorati, file mancanti.', ['Opzioni selezionabili', 'Output del comando']],
-  ['auto', 'Autocompletamento nel messaggio di commit', 'Suggerimenti mentre scrivi: ticket, nomi dei file modificati, messaggi recenti.', ['Tab per accettare']],
-];
-function renderSoon() {
-  $('#view-soon').innerHTML = `<div class="soon-wrap"><h2>Prossimamente <span class="tag soon">NON ancora implementato</span></h2><p class="muted">Queste funzioni <b>non esistono ancora</b> nell'estensione: sono anteprime cliccabili per discutere cosa costruire dopo. Nulla qui modifica la working copy simulata.</p>
-   <div class="soon-grid">${SOON_CARDS.map(([id, t, d, l]) => `<div class="card"><span class="tag soon">Non ancora nell'estensione</span><h3>${esc(t)}</h3><p>${esc(d)}</p><ul>${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul><button class="btn" data-act="soon" data-arg="${id}">Apri anteprima</button></div>`).join('')}</div></div>`;
-}
 
 // =====================================================================
 //  AZIONI (event delegation)
@@ -2069,26 +1986,25 @@ async function menuUpdate() {
   if (!S.solution) return prompt('Nessuna solution aperta. Apri una solution in una working copy SVN.');
   try {
     if (!S.solution.inWc) { await prompt(`La solution non si trova in una working copy SVN:\n${S.solution.dir}`); return; }
-    await svn('update', 900); const out = svnUpdate(); toast('svn update (output demo): ' + out.join(' | '), 5000);
+    await svn('update', 900); const out = svnUpdate(); void out;
     const n = S.files.filter(f => f.st === 'C').length;
     await prompt(`Aggiornato alla revisione ${S.headRev}${n ? ` (${n} file in conflitto)` : ''}:\n${WC}`);
     if (S.ui.statusOpen && S.vm.wcPath) await vmRefresh(undefined, true);
   } catch (e) { await prompt(`Errore durante l'update:\n${e.message}`); }
   render();
 }
-function langBtn() { const b = $('#btnLang'); if (b) b.textContent = __mockBridge.getLang() === 'it' ? 'Lingua: IT' : 'Language: EN'; }
+// testi fissi della cornice (shell.html): data-it / data-en
+function shellLang() {
+  const l = __mockBridge.getLang();
+  document.documentElement.lang = l; document.title = L('SVNAssist - Demo interattiva', 'SVNAssist - Interactive demo');
+  $$('[data-en]').forEach(e => { const t = e.dataset[l]; if (e.textContent !== t) e.textContent = t; });
+  $$('[data-act="lang"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.arg === l));
+}
 const ACT = {
-  tab: a => { $$('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.arg === a)); $('#view-sim').hidden = a !== 'sim'; $('#view-soon').hidden = a !== 'soon'; try { localStorage.setItem('svnassist-demo-tab', a); } catch (e) { } if (a === 'soon') renderSoon(); },
   togglePanel: () => { S.ui.panelOpen = !S.ui.panelOpen; render(); },
-  reset: () => { startMode('free', true); },
-  lang: () => { __mockBridge.setLang(__mockBridge.getLang() === 'it' ? 'en' : 'it'); langBtn(); },
-  tourStart: () => startMode('first'),
-  tourNext: () => { const T_ = S.tour; if (T_.step >= STEPS.length - 1) T_.finished = true; else T_.step++; render(); },
-  tourPrev: () => { if (S.tour.step > 0) S.tour.step--; render(); },
-  tourSkip: () => { S.tour.on = false; render(); },
-  tourDo: () => STEPS[S.tour.step].doIt(),
-  tourRetrySvn: () => { S.env.svn = false; S.sess.svnPrompted = false; S.f.svnPromptDone = false; S.f.svnPromptChoice = null; S.ui.statusOpen = false; S.vm = freshVM(); S.prq = { snap: null, feedback: '', init: false, busy: false }; render(); toast('Riapri SVN Changes e scegli OK'); },
-  menu: a => { S.ui.menu = S.ui.menu === a ? null : a; S.ui.sub = false; if (!['file', 'tools', 'ext'].includes(a)) { S.ui.menu = null; toast('Menu non simulato: qui contano solo File, Strumenti ed Estensioni'); } render(); },
+  reset: () => { startMode(S.mode); if (S.mode === 'guide') openStatus(); },
+  lang: a => { __mockBridge.setLang(a); render(); },
+  menu: a => { S.ui.menu = S.ui.menu === a ? null : a; S.ui.sub = false; if (!liveMenus().includes(a)) { S.ui.menu = null; toast(L('In questa demo funziona solo il menu Estensioni > SVNAssist', 'In this demo only the Extensions > SVNAssist menu works')); } render(); },
   subToggle: () => { S.ui.sub = !S.ui.sub; render(); },
   cmd: a => runCmd(a),
   vsixOpen: () => { S.ui.menu = null; render(); vsixFlow(); },
@@ -2096,7 +2012,6 @@ const ACT = {
   openFile: a => { if (!S.ui.open.includes(a)) S.ui.open.push(a); S.ui.active = a; S.ui.selFile = a; S.ui.view = 'doc'; S.ui.seOpen = false; render(); },
   nvSe: () => { S.ui.seOpen = !S.ui.seOpen; render(); }, nvView: a => { S.ui.view = a; S.ui.seOpen = false; render(); },
   prereqToggle: () => { S.ui.prereq = !S.ui.prereq; if (S.ui.prereq) prqRefresh(); render(); }, prereqOpen: () => prereqOpen(), prqRecheck: () => prqRecheck(), prqRun: a => prqRun(a),
-  tourMin: () => { S.tour.min = !S.tour.min; render(); },
   activate: a => { S.ui.active = a; render(); },
   closeTab: a => { S.ui.open = S.ui.open.filter(x => x !== a); S.ui.diffs = S.ui.diffs.filter(d => d.id !== a); if (a === '__log') S.ui.logOpen = false; if (S.ui.active === a) S.ui.active = S.ui.open[0] || (S.ui.diffs[0] && S.ui.diffs[0].id) || (S.ui.logOpen ? '__log' : null); render(); },
   vsTheme: (a, el) => { __mockBridge.theme.vs = el.value; render(); },
@@ -2107,10 +2022,9 @@ const ACT = {
   simChange: () => simulateChange(),
   restart: () => restartVS(),
   branchSel: (a, el) => { S.branch = el.value; if (S.vm.wcPath) vmRefresh(); render(); },
-  soon: a => SOON[a](),
-  seSub: (a, el) => { const r = el.getBoundingClientRect(); ctxMenu(r.right - 4, r.top, [{ label: 'SVN Update', act: 'seOp', arg: 'update', arg2: a }, { label: 'SVN Commit...', act: 'seOp', arg: 'commit', arg2: a }, '-', { label: 'Diff con BASE', act: 'seOp', arg: 'diff', arg2: a }, { label: 'Mostra log', act: 'seOp', arg: 'log', arg2: a }, '-', { label: 'SVN Add', act: 'seOp', arg: 'add', arg2: a }, { label: 'SVN Revert', act: 'seOp', arg: 'revert', arg2: a }, { label: 'Aggiungi a ignore list', act: 'seOp', arg: 'ign', arg2: a }], true); },
+  seSub: (a, el) => { const r = el.getBoundingClientRect(); ctxMenu(r.right - 4, r.top, [{ label: 'SVN Update', act: 'seOp', arg: 'update', arg2: a }, { label: 'SVN Commit...', act: 'seOp', arg: 'commit', arg2: a }, '-', { label: 'Check for Modifications', act: 'seOp', arg: 'diff', arg2: a }, { label: 'Show Log', act: 'seOp', arg: 'log', arg2: a }, '-', { label: 'SVN Add', act: 'seOp', arg: 'add', arg2: a }, { label: 'SVN Revert', act: 'seOp', arg: 'revert', arg2: a }, { label: 'Add to ignore list', act: 'seOp', arg: 'ign', arg2: a }], true); },
   seOp: (a, el) => { closeCtx(); seOp(a, el.dataset.arg2); },
-  sectx: (a, el) => { closeCtx(); toast('Anteprima: "' + el.textContent + '" — non ancora implementato'); },
+  sectx: (a, el) => { closeCtx(); toast(L('In questa demo funzionano solo le voci di SVN', 'In this demo only the SVN items work')); },
 };
 document.addEventListener('click', e => {
   const inCtx = e.target.closest('.ctx'); if (!inCtx) closeCtx();
@@ -2128,9 +2042,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('contextmenu', e => {
   const se = e.target.closest('[data-sectx]');
-  if (se) { e.preventDefault(); const t = se.dataset.sectx; return ctxMenu(e.clientX, e.clientY, [...(t.startsWith('file|') ? [{ label: 'Apri', act: 'openFile', arg: t.slice(5) }, '-'] : []), { label: 'Taglia', act: 'sectx', off: true }, { label: 'Elimina', act: 'sectx', off: true }, '-', { label: 'SVN  ▸', act: 'seSub', arg: t }]); }
-  const mini = e.target.closest('[data-minictx]');
-  if (mini) { e.preventDefault(); ctxMenu(e.clientX, e.clientY, [{ label: 'Apri', act: 'sectx' }, '-', { label: 'SVN Update', act: 'sectx' }, { label: 'SVN Commit...', act: 'sectx' }, { label: 'SVN Diff', act: 'sectx' }, { label: 'SVN Revert', act: 'sectx' }, { label: 'SVN Blame', act: 'sectx' }, { label: 'SVN Log', act: 'sectx' }]); }
+  if (se) { e.preventDefault(); const t = se.dataset.sectx; return ctxMenu(e.clientX, e.clientY, [...(t.startsWith('file|') ? [{ label: L('Apri', 'Open'), act: 'openFile', arg: t.slice(5) }, '-'] : []), { label: L('Taglia', 'Cut'), act: 'sectx', off: true }, { label: L('Elimina', 'Delete'), act: 'sectx', off: true }, '-', { label: 'SVN  ▸', act: 'seSub', arg: t }]); }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
@@ -2148,24 +2060,11 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- avvio ----------
-function startMode(mode, welcome) {
-  const panelOpen = S && S.ui ? S.ui.panelOpen : innerWidth >= 1500;
+function startMode(mode) {
+  const panelOpen = mode !== 'guide' && (S && S.ui ? S.ui.panelOpen : innerWidth >= 1500);
   while (mstack.length) { const m = mstack.pop(); m.el.remove(); } syncModals(); closeCtx();
   S = freshState(mode); S.ui.panelOpen = panelOpen;
-  if (mode === 'first') S.tour = { on: true, step: 0 };
   render();
-  if (welcome) showWelcome();
 }
-async function showWelcome() {
-  const r = await modal({
-    title: 'SVNAssist - demo interattiva', cancel: 'free', wide: false, body: `<p><b>Benvenuto.</b> Questa pagina simula Visual Studio con l'estensione SVNAssist: nulla è reale, tutto vive in memoria nel browser.</p>
-    <p>Puoi seguire il <b>tour di primo utilizzo</b> (installazione, svn.exe mancante, configurazione dell'AI, primo commit) oppure esplorare liberamente con tutto già pronto.</p><p class="small muted">Suggerimento: il pulsante "Pannello simulazione" in alto permette di cambiare l'ambiente (svn, TortoiseSVN, provider AI...).</p>`,
-    buttons: [{ label: 'Avvia il tour di primo utilizzo', value: 'first', primary: true }, { label: 'Esplora liberamente', value: 'free' }],
-  });
-  if (r === 'first') startMode('first');
-}
-S = freshState('free');
+S = freshState('free');   // esempio completo (tutti gli stati di svn): lo usano i test e gli screenshot; i visitatori partono da guide.js
 startMode('free');
-let savedTab = null;
-try { savedTab = localStorage.getItem('svnassist-demo-tab'); } catch (e) { }
-if (savedTab === 'soon') ACT.tab('soon'); else showWelcome();
