@@ -2,6 +2,16 @@
 
 Elenco delle modifiche di SVNAssist per versione, dalla più recente alla più vecchia. I nomi di pulsanti, menu e finestre sono quelli dell'interfaccia, in inglese.
 
+## 0.9.5 (2026-12-24)
+
+Contenuti: pacchetto per il Visual Studio Marketplace.
+
+Installazione: sostituisce la 0.9.4.
+
+### Modifiche
+
+- **Pacchetto per il Visual Studio Marketplace.** Prima: il Marketplace rifiutava il file VSIX, perché non indicava la versione dell'SDK di Visual Studio. Ora: il file la indica. Le funzioni dell'estensione sono le stesse della 0.9.4.
+
 ## 0.9.4 (2026-12-24)
 
 Contenuti: scheda dell'estensione, guida alle opzioni, demo a capitoli.
