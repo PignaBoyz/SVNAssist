@@ -3291,7 +3291,7 @@ const CHAPTERS = [
     { it: 'Conflitti ad albero: il ramo ha spostato due file che nel frattempo erano cambiati qui. Non c\'è testo da scegliere: controlli i file, poi li segni risolti insieme.', en: 'Tree conflicts: the branch moved two files that had meanwhile changed here. There is no text to choose: check the files, then mark them resolved together.',
       go: async g => { await g.look(inPanel('.cf-sub'), 'conflitti ad albero'); await g.wait(5000); await g.click(inPanel('[data-cmd="resolveTreeConflicts"]'), 'Segna tutti come risolti'); await g.wait(2000); await g.ok(); await g.until(noConflicts('all'), 'conflitti ad albero risolti'); } },
     { it: 'Tutto risolto: controlli e fai commit. Se cambi idea, Annulla merge riporta tutto com\'era prima.', en: 'All resolved: review and commit. If you change your mind, Undo merge puts everything back as it was.',
-      go: async g => { await g.look(inPanel('#mrg .mb'), 'avviso del merge'); } },
+      go: async g => { g.view('doc'); await g.click(inMain('[data-cmd="mergeClose"]'), 'Chiudi merge'); g.view('dock'); await g.look(inPanel('#mrg .mb'), 'avviso del merge'); } },
   ] },
   { it: 'Azure DevOps', en: 'Azure DevOps', scenes: [
     { it: 'La tua squadra tiene attività e bug in Azure DevOps? Puoi collegarlo dal menu ⋯. È facoltativo e all\'inizio è spento.', en: 'Does your team keep tasks and bugs in Azure DevOps? You can connect it from the ⋯ menu. It is optional and off at first.',

@@ -71,7 +71,7 @@ Si collega un servizio che hai già; la procedura guidata è in **Extensions > S
 | Gemini | una API key di Google AI Studio |
 | Compatibile OpenAI | GitHub Models, OpenAI, Azure OpenAI, oppure Ollama sul tuo computer |
 
-Prima di inviare le modifiche al servizio, SVNAssist ti chiede conferma, una volta per sessione di Visual Studio. Ogni chiave va solo al suo servizio. Per dare all'AI le regole della tua squadra, scrivile in `.github/copilot-instructions.md`.
+Finché non premi un pulsante AI non viene inviato niente. Per i messaggi di commit SVNAssist ti chiede anche conferma, una volta per sessione di Visual Studio. Con il provider su `auto` usa i servizi già disponibili sul tuo computer, in ordine: se il primo non risponde, prova il successivo. Ogni chiave va solo al suo servizio. Per dare all'AI le regole della tua squadra, scrivile in `.github/copilot-instructions.md`.
 
 ## Facoltativo: work item di Azure DevOps
 
