@@ -149,9 +149,21 @@ body:has(#guide:not([hidden])) #overlay{bottom:104px}
 @keyframes hit{from{transform:scale(.3)}to{transform:scale(1.3);opacity:0}}
 @media (prefers-reduced-motion:reduce){#g-cur,#g-ring,#guide .bar{transition:none}#g-cur.hit::after{animation:none}}
 @media (max-width:800px){body:has(#guide:not([hidden])) #overlay{bottom:150px}#guide{flex-direction:column;align-items:stretch;gap:10px;min-height:150px;padding:10px 14px}#guide .say{font-size:16px}}
-.mrg h5{margin:10px 0 4px;font-size:12.5px;color:var(--fg2);font-weight:600}
-.mrg pre{margin:0;padding:8px 10px;background:var(--bg1);border:1px solid var(--bd);font:13px/1.5 var(--mono);white-space:pre-wrap}
-.mrg .res{border-color:var(--ok)}
+#mrg{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg1)}
+.mrg-bar{display:flex;align-items:center;gap:12px;padding:6px 10px;border-bottom:1px solid var(--bd);color:var(--fg2)}
+.mrg-top{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr}
+#mrg section{min-width:0;min-height:0;display:flex;flex-direction:column}
+#mrg .mine{border-left:1px solid var(--bd)}
+#mrg .res{flex:1;border-top:3px solid var(--bd)}
+#mrg h5{margin:0;padding:4px 10px;font-size:12px;font-weight:600;color:var(--fg2);background:var(--bg3);border-bottom:1px solid var(--bd)}
+#mrg .mp{flex:1;min-height:0;overflow:auto;font:12.5px/19px var(--mono)}
+#mrg .ml{display:flex;white-space:pre;min-width:max-content}
+#mrg .ml i{width:24px;flex:none;text-align:center;position:sticky;left:0;background:var(--bg1)}
+#mrg .ml input{margin:3px 0 0}
+#mrg .ml b{position:sticky;left:24px;background:var(--bg1);width:30px;flex:none;text-align:right;padding-right:10px;color:var(--fg3);font-weight:400}
+#mrg .theirs .hl{background:#5a4a1488}
+#mrg .mine .hl{background:#1d4f7a88}
+#mrgText{box-sizing:border-box;width:100%;flex:1;min-height:0;resize:none;border:0;padding:0 10px 0 54px;background:var(--bg1);color:var(--fg);font:12.5px/19px var(--mono);white-space:pre}
 .hello p{font-size:15px;line-height:1.55}
 
 /* ---------- layout stretto ---------- */

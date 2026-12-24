@@ -58,6 +58,12 @@ function guideTools(run) {
       const c = $('#g-cur'); c.classList.add('hit'); await gWait(250, run); c.classList.remove('hit');
       const now = fn(); if (!now) throw new Error('Guida: sparito ' + what); now.click(); await gWait(350, run);
     },
+    type: async (fn, after, add) => {   // scrive una lettera alla volta, come una persona
+      for (let k = 0; k < add.length; k++) {
+        const ta = fn(), at = ta.value.indexOf(after) + after.length + k;
+        ta.value = ta.value.slice(0, at) + add[k] + ta.value.slice(at); ta.dispatchEvent(new Event('input', { bubbles: true })); await gWait(90, run);
+      }
+    },
     until: (fn, what) => gUntil(fn, run, what), wait: ms => gWait(ms, run),
     read: t => gWait(Math.max(3000, t.split(/\s+/).length * 290), run),
     view: v => { S.ui.view = v; S.ui.seOpen = false; render(); },   // schermi stretti: un riquadro alla volta
@@ -82,10 +88,15 @@ const SCENES = [
     go: async g => { g.view('dock'); S.env.colleague = true; S.headRev = S.wcRev + 1; render(); await g.look(inPanel('.rev'), 'revisione'); await g.wait(3500); await g.click(inPanel('[data-cmd="update"]'), 'SVN Update'); await g.until(() => S.files.some(f => f.st === 'C') && S.prog && !S.prog.running, 'conflitto'); await g.wait(900); await g.click(inPanel('[data-cmd="progressClose"]'), 'chiusura avanzamento'); } },
   { it: 'Avete cambiato la stessa riga tutti e due. In SVN si chiama conflitto: SVNAssist ti mostra quale file sistemare.', en: 'You both changed the same line. SVN calls this a conflict: SVNAssist shows you which file to fix.',
     go: async g => { await g.look(inPanel('.cfl'), 'conflitto'); } },
-  { it: 'L\'editor di merge mette a confronto le due versioni. Accetti il risultato e segni il file come risolto.', en: 'The merge editor compares the two versions. You accept the result and mark the file as resolved.',
+  { it: 'L\'editor di merge si apre al centro: sopra le due versioni, sotto il risultato. Scegli la tua riga e aggiungi la parte del collega.', en: 'The merge editor opens in the middle: the two versions on top, the result below. Pick your line and add your colleague\'s part.',
     go: async g => {
-      await g.click(inPanel('[data-cmd="conflictOp"][data-args*="edit"]'), 'editor di merge'); await g.look(() => $('.modal'), 'editor'); await g.wait(4500);
-      await g.click(() => $('.modal [data-m="0"]'), 'accetta'); await g.click(inPanel('[data-cmd="conflictOp"][data-args*="resolved"]'), 'risolto'); await g.until(() => !S.files.some(f => f.st === 'C') && !S.vm.loading, 'conflitto risolto'); await g.look(() => $('#dock'), 'pannello');
+      await g.click(inPanel('[data-cmd="conflictOp"][data-args*="edit"]'), 'editor di merge'); await g.look(() => $('.mrg-top'), 'due versioni'); await g.wait(3500);
+      await g.click(() => $('#mrg .mine [data-mrg]'), 'la tua versione'); await g.look(() => $('#mrg .res'), 'risultato'); await g.wait(800);
+      await g.type(() => $('#mrgText'), 'View("Cart", order', ' ?? new Order()');
+    } },
+  { it: 'Accetti il merge e segni il file come risolto: il conflitto è chiuso.', en: 'You accept the merge and mark the file as resolved: the conflict is closed.',
+    go: async g => {
+      await g.click(() => $('#mrgOk'), 'accetta'); await g.click(inPanel('[data-cmd="conflictOp"][data-args*="resolved"]'), 'risolto'); await g.until(() => !S.files.some(f => f.st === 'C') && !S.vm.loading, 'conflitto risolto'); await g.look(() => $('#dock'), 'pannello');
     } },
 ];
 

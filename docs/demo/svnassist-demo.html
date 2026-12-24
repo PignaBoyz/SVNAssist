@@ -204,9 +204,21 @@ body:has(#guide:not([hidden])) #overlay{bottom:104px}
 @keyframes hit{from{transform:scale(.3)}to{transform:scale(1.3);opacity:0}}
 @media (prefers-reduced-motion:reduce){#g-cur,#g-ring,#guide .bar{transition:none}#g-cur.hit::after{animation:none}}
 @media (max-width:800px){body:has(#guide:not([hidden])) #overlay{bottom:150px}#guide{flex-direction:column;align-items:stretch;gap:10px;min-height:150px;padding:10px 14px}#guide .say{font-size:16px}}
-.mrg h5{margin:10px 0 4px;font-size:12.5px;color:var(--fg2);font-weight:600}
-.mrg pre{margin:0;padding:8px 10px;background:var(--bg1);border:1px solid var(--bd);font:13px/1.5 var(--mono);white-space:pre-wrap}
-.mrg .res{border-color:var(--ok)}
+#mrg{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg1)}
+.mrg-bar{display:flex;align-items:center;gap:12px;padding:6px 10px;border-bottom:1px solid var(--bd);color:var(--fg2)}
+.mrg-top{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr}
+#mrg section{min-width:0;min-height:0;display:flex;flex-direction:column}
+#mrg .mine{border-left:1px solid var(--bd)}
+#mrg .res{flex:1;border-top:3px solid var(--bd)}
+#mrg h5{margin:0;padding:4px 10px;font-size:12px;font-weight:600;color:var(--fg2);background:var(--bg3);border-bottom:1px solid var(--bd)}
+#mrg .mp{flex:1;min-height:0;overflow:auto;font:12.5px/19px var(--mono)}
+#mrg .ml{display:flex;white-space:pre;min-width:max-content}
+#mrg .ml i{width:24px;flex:none;text-align:center;position:sticky;left:0;background:var(--bg1)}
+#mrg .ml input{margin:3px 0 0}
+#mrg .ml b{position:sticky;left:24px;background:var(--bg1);width:30px;flex:none;text-align:right;padding-right:10px;color:var(--fg3);font-weight:400}
+#mrg .theirs .hl{background:#5a4a1488}
+#mrg .mine .hl{background:#1d4f7a88}
+#mrgText{box-sizing:border-box;width:100%;flex:1;min-height:0;resize:none;border:0;padding:0 10px 0 54px;background:var(--bg1);color:var(--fg);font:12.5px/19px var(--mono);white-space:pre}
 .hello p{font-size:15px;line-height:1.55}
 
 /* ---------- layout stretto ---------- */
@@ -1830,6 +1842,54 @@ async function offerResolve(n) {
 }
 // Sezione Conflitti: edit = editor di merge a 3 vie (nella demo un risultato di esempio), mine/theirs con conferma, resolved = resolve --accept working
 const cflAux = f => { const c = f.cfl || { kind: 'update', old: S.headRev - 1, neu: S.headRev }; return c.kind === 'merge' ? [f.path + '.working', f.path + '.merge-left.r' + c.old, f.path + '.merge-right.r' + c.neu] : [f.path + '.mine', f.path + '.r' + c.old, f.path + '.r' + c.neu]; };
+// Editor di merge a 3 riquadri come quello di Visual Studio: scheda nell'area dei documenti, sopra le due versioni, sotto il risultato modificabile.
+const MRG = '__merge';
+function mrgParts(text) {   // righe comuni (stringhe) e blocchi in conflitto ({mine, theirs})
+  const out = []; let c = null, side = '';
+  for (const l of text.split('\n')) {
+    if (l.startsWith('<<<<<<<')) { c = { mine: [], theirs: [] }; side = 'mine'; out.push(c); }
+    else if (c && l.startsWith('=======')) side = 'theirs';
+    else if (c && l.startsWith('>>>>>>>')) c = null;
+    else if (c) c[side].push(l);
+    else out.push(l);
+  }
+  return out;
+}
+const mrgText = m => m.parts.flatMap(x => typeof x === 'string' ? [x] : x.useTheirs || x.useMine ? [...(x.useTheirs ? x.theirs : []), ...(x.useMine ? x.mine : [])] : ['']).join('\n');
+const mrgLeft = m => m.typed ? 0 : m.parts.filter(x => x.mine && !x.useMine && !x.useTheirs).length;
+function mrgOpen(f) {
+  if (!S.ui.merge || S.ui.merge.path !== f.path) { const m = S.ui.merge = { path: f.path, parts: mrgParts(f.text), typed: false, back: S.ui.active, n: Date.now() }; m.text = mrgText(m); }
+  S.ui.active = MRG; S.ui.view = 'doc'; S.ui.seOpen = false;
+  setStatus('Editor di merge aperto (vsDiffMerge): salva il risultato, poi premi "Segna come risolto".');
+}
+function mrgClose(accept) {
+  const m = S.ui.merge, f = m && fileBy(m.path); if (!m) return;
+  if (accept && f) { f.text = m.text; S.ui.buf[f.path] = undefined; }
+  S.ui.merge = null; if (S.ui.active === MRG) S.ui.active = m.back; S.ui.view = 'dock';
+  setStatus(accept ? L('Risultato del merge salvato: ora premi "Segna come risolto".', 'Merge result saved: now press "Mark as resolved".') : 'Editor di merge chiuso senza salvare: il file ha ancora i marcatori di conflitto.');
+  render();
+}
+function mrgState() {   // si aggiorna senza ridisegnare: non si perde il cursore mentre si scrive
+  const n = mrgLeft(S.ui.merge); $('#mrgOk').disabled = n > 0;
+  $('#mrgN').textContent = n ? L('Conflitti da risolvere: ', 'Conflicts to resolve: ') + n : L('Nessun conflitto da risolvere', 'No conflicts left to resolve');
+}
+function renderMerge(text) {
+  const m = S.ui.merge, key = [m.path, m.n, __mockBridge.getLang()].join('|');
+  if ($('#mrg') && $('#mrg').dataset.k === key) return;
+  const pane = (side, use, title) => {
+    let n = 0;
+    const row = (l, hl, box) => `<div class="ml${hl ? ' hl' : ''}"><i>${box || ''}</i><b>${++n}</b><span>${esc(l) || ' '}</span></div>`;
+    const box = (x, i) => `<input type="checkbox" data-mrg="${i}|${use}" ${x[use] ? 'checked' : ''} aria-label="${L('Usa questa versione', 'Use this version')}">`;
+    return `<section class="${side}"><h5>${title}</h5><div class="mp">${m.parts.map((x, i) => typeof x === 'string' ? row(x) : x[side].map((l, k) => row(l, true, k ? '' : box(x, i))).join('')).join('')}</div></section>`;
+  };
+  text.innerHTML = `<div id="mrg" data-k="${esc(key)}"><div class="mrg-bar"><button class="btn sm primary" id="mrgOk" data-act="mergeAccept">${L('Accetta merge', 'Accept Merge')}</button><span id="mrgN"></span></div>
+    <div class="mrg-top">${pane('theirs', 'useTheirs', L('Server (il collega)', 'Server (your colleague)'))}${pane('mine', 'useMine', L('La tua versione', 'Your version'))}</div>
+    <section class="res"><h5>${L('Risultato', 'Result')} · ${esc(base(m.path))}</h5><textarea id="mrgText" spellcheck="false" wrap="off" aria-label="${L('Risultato', 'Result')}">${esc(m.text)}</textarea></section></div>`;
+  $$('#mrg .mp').forEach(p => { const h = p.querySelector('.hl'); if (!h) return; p.scrollTop = h.offsetTop - p.offsetTop - p.clientHeight / 2;
+    const s = h.querySelector('span'), t = s.textContent; p.scrollLeft = s.offsetWidth * (t.length - t.trimStart().length) / t.length - 8; });   // salta il rientro: si vede subito la parte che cambia
+  const ta = $('#mrgText'); ta.scrollTop = m.parts.findIndex(x => x.mine) * 19 - ta.clientHeight / 2;
+  mrgState();
+}
 async function conflictOp(op, key) {
   const row = getRow(key), f = row && row.file && (fileBy(row.file.path) || row.file);   // il file vero, non la copia mostrata nell'elenco: qui il testo cambia
   if (!f || f.st !== 'C') { setStatus('Seleziona un file in conflitto da risolvere.'); return render(); }
@@ -1837,14 +1897,7 @@ async function conflictOp(op, key) {
     if (op === 'edit') {
       const [mine, left, right] = cflAux(f);
       await svn(`vsDiffMerge.exe "${fwd(right)}" "${fwd(mine)}" "${fwd(left)}" "${fwd(f.path)}" /m`, 500);
-      const line = t => esc((t || '').trim()), cut = side => { const a = lines(f.text), i = a.findIndex(x => x.startsWith('<<<<<<<')), m = a.findIndex(x => x.startsWith('=======')), e = a.findIndex(x => x.startsWith('>>>>>>>')); return i < 0 ? '' : a.slice(side ? m + 1 : i + 1, side ? e : m).join('\n'); };
-      const done = lines(f.merged || T.checkoutMerged).filter(x => !lines(f.text).includes(x)).join('\n');
-      const ok = await modal({ title: L('Editor di merge: ', 'Merge editor: ') + base(f.path), cancel: false, wide: true,
-        body: `<p>${L('Nella vera estensione qui si apre l\'editor di merge di Visual Studio, con tutto il file. Questa è la riga che avete cambiato tutti e due:', 'In the real extension this is the Visual Studio merge editor, with the whole file. This is the line you both changed:')}</p>
-          <div class="mrg"><h5>${L('La tua versione', 'Your version')}</h5><pre>${line(cut(0))}</pre><h5>${L('La versione del collega', 'Your colleague\'s version')}</h5><pre>${line(cut(1))}</pre><h5>${L('Risultato: tutte e due insieme', 'Result: both together')}</h5><pre class="res">${line(done)}</pre></div>`,
-        buttons: [{ label: L('Accetta il risultato', 'Accept the result'), value: true, primary: true }, { label: L('Chiudi senza salvare', 'Close without saving'), value: false }] });
-      if (ok) { f.text = f.merged || T.checkoutMerged; S.ui.buf[f.path] = undefined; setStatus('Editor di merge aperto (vsDiffMerge): salva il risultato, poi premi "Segna come risolto".'); }
-      else setStatus('Editor di merge chiuso senza salvare: il file ha ancora i marcatori di conflitto.');
+      mrgOpen(f);
       return render();
     }
     if (op === 'mine' || op === 'theirs') {
@@ -2317,9 +2370,10 @@ function renderSE() {
 function renderDoc() {
   const open = S.ui.open.filter(p => { const f = fileBy(p); return f && f.text !== null; });
   S.ui.open = open;
+  if (S.ui.merge && (fileBy(S.ui.merge.path) || {}).st !== 'C') { if (S.ui.active === MRG) S.ui.active = S.ui.merge.back; S.ui.merge = null; }   // risolto in altro modo: la scheda si chiude
   const x = id => `<span data-act="closeTab" data-arg="${esc(id)}" title="${L('Chiudi', 'Close')}" style="margin-left:6px;color:var(--fg3)">&#10005;</span>`;
   const tab = (id, label) => `<button role="tab" aria-selected="${S.ui.active === id}" data-act="activate" data-arg="${esc(id)}">${esc(label)} ${x(id)}</button>`;
-  $('#docTabs').innerHTML = open.map(p => tab(p, base(p))).join('') + (S.ui.logOpen ? tab('__log', S.lvm.merge ? L('Merge da ', 'Merge from ') + S.lvm.merge.name : 'SVN Log') : '') + S.ui.diffs.map(d => tab(d.id, d.title)).join('');
+  $('#docTabs').innerHTML = open.map(p => tab(p, base(p))).join('') + (S.ui.logOpen ? tab('__log', S.lvm.merge ? L('Merge da ', 'Merge from ') + S.lvm.merge.name : 'SVN Log') : '') + S.ui.diffs.map(d => tab(d.id, d.title)).join('') + (S.ui.merge ? tab(MRG, 'Merge - ' + base(S.ui.merge.path)) : '');
   const body = $('#docBody');
   if (!body.firstChild) body.innerHTML = '<div id="docText" style="flex:1;display:flex;flex-direction:column;min-height:0"></div><div class="doc-frames" id="docFrames" hidden></div>';
   const fr = (S.ui.logOpen ? [['__log', 'log']] : []).concat(S.ui.diffs.map(d => [d.id, 'diff']));
@@ -2328,6 +2382,7 @@ function renderDoc() {
   $('#docFrames').hidden = !showFrame; $('#docText').hidden = showFrame;
   if (showFrame) return;
   const text = $('#docText');
+  if (S.ui.merge && S.ui.active === MRG) return renderMerge(text);
   const f = open.includes(S.ui.active) ? fileBy(S.ui.active) : null;
   if (!f) {
     text.innerHTML = `<div class="welcome"><h2>${L('Qui c\'è il tuo codice', 'Your code goes here')}</h2><p>${S.solution ? L('SVNAssist è il pannello a destra: elenca i file che hai modificato. Fai doppio click su un file per vedere cosa è cambiato.', 'SVNAssist is the panel on the right: it lists the files you changed. Double-click a file to see what is different.') : L('Apri una soluzione dal menu File per iniziare.', 'Open a solution from the File menu to start.')}</p></div>`;
@@ -2909,7 +2964,8 @@ const ACT = {
   nvSe: () => { S.ui.seOpen = !S.ui.seOpen; render(); }, nvView: a => { S.ui.view = a; S.ui.seOpen = false; render(); },
   prereqToggle: () => { S.ui.prereq = !S.ui.prereq; if (S.ui.prereq) prqRefresh(); render(); }, prereqOpen: () => prereqOpen(), prqRecheck: () => prqRecheck(), prqRun: a => prqRun(a),
   activate: a => { S.ui.active = a; render(); },
-  closeTab: a => { S.ui.open = S.ui.open.filter(x => x !== a); S.ui.diffs = S.ui.diffs.filter(d => d.id !== a); if (a === '__log') S.ui.logOpen = false; if (S.ui.active === a) S.ui.active = S.ui.open[0] || (S.ui.diffs[0] && S.ui.diffs[0].id) || (S.ui.logOpen ? '__log' : null); render(); },
+  mergeAccept: () => mrgClose(true),
+  closeTab: a => { if (a === MRG) return mrgClose(false); S.ui.open = S.ui.open.filter(x => x !== a); S.ui.diffs = S.ui.diffs.filter(d => d.id !== a); if (a === '__log') S.ui.logOpen = false; if (S.ui.active === a) S.ui.active = S.ui.open[0] || (S.ui.diffs[0] && S.ui.diffs[0].id) || (S.ui.logOpen ? '__log' : null); render(); },
   vsTheme: (a, el) => { __mockBridge.theme.vs = el.value; render(); },
   saveFile: a => saveFile(a),
   statusClose: () => { S.ui.statusOpen = false; render(); },
@@ -2932,6 +2988,8 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => { const el = e.target; if (el.tagName === 'SELECT' && el.dataset.act) ACT[el.dataset.act](el.dataset.arg, el, e); });
 document.addEventListener('input', e => {
   const el = e.target;
+  if (el.id === 'mrgText') { S.ui.merge.text = el.value; S.ui.merge.typed = true; return mrgState(); }
+  if (el.dataset && el.dataset.mrg) { const m = S.ui.merge, [i, k] = el.dataset.mrg.split('|'); m.parts[i][k] = el.checked; m.typed = false; m.text = mrgText(m); m.n++; return render(); }
   if (el.id === 'edtext') { const f = S.ui.active; S.ui.buf[f] = el.value; const g = $('#gut'); if (g) g.textContent = Array.from({ length: el.value.split('\n').length }, (_, i) => i + 1).join('\n'); return; }
   const m = el.dataset && el.dataset.model; if (!m) return;
   const [o, k] = m.split('.'); S[o][k] = el.type === 'number' ? (+el.value || 0) : el.value;
@@ -3027,6 +3085,12 @@ function guideTools(run) {
       const c = $('#g-cur'); c.classList.add('hit'); await gWait(250, run); c.classList.remove('hit');
       const now = fn(); if (!now) throw new Error('Guida: sparito ' + what); now.click(); await gWait(350, run);
     },
+    type: async (fn, after, add) => {   // scrive una lettera alla volta, come una persona
+      for (let k = 0; k < add.length; k++) {
+        const ta = fn(), at = ta.value.indexOf(after) + after.length + k;
+        ta.value = ta.value.slice(0, at) + add[k] + ta.value.slice(at); ta.dispatchEvent(new Event('input', { bubbles: true })); await gWait(90, run);
+      }
+    },
     until: (fn, what) => gUntil(fn, run, what), wait: ms => gWait(ms, run),
     read: t => gWait(Math.max(3000, t.split(/\s+/).length * 290), run),
     view: v => { S.ui.view = v; S.ui.seOpen = false; render(); },   // schermi stretti: un riquadro alla volta
@@ -3051,10 +3115,15 @@ const SCENES = [
     go: async g => { g.view('dock'); S.env.colleague = true; S.headRev = S.wcRev + 1; render(); await g.look(inPanel('.rev'), 'revisione'); await g.wait(3500); await g.click(inPanel('[data-cmd="update"]'), 'SVN Update'); await g.until(() => S.files.some(f => f.st === 'C') && S.prog && !S.prog.running, 'conflitto'); await g.wait(900); await g.click(inPanel('[data-cmd="progressClose"]'), 'chiusura avanzamento'); } },
   { it: 'Avete cambiato la stessa riga tutti e due. In SVN si chiama conflitto: SVNAssist ti mostra quale file sistemare.', en: 'You both changed the same line. SVN calls this a conflict: SVNAssist shows you which file to fix.',
     go: async g => { await g.look(inPanel('.cfl'), 'conflitto'); } },
-  { it: 'L\'editor di merge mette a confronto le due versioni. Accetti il risultato e segni il file come risolto.', en: 'The merge editor compares the two versions. You accept the result and mark the file as resolved.',
+  { it: 'L\'editor di merge si apre al centro: sopra le due versioni, sotto il risultato. Scegli la tua riga e aggiungi la parte del collega.', en: 'The merge editor opens in the middle: the two versions on top, the result below. Pick your line and add your colleague\'s part.',
     go: async g => {
-      await g.click(inPanel('[data-cmd="conflictOp"][data-args*="edit"]'), 'editor di merge'); await g.look(() => $('.modal'), 'editor'); await g.wait(4500);
-      await g.click(() => $('.modal [data-m="0"]'), 'accetta'); await g.click(inPanel('[data-cmd="conflictOp"][data-args*="resolved"]'), 'risolto'); await g.until(() => !S.files.some(f => f.st === 'C') && !S.vm.loading, 'conflitto risolto'); await g.look(() => $('#dock'), 'pannello');
+      await g.click(inPanel('[data-cmd="conflictOp"][data-args*="edit"]'), 'editor di merge'); await g.look(() => $('.mrg-top'), 'due versioni'); await g.wait(3500);
+      await g.click(() => $('#mrg .mine [data-mrg]'), 'la tua versione'); await g.look(() => $('#mrg .res'), 'risultato'); await g.wait(800);
+      await g.type(() => $('#mrgText'), 'View("Cart", order', ' ?? new Order()');
+    } },
+  { it: 'Accetti il merge e segni il file come risolto: il conflitto è chiuso.', en: 'You accept the merge and mark the file as resolved: the conflict is closed.',
+    go: async g => {
+      await g.click(() => $('#mrgOk'), 'accetta'); await g.click(inPanel('[data-cmd="conflictOp"][data-args*="resolved"]'), 'risolto'); await g.until(() => !S.files.some(f => f.st === 'C') && !S.vm.loading, 'conflitto risolto'); await g.look(() => $('#dock'), 'pannello');
     } },
 ];
 
