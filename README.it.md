@@ -104,6 +104,10 @@ Di solito non serve cambiare niente. Le opzioni sono in **Tools > Options > SVNA
 - Cosa è cambiato in ogni versione: [CHANGELOG.md](CHANGELOG.md).
 - Tutte le funzioni in dettaglio: [docs/FUNZIONALITA.md](docs/FUNZIONALITA.md).
 
+## Sostieni il progetto
+
+SVNAssist è gratuito. Se ti fa risparmiare tempo, puoi [offrirmi un caffè](https://buymeacoffee.com/pignaboyz) ☕. È facoltativo e non sblocca niente: tutte le funzioni sono già disponibili per tutti.
+
 ## Per chi sviluppa
 
 Questa parte serve solo a chi vuole modificare il codice di SVNAssist.

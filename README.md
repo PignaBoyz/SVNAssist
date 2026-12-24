@@ -104,6 +104,10 @@ You usually do not need to change anything. The options are in **Tools > Options
 - What changed in each version: [CHANGELOG.en.md](CHANGELOG.en.md).
 - All the features in detail: [docs/FUNZIONALITA.md](docs/FUNZIONALITA.md) (in Italian).
 
+## Support the project
+
+SVNAssist is free. If it saves you time, you can [buy me a coffee](https://buymeacoffee.com/pignaboyz) ☕. It is optional and unlocks nothing: every feature is already there for everyone.
+
 ## For developers
 
 This part is only for those who want to change the code of SVNAssist.
