@@ -6,7 +6,7 @@ Elenco delle modifiche di SVNAssist per versione, dalla più recente alla più v
 
 Contenuti: ripristino di righe dal diff, menu SVN in Solution Explorer, scelta sui conflitti del merge, uso senza amministratore.
 
-Installazione: sostituisce la 0.9.2. Pre-release per il collaudo.
+Installazione: sostituisce la 0.9.2.
 
 ### Novità
 

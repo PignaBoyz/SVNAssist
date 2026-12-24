@@ -6,7 +6,7 @@ List of SVNAssist changes by version, from the most recent to the oldest. Button
 
 Contents: restoring lines from the diff, SVN menu in Solution Explorer, choice on merge conflicts, use without administrator rights.
 
-Installation: replaces 0.9.2. Pre-release for testing.
+Installation: replaces 0.9.2.
 
 ### New
 
