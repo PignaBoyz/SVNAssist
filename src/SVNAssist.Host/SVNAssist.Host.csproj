@@ -26,7 +26,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.VisualStudio.SDK" Version="17.14.40265" ExcludeAssets="runtime" />
-    <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="18.5.40034" />
+    <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="18.13.1091" />
     <!-- Stessa versione di VS 18.12 (PrivateAssemblies): non si copia nel VSIX, la fornisce VS. -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3967.48" ExcludeAssets="runtime;native;build" />
     <PackageReference Include="StreamJsonRpc" Version="2.22.23" ExcludeAssets="runtime" />
