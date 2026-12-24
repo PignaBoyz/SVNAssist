@@ -2,7 +2,7 @@
 
 **If your team keeps its code in SVN and you work in Visual Studio, SVNAssist lets you do both in the same window.** You see which files you changed, send them to the server, get your colleagues' work and fix conflicts from a panel next to your code. Free and open source.
 
-**[▶ Watch the 1-minute demo](https://pignaboyz.github.io/SVNAssist/demo/svnassist-demo.html)** (in your browser, nothing to install) · **[Download](https://github.com/PignaBoyz/SVNAssist/releases/latest)** · [Leggi in italiano](README.it.md)
+**[▶ Watch the demo](https://pignaboyz.github.io/SVNAssist/demo/svnassist-demo.html)** (about 4 minutes in 6 short chapters, in your browser, nothing to install) · **[Download](https://github.com/PignaBoyz/SVNAssist/releases/latest)** · [Leggi in italiano](README.it.md)
 
 <img src="docs/img/en/changes.png" width="420" alt="The SVNAssist panel in Visual Studio: changed files, commit message and Commit button">
 
@@ -87,13 +87,17 @@ It stays off until you turn it on from **Connect Azure DevOps…** in the panel.
 
 ## Settings
 
-You usually do not need to change anything. The options are in **Tools > Options > SVNAssist**; the language (English or Italian) is in **Extensions > SVNAssist > Language / Lingua**.
+You usually do not need to change anything, but some useful features start turned off, such as the AI summary of what is coming in before an update. **[Options and hidden features](https://pignaboyz.github.io/SVNAssist/options.html)** explains them in plain words.
+
+The options are in **Tools > Options > SVNAssist**; the language (English or Italian) is in **Extensions > SVNAssist > Language / Lingua**.
 
 | Setting | Default | What it does |
 |---------|---------|--------------|
 | AI provider for commit messages | `auto` | which AI service to use |
 | Commit message language | `auto` | language of the messages written by AI |
-| Show model and cost in the generated message | off | adds the AI model and its cost to the message |
+| AI summary before SVN Update | off | shows what is coming in before you update, with an AI summary on request |
+| Model and cost in the message | off | after generating, shows the AI model and its cost below the message |
+| Lightweight mode | off | fewer background checks, for slow computers or very large solutions |
 | Repository layout | `trunk/branches/tags` | names of the branch folders on your server |
 | New revision check (minutes) | 5 | how often to look for colleagues' changes; 0 = never |
 | Working Copy Path | empty | project folder, if it is not detected from the solution |

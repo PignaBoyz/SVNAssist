@@ -130,7 +130,8 @@ body.panel-closed .sim-panel{display:none}
 .doc-tabs button{background:transparent;border:0;border-right:1px solid var(--bd);padding:6px 12px;color:var(--fg2);font-size:12.5px;white-space:nowrap}
 .doc-tabs button[aria-selected=true]{background:var(--bg1);color:var(--fg);border-top:2px solid var(--acc2);padding-top:4px}
 .doc-body{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
-.editor{flex:1;display:flex;min-height:0}
+.editor{flex:1;display:flex;min-height:0;position:relative;overflow:hidden}
+#blame{position:absolute;font:italic 12px/18px var(--mono);color:var(--fg2);white-space:pre;pointer-events:none;background:var(--bg3);padding:0 6px;border-radius:3px}
 .gutter{background:var(--bg1);color:var(--fg3);font:12px/1.5 var(--mono);text-align:right;padding:8px 8px 8px 12px;user-select:none;overflow:hidden;white-space:pre}
 .editor textarea{flex:1;border:0;border-radius:0;background:var(--bg1);font:12px/1.5 var(--mono);padding:8px;resize:none;white-space:pre;overflow:auto;width:auto}
 .ed-bar{display:flex;align-items:center;gap:10px;padding:4px 10px;background:var(--bg2);border-top:1px solid var(--bd);font-size:11.5px;color:var(--fg2)}
@@ -191,19 +192,24 @@ body.panel-closed .sim-panel{display:none}
 .vsix .logo{width:54px;height:54px;border-radius:8px;background:linear-gradient(135deg,#0e70c0,#5c2d91);display:grid;place-items:center;font-weight:700;font-size:20px;color:#fff}
 
 /* ---------- presentazione guidata (guide.js) ---------- */
-#guide{flex:none;display:flex;align-items:center;gap:20px;min-height:104px;padding:12px 20px 14px;background:#0f2438;border-top:2px solid var(--acc2);position:relative;z-index:560}
+#guide{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;min-height:142px;padding:12px 20px 14px;background:#0f2438;border-top:2px solid var(--acc2);position:relative;z-index:560}
 #guide .say{flex:1;min-width:0;margin:0;font-size:19px;line-height:1.4;max-width:62em;text-wrap:pretty}
 #guide .ctl{display:flex;flex-wrap:wrap;gap:8px;flex:none}
 #guide .btn{padding:6px 14px;font-size:14px;text-decoration:none}
 #guide .bar{position:absolute;left:0;top:-2px;height:2px;background:#ffd24a;transition:width .4s}
-body:has(#guide:not([hidden])) #overlay{bottom:104px}
+body:has(#guide:not([hidden])) #overlay{bottom:142px}
+#guide .ch,.hello .ch{display:flex;gap:6px;flex-wrap:wrap}
+#guide .ch{flex:1 0 100%}
+#guide .ch .btn{padding:3px 10px;font-size:13px}
+#guide .ch [aria-current=true]{background:var(--acc2);border-color:var(--acc2);color:#0f2438;font-weight:600}
+.hello .ch .btn{font-size:14px;padding:6px 12px}
 #g-shield{position:fixed;inset:0;z-index:550;cursor:pointer}
 #g-ring{position:fixed;z-index:551;pointer-events:none;border:2px solid #ffd24a;border-radius:4px;box-shadow:0 0 0 9999px #0005;transition:all .35s ease}
 #g-cur{position:fixed;left:0;top:0;z-index:552;pointer-events:none;width:26px;height:26px;transition:transform .8s cubic-bezier(.4,0,.2,1);filter:drop-shadow(0 2px 3px #000a)}
 #g-cur.hit::after{content:"";position:absolute;left:-14px;top:-14px;width:32px;height:32px;border:3px solid #ffd24a;border-radius:50%;animation:hit .45s ease-out}
 @keyframes hit{from{transform:scale(.3)}to{transform:scale(1.3);opacity:0}}
 @media (prefers-reduced-motion:reduce){#g-cur,#g-ring,#guide .bar{transition:none}#g-cur.hit::after{animation:none}}
-@media (max-width:800px){body:has(#guide:not([hidden])) #overlay{bottom:150px}#guide{flex-direction:column;align-items:stretch;gap:10px;min-height:150px;padding:10px 14px}#guide .say{font-size:16px}}
+@media (max-width:800px){body:has(#guide:not([hidden])) #overlay{bottom:196px}#guide{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:10px;min-height:196px;padding:10px 14px}#guide .ch{flex:none;flex-wrap:nowrap;overflow-x:auto}#guide .ch .btn{flex:none}#guide .say{font-size:16px}}
 #mrg{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg1)}
 .mrg-bar{display:flex;align-items:center;gap:12px;padding:6px 10px;border-bottom:1px solid var(--bd);color:var(--fg2)}
 .mrg-top{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr}
@@ -451,6 +457,10 @@ window.__demoEn = [
   ["fix(iva): corregge l'arrotondamento dell'IVA\n\nL'arrotondamento avveniva per riga invece che sul totale: differenze di un centesimo nelle fatture.", 'fix(vat): fix VAT rounding\n\nRounding was done on each line instead of the total: one-cent differences in invoices.'],
   ['chore(deps): aggiorna le dipendenze', 'chore(deps): update dependencies'], ['docs: aggiorna le istruzioni di installazione', 'docs: update the installation instructions'],
   ["refactor(checkout): estrae la validazione dell'indirizzo\n\nLa logica era duplicata in CheckoutController e CartController.\nOra vive in AddressValidator, con i suoi test.\n\nBREAKING CHANGE: ICheckoutValidator richiede un AddressValidator nel costruttore.", 'refactor(checkout): extract address validation\n\nThe logic was duplicated in CheckoutController and CartController.\nIt now lives in AddressValidator, with its own tests.\n\nBREAKING CHANGE: ICheckoutValidator requires an AddressValidator in the constructor.'],
+  // capitoli: update, merge
+  ['Checkout: pagina dedicata quando il pagamento non riesce', 'Checkout: dedicated page when a payment fails'],
+  ['Pagamenti: aggiunge i rimborsi', 'Payments: add refunds'], ['Ordine: mostra il rimborso', 'Order: show the refund'],
+  ['Sposta pagamenti e magazzino in cartelle proprie', 'Move payments and stock into their own folders'],
 ];
 
 </script>
@@ -602,19 +612,32 @@ window.__demoEn = [
   }
   const progSnap = () => S.prog ? { progress: { ...S.prog, title: tr(S.prog.title), phase: tr(S.prog.phase), summary: tr(S.prog.summary), ...(S.prog.actions ? { actions: S.prog.actions.map(a => ({ ...a, label: tr(a.label) })) } : {}) } } : {};
   function dirtyCounts() { const n = (...k) => S.files.filter(f => k.includes(f.st)).length; return { modified: n('M', 'R'), added: n('A'), deleted: n('D', '!'), conflicted: n('C'), unversioned: n('?') }; }
+  function azSnap() {   // solo con l'integrazione attiva o la procedura aperta, come AzureStore
+    const a = S.az; if (!a.on && !a.wiz) return {};
+    const linked = azLinked(S.vm.commitMsg), cur = linked[0] && linked[0].state, b = a.branch;
+    return { azure: { ready: a.on, busy: false, error: '', linked, suggest: a.sug,
+      states: linked.length ? ['Resolved', 'Closed'].filter(n => n !== cur).map(name => ({ name, via: name === 'Closed' && cur === 'Active' ? ['Resolved'] : [], ok: true, note: '' })) : [],
+      targetState: a.target, linkRev: a.linkRev, comment: a.comment,
+      ...(a.wiz ? { wizard: { ...a.wiz, enabled: a.on } } : {}),
+      ...(a.on ? { branch: { path: '/' + S.branch, role: b.role, item: azItems().find(w => w.id === b.id) || null, closed: false, pending: b.role !== 'none' } } : {}),
+      ...(a.pick ? { pick: { busy: false, mine: azItems(), error: '' } } : {}) } };
+  }
+  const incSnap = () => S.vm.inc && S.incoming ? { incoming: { branch: S.branch, count: S.incoming.length, more: 0,
+    items: S.incoming.slice().reverse().map(e => ({ rev: e.rev, author: e.author, date: e.date.toISOString(), message: e.msg, files: e.paths.map(p => ({ action: p.a, path: p.p })), moreFiles: 0 })),
+    ai: { state: S.vm.inc.state, text: S.vm.inc.state === 'done' ? INCOMING_AI() : '', usage: '' } } } : {};
   function snapshotChanges() {
     const v = S.vm;
     const sections = SECS.map(([id, title]) => { const items = secItems(id); return { id, title: tr(title), count: items.length, expanded: !v.collapsed['sec:' + id], rows: rowsOf(id, items) }; });
     const msg = v.statusMsg || '';
     return {
       workingCopy: { path: v.wcPath || '', showInput: !!v.showInput, branch: v.branch || '', rev: S.wcRev || 0, svnVersion: '1.14.3', ...(S.wcRev ? { head: S.headRev, revState: S.headRev > S.wcRev ? 'behind' : 'current' } : {}) },
-      commit: { text: v.commitMsg || '', aiStatus: tr(v.aiMsg || ''), aiLevel: aiLevel(v), aiSeq: v.aiSeq || 0, busy: !!v.aiBusy, lang: String(v.lang || S.settings.defaultlanguage || 'auto').toLowerCase(),
+      commit: { text: v.commitMsg || '', aiStatus: tr(v.aiMsg || ''), aiLevel: aiLevel(v), aiSeq: v.aiSeq || 0, ...(v.textSeq ? { textSeq: v.textSeq } : {}), busy: !!v.aiBusy, lang: String(v.lang || S.settings.defaultlanguage || 'auto').toLowerCase(),
         trace: (v.trace || []).map(t => ({ name: t.name, state: t.state, detail: t.detail || '' })), download: v.dl ? { pct: v.dl.pct, label: v.dl.label } : null,
         count: commitSet().files.length, all: commitSet().all, aiProviderLabel: S.settings.aiprovider === 'auto' ? tr('Auto') : S.settings.aiprovider, recent: (S.recentMsgs || []).slice() },
       view: v.view, theme: { mode: theme.mode, kind: kindOf() }, sections, status: { msg: tr(msg), err: !!v.err || /^Errore/.test(msg), seq: v.statusSeq || 0, ...(/E155004/.test(msg) ? { action: { label: tr('Esegui Cleanup'), cmd: 'cleanup' } } : {}) }, prereq: prereq(), loading: !!v.loading, wizard: wizardSnap(), revPicker: rpSnap(), switchPicker: swSnap(),
       ...(S.pendMerge ? { merge: { text: pendText().applied, conflicts: S.files.filter(f => f.st === 'C').length, pending: pendSnap() } } : {}),
       ...(!S.pendMerge && v.mergeBanner && commitSet().files.length ? { merge: { text: tr(v.mergeBanner.text), conflicts: S.files.filter(f => f.st === 'C').length } } : {}),
-      ...progSnap(),
+      ...progSnap(), ...azSnap(), ...incSnap(),
       ...(v.warn ? (() => { const c = dirtyCounts(); return { switchWarn: { target: v.warn.name, counts: c, total: c.modified + c.added + c.deleted + c.conflicted + c.unversioned } }; })() : {}),
       ...(v.cwarn ? { commitWarn: v.cwarn } : {}),
       ...(v.bt ? { branchTag: { kind: v.bt.kind, from: S.branch, rev: S.wcRev, dirty: S.files.some(f => f.st !== 'N'), branches: 'branches', tags: 'tags', error: tr(v.bt.error), busy: !!v.bt.busy } } : {}),
@@ -645,7 +668,7 @@ window.__demoEn = [
   }
   // "Includi revisioni unite": sotto la 2a revisione compaiono due revisioni di un ramo entrate per merge (una e' un merge inverso)
   function logRows(l) {
-    const rows = l.entries.filter(logMatch).map(e => ({ rev: e.rev, author: e.author, date: e.date.toISOString(), msg: e.msg, paths: e.paths.map(p => ({ a: p.a, p: p.p })) }));
+    const rows = l.entries.filter(logMatch).map(e => ({ rev: e.rev, author: e.author, date: e.date.toISOString(), msg: e.msg, paths: e.paths.map(p => ({ a: p.a, p: p.p })), ...(azLinked(e.msg).length ? { wi: azLinked(e.msg) } : {}) }));
     if (l.includeMerged && rows.length > 2) {
       const m = rows[1], mk = (n, au, msg, a, p, rv) => ({ rev: m.rev - n, author: au, date: new Date(Date.parse(m.date) - n * 3600e3).toISOString(), msg, paths: [{ a, p: '/branches/feature-x/' + p }], depth: 1, ...(rv ? { reverse: true } : {}) });
       rows.splice(2, 0, mk(40, 'lbianchi', 'feature-x: validazione del carrello', 'M', 'Web/Controllers/CartController.cs'), mk(41, 'mrossi', 'feature-x: annulla il tentativo di cache', 'M', 'Core/Services/InventoryService.cs', true));
@@ -657,7 +680,7 @@ window.__demoEn = [
     if (l.merge) {
       const m = l.merge, d = r => { const x = new Date(); x.setDate(x.getDate() - r.days); x.setHours(10, 30, 0, 0); return x.toISOString(); };
       return { path: l.path || '', msg: tr(m.error || m.msg || ''), err: !!m.error, loading: !!(m.loading || m.busy), canMore: false, sel: null,
-        entries: mgEligible(m.name).slice().reverse().map(r => ({ rev: r.rev, author: r.author, date: d(r), msg: r.msg, paths: r.files.map(([k, p]) => ({ a: k === 'U' || k === 'C' ? 'M' : k, p: '/' + m.name + '/' + fwd(p) })) })), diff: '',
+        entries: mgEligible(m.name).slice().reverse().map(r => ({ rev: r.rev, author: r.author, date: d(r), msg: r.msg, paths: r.files.map(([k, p]) => ({ a: mgAct(k), p: '/' + m.name + '/' + fwd(p) })) })), diff: '',
         filter: l.filter || { author: '', text: '', path: '', from: '', to: '' }, files: null, merge: mergeSnap(m), ...progSnap() };
     }
     return { path: l.path || '', msg: tr(l.msg || ''), err: /^Errore/.test(l.msg || ''), loading: /^Caricamento/.test(l.msg || ''), canMore: !!l.canMore, sel: l.sel == null ? null : l.sel,
@@ -721,11 +744,11 @@ window.__demoEn = [
   }
   const C = {
     refresh: () => { S.vm.statusAuto = true; return vmRefresh(undefined, true); },
-    update: () => vmUpdate(),
-    // Anteprima di SVN Update: e' dietro un'opzione spenta di default, la demo non la mostra (comandi presenti per il contratto).
-    incomingUpdate: () => vmUpdate(),
-    incomingSummarize: () => render(),
-    incomingCancel: () => render(),
+    update: () => S.scn === 'guide' ? incOpen() : vmUpdate(),
+    // Anteprima di SVN Update (opzione spenta di default nell'estensione): la mostra lo scenario dei visitatori.
+    incomingUpdate: () => { S.vm.inc = null; return vmUpdate(); },
+    incomingSummarize: () => incSummarize(),
+    incomingCancel: () => { S.vm.inc = null; render(); },
     incomingFixAuth: () => render(),
     incomingFixModels: () => render(),
     updateToRevision: () => vmUpdateRev(),
@@ -740,7 +763,7 @@ window.__demoEn = [
     revealInExplorer: (a) => { setStatus('Esplora file: ' + a.key.slice(a.key.indexOf(':') + 1) + ' (demo).'); render(); },
     applyPatch: () => { setStatus('Patch applicata: 0 file toccati (demo: nessun file scelto).'); render(); },
     shelve: async a => {   // la patch non si scrive: lo shelve tiene una copia dei file e, senza "keep", li toglie dalla working copy
-      const row = a.keys || a.key ? getRow(a.keys || a.key) : null, fs = (row ? row.entries : S.files).filter(f => f.st !== 'N' && !f.dir);
+      const row = a.keys || a.key ? getRow(a.keys || a.key) : null, fs = (row ? row.entries.map(x => fileBy(x.path)) : S.files).filter(f => f && f.st !== 'N' && !f.dir);   // le righe del pannello sono copie: servono i file veri
       if (!fs.length) { setStatus('Nessuna modifica da mettere da parte.'); return render(); }
       setStatus('Shelve in corso...'); render(); await svn(`diff --targets (${fs.length} elementi) > .svn-assist/shelves/…patch`, 500);
       const name = a.name.trim() || 'Modifiche del ' + new Date().toLocaleString();
@@ -818,8 +841,23 @@ Il file .patch viene cancellato e non si recupera.`)) return;
     commitWarnAdd: () => vmCommitWarn('add'),
     commitWarnNo: () => vmCommitWarn('no'),
     commitWarnCancel: () => vmCommitWarn('cancel'),
-    ...Object.fromEntries(['azWizardOpen', 'azWizardClose', 'azCheck', 'azOption', 'azLink', 'azUnlink', 'azState', 'azSuggestClose', 'mergePickFolder', 'mergeAllFolders', 'azLinkRev', 'azComment', 'logCancelLine', 'logLineFull', 'azBoxSuggest', 'azOpen', 'azOpenPatPage', 'azSignIn', 'azRun', 'azDiscover', 'azBranchOpen', 'azBranchClose', 'azBranchSet', 'azMergeClose', 'azMergeCloseNo'].map(n => [n, () => { setStatus('Azure DevOps: non disponibile nella demo.'); render(); }])),
-    useRecentMessage: a => { const m = (S.recentMsgs || [])[+a.i]; if (m != null) { S.vm.commitMsg = m; render(); } },
+    ...Object.fromEntries(['mergePickFolder', 'mergeAllFolders', 'logCancelLine', 'logLineFull', 'azOpen', 'azOpenPatPage', 'azSignIn', 'azRun', 'azMergeClose', 'azMergeCloseNo'].map(n => [n, () => { setStatus('Azure DevOps: non disponibile nella demo.'); render(); }])),
+    azWizardOpen: () => { S.az.wiz = { org: AZ_ORG, project: 'Shop', hasPat: false, busy: false, checks: [], canEnable: false, linkOnCommit: true, comment: false, auth: 'cli', clientId: '', tenant: '', feedback: '', orgs: [AZ_ORG], projects: ['Shop'], who: 'andre@acme.example' }; render(); },
+    azWizardClose: () => { S.az.wiz = null; render(); },
+    azCheck: a => azCheck(a),
+    azDiscover: a => { if (S.az.wiz) { S.az.wiz.auth = a.auth; S.az.wiz.org = a.org; render(); } },
+    azOption: a => { if (a.key === 'azEnabled') S.az.on = !!a.on; render(); },
+    azBoxSuggest: a => { const q = String(a.query || '').trim().replace(/^#/, '').toLowerCase(); S.az.sug = azItems().filter(w => !q || String(w.id).startsWith(q) || w.title.toLowerCase().includes(q)); render(); },
+    azSuggestClose: () => { S.az.sug = []; render(); },
+    azLink: a => { const w = azItems().find(x => x.id === +a.id), have = azLinked(a.text); S.az.sug = []; if (!w) setStatus(L(`Work item ${a.id} non trovato nel progetto.`, `Work item ${a.id} not found in the project.`)); else S.vm.commitMsg = azWith(String(a.text || '').replace(/(^|\s)#\d*$/, '$1'), have.some(x => x.id === w.id) ? have : have.concat(w)); S.vm.textSeq = (S.vm.textSeq || 0) + 1; render(); },
+    azUnlink: a => { const w = azItems().find(x => x.id === +a.id); if (w) S.vm.commitMsg = azStrip(a.text, w); S.vm.textSeq = (S.vm.textSeq || 0) + 1; render(); },
+    azState: a => { S.az.target = String(a.state || ''); render(); },
+    azLinkRev: a => { S.az.linkRev = !!a.on; render(); },
+    azComment: a => { S.az.comment = !!a.on; render(); },
+    azBranchOpen: () => { S.az.pick = true; render(); },
+    azBranchClose: () => { S.az.pick = false; render(); },
+    azBranchSet: a => { S.az.branch = { role: a.role, id: +a.id || 0 }; S.az.pick = false; render(); },
+    useRecentMessage: a => { const m = (S.recentMsgs || [])[+a.i]; if (m != null) { S.vm.commitMsg = m; S.vm.textSeq = (S.vm.textSeq || 0) + 1; render(); } },
     setCommitText: a => { S.vm.commitMsg = String(a.text || ''); },   // niente render: e' la UI a tenere il testo
     genAi: () => vmAi('gen'),
     improveAi: a => vmAi('improve', a && a.style),
@@ -1307,7 +1345,8 @@ function seedLog() {
 
 function fillerLog() {
   const au = ['lbianchi', 'mrossi', 'andre', 'gverdi'], msgs = ['Aggiorna la documentazione', 'Corregge un refuso nei messaggi', 'Piccolo refactoring dei servizi', 'Aggiunge test per il carrello', 'Aggiorna le dipendenze', 'Migliora i log di errore', 'Sistemazione degli stili della pagina ordini'], out = [];
-  for (let r = 117; r >= 50; r--) { const d = new Date(); d.setDate(d.getDate() - (16 + (117 - r))); d.setHours(9 + (r % 8), (r * 7) % 60, 0, 0); out.push({ rev: r, author: au[r % 4], date: d, msg: msgs[r % msgs.length], paths: [{ a: 'M', p: '/trunk/docs/CHANGELOG.md' }], diff: mkDiff('docs\\CHANGELOG.md', '- voce ' + (r - 1), '- voce ' + (r - 1) + '\n- voce ' + r, r - 1, r) }); }
+  for (let r = 117; r >= 50; r--) { if (r === 112 || r === 114 || r === 116) continue;   // revisioni del ramo feature-payments
+    const d = new Date(); d.setDate(d.getDate() - (16 + (117 - r))); d.setHours(9 + (r % 8), (r * 7) % 60, 0, 0); out.push({ rev: r, author: au[r % 4], date: d, msg: msgs[r % msgs.length], paths: [{ a: 'M', p: '/trunk/docs/CHANGELOG.md' }], diff: mkDiff('docs\\CHANGELOG.md', '- voce ' + (r - 1), '- voce ' + (r - 1) + '\n- voce ' + r, r - 1, r) }); }
   return out;
 }
 function freshEnv() {
@@ -1334,6 +1373,7 @@ function freshState(mode) {
     scn: mode === 'guide' ? 'guide' : 0, simStep: 0, cmd: [],
     ui: { menu: null, sub: false, open: [], active: null, statusOpen: false, logOpen: false, buf: {}, selFile: null, panelOpen: false, view: 'dock', seOpen: false, prereq: false, diffs: [] },
     vm: freshVM(), lvm: freshLVM(),
+    az: { on: false, wiz: null, sug: [], pick: false, target: '', linkRev: true, comment: false, st: {}, branch: { role: 'none', id: 0 } },
     watch: { pending: false, last: 0, fire: 0, note: '' },
     f: { svnPromptDone: false, svnPromptChoice: null, wcLoaded: false, aiNone: false, aiPromptShown: false, optionsSaved: false },
     wiz: freshWiz(), toasts: [], pending: {}, prq: { snap: null, feedback: '', init: false, busy: false },
@@ -1410,7 +1450,7 @@ function svnResolve(path, mode = 'working') {
   const f = fileBy(path);
   if (mode === 'working' && /^<<<<<<< /m.test(f.text || '')) throw new Error('Il file contiene ancora i marcatori di conflitto (<<<<<<<, =======, >>>>>>>). Sistemalo a mano e rimuovili, oppure scegli di tenere la versione locale o quella del server.');
   if (mode === 'mine-full') f.text = pickSide(f.text, 1); else if (mode === 'theirs-full') f.text = pickSide(f.text, 2); else if (mode === 'base') f.text = f.base;
-  f.st = f.text === f.base ? 'N' : 'M'; delete f.merged; S.ui.buf[path] = undefined;
+  f.st = f.text === f.base ? 'N' : 'M'; delete f.merged; delete f.tree; S.ui.buf[path] = undefined;
   logCmd(`svn resolve --accept ${mode} "${fwd(path)}"`); logCmd("Resolved conflicted state of '" + fwd(path) + "'");
 }
 function svnIgnore(path) {
@@ -1446,23 +1486,65 @@ function svnCommit(paths, message) {
 
 // ---------- update: modifiche in arrivo da un collega ----------
 function inc(rev, author, msg, paths, diff) { return { rev, author, date: new Date(), msg, paths, diff }; }
+// Guida: tre revisioni dei colleghi in arrivo. L'elenco si vede nell'anteprima di SVN Update, poi svnUpdate le applica. Non toccano i file che stai modificando.
+function guideIncoming() {
+  if (S.incoming) return S.incoming;
+  const at = m => new Date(Date.now() - m * 60000), h = S.headRev, sub = (f, a, b) => f.base.replace(a, b), pre = '/' + S.branch + '/';
+  const iv = fileBy('Core\\Services\\InventoryService.cs'), order = fileBy('Core\\Models\\Order.cs'), ck = fileBy('Web\\Controllers\\CheckoutController.cs');
+  const customer = 'namespace Acme.Shop.Core.Models\n{\n    public class Customer { public string Email { get; set; } }\n}';
+  S.incoming = [
+    { author: 'mrossi', msg: 'InventoryService: la giacenza non puo\' essere negativa', date: at(55), files: [[iv.path, sub(iv, '=> _repo.GetQty(sku);', '=> Math.Max(0, _repo.GetQty(sku));')]] },
+    { author: 'gverdi', msg: 'Aggiunge Customer e CustomerEmail sull\'ordine', date: at(38), files: [['Core\\Models\\Customer.cs', customer], [order.path, sub(order, 'public int Id { get; set; }', 'public int Id { get; set; }\n        public string CustomerEmail { get; set; }')]] },
+    { author: 'lbianchi', msg: 'Checkout: pagina dedicata quando il pagamento non riesce', date: at(12), files: [[ck.path, sub(ck, 'View("Error")', 'View("PaymentFailed")')]] },
+  ].map((e, i) => ({ ...e, rev: h + 1 + i, paths: e.files.map(([p]) => ({ a: fileBy(p) ? 'M' : 'A', p: pre + fwd(p) })) }));
+  S.headRev = h + S.incoming.length; S.env.colleague = true;
+  return S.incoming;
+}
+const INCOMING_AI = () => L('• mrossi: la quantità disponibile in magazzino non può più risultare negativa.\n• gverdi: ogni ordine ha ora l\'email del cliente (nuova classe Customer).\n• lbianchi: se il pagamento non riesce si apre una pagina dedicata, al posto dell\'errore generico.',
+  '• mrossi: the stock quantity can no longer be negative.\n• gverdi: every order now has the customer\'s email (new Customer class).\n• lbianchi: when a payment fails, a dedicated page opens instead of the generic error.');
+function incOpen() { guideIncoming(); S.vm.inc = { state: 'idle' }; render(); }
+async function incSummarize() { const i = S.vm.inc; if (!i) return; i.state = 'loading'; render(); await sleep(1500); if (S.vm.inc === i) { i.state = 'done'; render(); } }
+
+// Azure DevOps simulato: organizzazione, progetto e due work item di esempio
+const AZ_ORG = 'https://dev.azure.com/acme';
+const azItems = () => [['User Story', 482, L('Coupon sconto nel carrello', 'Discount coupons in the cart')], ['Bug', 517, L('Il totale ignora la scadenza del coupon', 'The total ignores the coupon expiry date')]]
+  .map(([type, id, title]) => ({ id, type, title, state: S.az.st[id] || 'Active', url: `${AZ_ORG}/Shop/_workitems/edit/${id}` }));
+const azHead = w => `${w.type} ${w.id} - ${w.title}\n${w.url}`;
+const azLinked = text => S.az.on ? azItems().filter(w => String(text).includes('/_workitems/edit/' + w.id)) : [];
+const azStrip = (text, w) => String(text).split('\n').filter((l, i, a) => !l.includes(w.url) && !(a[i + 1] || '').includes(w.url)).join('\n').replace(/^\n+/, '');
+const azWith = (text, list) => { const body = list.reduce(azStrip, String(text || '')); return list.length ? list.map(azHead).join('\n') + '\n\n' + body : body; };   // intestazioni in cima, come WorkItemText
+function azCommitted(list) {   // dopo il commit: link alla revisione e, se scelto, nuovo stato
+  if (!list.length || !(S.az.linkRev || S.az.comment || S.az.target)) return '';
+  if (S.az.target) S.az.st[list[0].id] = S.az.target;
+  S.az.target = '';
+  return ' ' + L('Azure DevOps aggiornato: ', 'Azure DevOps updated: ') + list.map(w => '#' + w.id).join(', ') + '.';
+}
+async function azCheck(a) {
+  const z = S.az.wiz; if (!z || z.busy) return;
+  Object.assign(z, { org: a.org, project: a.project, auth: a.auth, busy: true, canEnable: false });
+  const rows = [['org', L('Organizzazione e accesso', 'Organization and sign-in'), AZ_ORG], ['project', L('Progetto', 'Project'), 'Shop'], ['read', L('Lettura work item', 'Read work items'), L('2 work item aperti assegnati a te', '2 open work items assigned to you')], ['write', L('Scrittura work item', 'Write work items'), L('verificata su #482, senza modificarlo', 'checked on #482, without changing it')]];
+  z.checks = rows.map(([id, label]) => ({ id, label, ok: null, detail: '' })); render();
+  for (const [i, r] of rows.entries()) { await sleep(450); if (S.az.wiz !== z) return; Object.assign(z.checks[i], { ok: true, detail: r[2] }); render(); }
+  z.busy = false; z.canEnable = true; render();
+}
+
 function svnUpdate() {
-  const out = []; const r = S.mode === 'guide' && S.headRev > S.wcRev ? S.headRev : S.headRev + 1;   // guida: la revisione del collega e' gia' annunciata in basso
+  const out = []; const r = S.headRev + 1;
   const iv = fileBy('Core\\Services\\InventoryService.cs');
   const cart = fileBy('Web\\Controllers\\CartController.cs');
   const order = fileBy('Core\\Models\\Order.cs');
   const ck = fileBy('Web\\Controllers\\CheckoutController.cs');
   const k = S.scn;
-  if (k === 'guide') {   // tu e un collega avete cambiato la stessa riga
-    const mine = '            return View("Cart", order);', theirs = '            return View(order ?? new Order());', nt = cart.base.replace('            return View(order);', theirs);
-    const diff = mkDiff(cart.path, cart.base, nt, r - 1, r);
-    cart.base = nt; S.headRev = r; S.env.colleague = false; S.scn = -1;
-    S.log.unshift(inc(r, 'lbianchi', 'Carrello: gestisce ordine nullo', [{ a: 'M', p: '/' + S.branch + '/Web/Controllers/CartController.cs' }], diff));
-    if (cart.st === 'M' && cart.text.includes(mine)) {
-      cart.merged = cart.text.replace(mine, '            return View("Cart", order ?? new Order());');
-      cart.text = cart.text.replace(mine, '<<<<<<< .mine\n' + mine + '\n=======\n' + theirs + '\n>>>>>>> .r' + r);
-      cart.st = 'C'; cart.cfl = { kind: 'update', old: r - 1, neu: r }; out.push('C    Web/Controllers/CartController.cs');
-    } else { if (cart.st === 'N') cart.text = nt; out.push('U    Web/Controllers/CartController.cs'); }
+  if (k === 'guide') {   // le tre revisioni dell'anteprima
+    for (const e of guideIncoming()) {
+      const diffs = [];
+      for (const [p, text] of e.files) {
+        let f = fileBy(p); out.push((f ? 'U    ' : 'A    ') + fwd(p)); diffs.push(mkDiff(p, f ? f.base : null, text, e.rev - 1, e.rev));
+        if (!f) S.files.push(F(p, 'N', text, text)); else { if (f.st === 'N') f.text = text; f.base = text; }
+      }
+      S.log.unshift({ rev: e.rev, author: e.author, date: e.date, msg: e.msg, paths: e.paths, diff: diffs.join('\n') });
+    }
+    S.env.colleague = false; S.scn = 2;
   } else if (k === 0) {
     const nt = iv.base.replace('public int Available(string sku) => _repo.GetQty(sku);', 'public int Available(string sku) => Math.Max(0, _repo.GetQty(sku));');
     const diff = mkDiff(iv.path, iv.base, nt, r - 1, r);
@@ -1610,8 +1692,8 @@ async function downloadCopilot(setDl) {
 function langOf(l) { l = (l || 'auto').toLowerCase(); return l === 'english' || (l === 'auto' && __mockBridge.getLang() === 'en') ? 'en' : 'it'; }
 const VERB = { it: { A: 'Aggiunge', M: 'Aggiorna', D: 'Rimuove', R: 'Riscrive', C: 'Risolve il conflitto in' }, en: { A: 'Add', M: 'Update', D: 'Remove', R: 'Rewrite', C: 'Resolve conflict in' } };
 function changedForAi() {
-  const sel = new Set(S.vm.files.filter(x => x.sel).map(x => x.path));
-  const fs = S.files.filter(f => ['A', 'M', 'D', 'R', 'C'].includes(f.st) && !f.dir && sel.has(f.path));
+  const sel = new Set(S.vm.files.filter(x => x.sel).map(x => x.path));   // nessun file scelto = tutte le modifiche, come Commit All
+  const fs = S.files.filter(f => ['A', 'M', 'D', 'R', 'C'].includes(f.st) && !f.dir && (!sel.size || sel.has(f.path)));
   const pr = { A: 0, R: 1, M: 2, C: 3, D: 4 };
   return fs.sort((a, b) => pr[a.st] - pr[b.st]);
 }
@@ -1694,7 +1776,7 @@ async function aiCore(kind, ui, style) {
 const vmAiUi = () => ({
   wizard: true, noProv: 'Nessun provider AI disponibile (Copilot, Claude o token GitHub).', noDraft: 'Scrivi prima una bozza del messaggio da migliorare.', noDiff: 'Nessun diff disponibile.',
   generating: 'Generazione in corso...', improving: 'Miglioramento in corso...', generated: 'Messaggio generato con AI.', improved: 'Messaggio migliorato.', err: 'Errore AI: ',
-  status: t => { S.vm.aiMsg = t; S.vm.aiSeq = (S.vm.aiSeq || 0) + 1; render(); }, busy: b => { S.vm.aiBusy = b; render(); }, draft: () => S.vm.commitMsg, set: t => { S.vm.commitMsg = t; },
+  status: t => { S.vm.aiMsg = t; S.vm.aiSeq = (S.vm.aiSeq || 0) + 1; render(); }, busy: b => { S.vm.aiBusy = b; render(); }, draft: () => S.vm.commitMsg, set: t => { S.vm.commitMsg = azWith(t, azLinked(S.vm.commitMsg)); S.vm.textSeq = (S.vm.textSeq || 0) + 1; },
   lang: () => S.vm.lang || S.settings.defaultlanguage, trace: t => { S.vm.trace = t.map(x => ({ ...x })); render(); }, dl: d => { S.vm.dl = d; render(); },
 });
 
@@ -1777,12 +1859,12 @@ async function vmCommit(ask = true, addNew = false) {
     const paths = [...new Set(entries.map(e => e.path).concat(whole))];
     const first = vm.commitMsg.trim().split('\n')[0];
     await svn(`commit --depth empty -m "${first}" --targets (${paths.length} elementi)`, 900);
-    const rev = svnCommit(paths, vm.commitMsg.trim());
+    const rev = svnCommit(paths, vm.commitMsg.trim()), azDone = azCommitted(azLinked(vm.commitMsg));
     S.mixed = true;   // come svn: i file committati sono a una revisione piu' recente della radice (revisioni miste)
     S.recentMsgs = [vm.commitMsg.trim()].concat(S.recentMsgs.filter(x => x !== vm.commitMsg.trim())).slice(0, 25);   // tendina "Recenti": al massimo 25, senza doppioni
-    vm.commitMsg = ''; vm.aiMsg = ''; vm.trace = [];
+    vm.commitMsg = ''; vm.textSeq = (vm.textSeq || 0) + 1; vm.aiMsg = ''; vm.trace = [];
     toast(`Creata la revisione r${rev} (visibile in Log / History)`);
-    await vmRefresh(`Commit completato: revisione ${rev} (${sel.length} elementi).`, true);
+    await vmRefresh(TR(`Commit completato: revisione ${rev} (${sel.length} elementi).`) + azDone, true);
   } catch (e) { await vmRefresh(`Errore commit: ${e.message}`); }
 }
 function updMsg() { const n = S.files.filter(f => f.st === 'C').length; return `Aggiornato alla revisione ${S.headRev}` + (n ? `: ${n} file in conflitto.` : '.'); }
@@ -1828,11 +1910,11 @@ async function rpOk(a) {
 const SW_ITEMS = (() => {
   let seed = 7; const rnd = n => (seed = (seed * 48271) % 2147483647) % n;
   const people = ['mrossi', 'lbianchi', 'gverdi', 'sneri', 'fconti'], topics = ['checkout', 'coupon', 'carrello', 'spedizioni', 'fatture', 'report', 'login', 'catalogo', 'resi', 'newsletter', 'ricerca', 'pagamenti', 'magazzino', 'api', 'ui'], kinds = ['feature', 'bugfix', 'hotfix', 'spike'];
-  const br = [['branches/feature-coupon', 'branch', 131, 'gverdi', 2], ['branches/release-2.1', 'branch', 125, 'mrossi', 8]], seen = new Set(br.map(b => b[0]));
-  while (br.length < 224) { const n = `branches/${kinds[rnd(kinds.length)]}-${topics[rnd(topics.length)]}-${1 + rnd(99)}`; if (!seen.has(n)) { seen.add(n); br.push([n, 'branch', 20 + rnd(110), people[rnd(people.length)], 1 + rnd(400)]); } }
+  const br = [['branches/feature-coupon', 'branch', 131, 'gverdi', 2], ['branches/feature-payments', 'branch', 116, 'mrossi', 17], ['branches/release-2.1', 'branch', 123, 'mrossi', 8]], seen = new Set(br.map(b => b[0]));
+  while (br.length < 224) { const n = `branches/${kinds[rnd(kinds.length)]}-${topics[rnd(topics.length)]}-${1 + rnd(99)}`; if (!seen.has(n)) { seen.add(n); br.push([n, 'branch', 20 + rnd(104), people[rnd(people.length)], 1 + rnd(400)]); } }
   const tags = []; for (let v = 1; v <= 3; v++) for (let m = 0; m < 8; m++) tags.push([`tags/v${v}.${m}`, 'tag', 10 + v * 8 + m, 'mrossi', 40 + v * 60 + m * 5]);
   const byName = (a, b) => a[0].localeCompare(b[0], 'en', { numeric: true });
-  return [['trunk', 'trunk', 134, 'mrossi', 0], ...br.sort(byName), ...tags.sort(byName)];
+  return [['trunk', 'trunk', 124, 'lbianchi', 1], ...br.sort(byName), ...tags.sort(byName)];
 })();
 // SVN Update / Merge / Switch che lasciano conflitti: nessun dialogo, si porta solo in primo piano Changes (sezione Conflitti).
 async function offerResolve(n) {
@@ -2010,7 +2092,7 @@ async function progRun(op, title, phase, lines) {
     await sleep(60);
     const p = S.prog, k = progKind(l);
     if (k !== 'i') p.processed++;
-    if (k === 'C') { p.conflicts++; p.conflictPaths.push(l.replace(/^\S+\s+/, '')); }
+    if (k === 'C') { p.conflicts++; p.conflictPaths.push(l.trim().replace(/^\S+\s+/, '')); }
     p.lines.push({ k, t: l }); if (p.lines.length > 300) { p.lines.shift(); p.omitted++; }
     render();
     if (p.cancelling) return progCancelled(p);
@@ -2044,7 +2126,19 @@ function vmWarn(act) {
   render();
 }
 // SVN Merge: revisioni finte per sorgente (come mergeinfo + log); U aggiorna, A aggiunge, D elimina, C va in conflitto. Il merge parte solo da una working copy pulita.
+// 'T' = conflitto ad albero: il ramo ha spostato il file, trunk intanto lo ha modificato. Terzo elemento: testo del file aggiunto, o come nasce il conflitto.
+function cartMerge(f) {
+  const m = /^ *return View\((?:"Cart", )?order\);$/m.exec(f.text), mine = m ? m[0] : f.text.split('\n').pop(), theirs = '            return View(order ?? new Order());';
+  f.merged = f.text.replace(mine, () => '            return View("Cart", order ?? new Order());');
+  f.text = f.text.replace(mine, () => `<<<<<<< .working\n${mine}\n=======\n${theirs}\n>>>>>>> .merge-right.r116`);
+}
+const mgAct = k => k === 'U' || k === 'C' ? 'M' : k === 'T' ? 'D' : k;
 const MG = {
+  'branches/feature-payments': [
+    { rev: 112, author: 'gverdi', days: 21, msg: 'Pagamenti: aggiunge i rimborsi', files: [['A', 'Core\\Payments\\RefundService.cs', 'namespace Acme.Shop.Core.Payments\n{\n    public class RefundService { }\n}']] },
+    { rev: 114, author: 'gverdi', days: 19, msg: 'Ordine: mostra il rimborso', files: [['U', 'Core\\Models\\Order.cs']] },
+    { rev: 116, author: 'mrossi', days: 17, msg: 'Sposta pagamenti e magazzino in cartelle proprie', files: [['A', 'Core\\Payments\\PaymentGateway.cs', T.payBase], ['A', 'Core\\Stock\\InventoryService.cs', T.invBase], ['T', 'Core\\Services\\PaymentGateway.cs'], ['T', 'Core\\Services\\InventoryService.cs'], ['C', 'Web\\Controllers\\CartController.cs', cartMerge]] },
+  ],
   'branches/feature-coupon': [
     { rev: 126, author: 'lbianchi', days: 6, msg: 'Coupon: modello e regole di scadenza', files: [['U', 'Core\\Models\\Order.cs'], ['A', 'Core\\Models\\CouponRule.cs']] },
     { rev: 128, author: 'mrossi', days: 5, msg: 'OrderService applica il coupon al totale', files: [['U', 'Core\\Services\\OrderService.cs']] },
@@ -2066,10 +2160,10 @@ const mgCommitText = (name, revs) => (__mockBridge.getLang() === 'en' ? `Merged 
 function mgResult(m, mode, revs) {
   const fl = new Map();
   for (const r of MG[m.name] || []) if (revs.includes(r.rev)) for (const [k, p] of r.files) fl.set(p, k);
-  const items = [...fl].map(([p, k]) => ({ a: k === 'U' ? 'M' : k, p: fwd(p) })), n = k => items.filter(i => i.a === k).length;
+  const items = [...fl].map(([p, k]) => ({ a: k === 'U' ? 'M' : k === 'T' ? 'C' : k, p: fwd(p) })), n = k => items.filter(i => i.a === k).length;
   const res = { mode, revs: mgLabel(m, revs), counts: { updated: n('M'), added: n('A'), deleted: n('D'), merged: 0, conflicted: n('C') }, items, skipped: 0 };
   if (mode === 'preview') {   // anteprima per revisione: i file di ogni revisione (svn log -v) e i conflitti del dry-run complessivo
-    res.byRev = revs.map(rv => { const e = (MG[m.name] || []).find(x => x.rev === rv); const files = (e ? e.files : []).map(([k, p]) => ({ a: k === 'U' || k === 'C' ? 'M' : k, p: fwd(p), ...(k === 'C' ? { c: true } : {}) }));
+    res.byRev = revs.map(rv => { const e = (MG[m.name] || []).find(x => x.rev === rv); const files = (e ? e.files : []).map(([k, p]) => ({ a: mgAct(k), p: fwd(p), ...(k === 'C' || k === 'T' ? { c: true } : {}) }));
       return { rev: rv, author: e ? e.author : '', msg: e ? String(e.msg).split('\n')[0] : '', files, more: 0, conflicts: files.filter(f => f.c).length }; });
   }
   return res;
@@ -2078,7 +2172,7 @@ function mgResult(m, mode, revs) {
 function mgFilesSnap(m) {
   const revs = m.focus ? [m.focus] : m.sel.slice().sort((a, b) => a - b); if (!revs.length) return null;
   const map = new Map();
-  for (const r of MG[m.name] || []) if (revs.includes(r.rev)) for (const [k, p] of r.files) { const a = k === 'U' || k === 'C' ? 'M' : k, c = map.get(p); map.set(p, c ? { a: c.a === 'A' ? 'A' : a, n: c.n + 1 } : { a, n: 1 }); }
+  for (const r of MG[m.name] || []) if (revs.includes(r.rev)) for (const [k, p] of r.files) { const a = mgAct(k), c = map.get(p); map.set(p, c ? { a: c.a === 'A' ? 'A' : a, n: c.n + 1 } : { a, n: 1 }); }
   const items = [...map].map(([p, v]) => ({ a: v.a, p: fwd(p), ...(v.n > 1 ? { n: v.n } : {}) })).sort((x, y) => x.p.localeCompare(y.p));
   return { subject: m.focus ? 'r' + m.focus : revs.length <= 6 ? revs.map(r => 'r' + r).join(', ') : `r${revs[0]}-r${revs[revs.length - 1]} (selezione di ${revs.length} revisioni)`, focus: !!m.focus, loading: false, error: '', items, files: items.length, more: 0 };
 }
@@ -2134,20 +2228,21 @@ async function mgRun(all) {
       S.mgPre = dirty.map(f => ({ path: f.path, st: f.st, text: f.text }));
     }
     const pick = all ? [] : m.sel.slice(); let revs = all ? mgEligible(m.name).map(r => r.rev).sort((a, b) => a - b) : pick.sort((a, b) => a - b);
-    const allRevs = revs, cIdx = revs.findIndex(rv => (MG[m.name] || []).some(r => r.rev === rv && r.files.some(([k]) => k === 'C')));
+    const allRevs = revs, cIdx = revs.findIndex(rv => (MG[m.name] || []).some(r => r.rev === rv && r.files.some(([k]) => k === 'C' || k === 'T')));
     if (!S.mgKeepGoing && cIdx >= 0 && cIdx < revs.length - 1) revs = revs.slice(0, cIdx + 1);   // un conflitto a meta': si ferma DOPO la revisione in conflitto, le successive restano da unire
     const probe = { name: m.name, sel: pick }, label = mgLabel(probe, allRevs);
     await svn(`merge --accept postpone ${all ? '' : '-c ' + revs.join(',') + ' '}^/${m.name}`, 300);
     const mlines = [`--- Merging r${revs[0]} through r${revs[revs.length - 1]} into '.':`];
-    for (const r of MG[m.name]) if (revs.includes(r.rev)) for (const [k, p] of r.files) mlines.push((k === 'C' ? 'C    ' : k === 'A' ? 'A    ' : k === 'D' ? 'D    ' : 'U    ') + fwd(p));
+    for (const r of MG[m.name]) if (revs.includes(r.rev)) for (const [k, p] of r.files) mlines.push((k === 'T' ? '   C ' : k === 'C' ? 'C    ' : k === 'A' ? 'A    ' : k === 'D' ? 'D    ' : 'U    ') + fwd(p));
     mlines.push("--- Recording mergeinfo for merge of r" + revs[0] + " into '.':", ' U   .');
     await progRun('merge', 'Merge da ' + m.name, 'Merge in corso...', mlines);
     const res = mgResult(probe, 'merge', revs); m.result = res;
-    for (const r of MG[m.name]) if (revs.includes(r.rev)) for (const [k, p] of r.files) {
+    for (const r of MG[m.name]) if (revs.includes(r.rev)) for (const [k, p, x] of r.files) {
       let f = fileBy(p);
-      if (k === 'A') { if (!f) S.files.push(F(p, 'A', null, `// ${base(p)}: aggiunto dal merge di ${m.name}\n`)); else f.st = 'A'; }
+      if (k === 'A') { if (!f) S.files.push(F(p, 'A', null, x || `// ${base(p)}: aggiunto dal merge di ${m.name}\n`)); else f.st = 'A'; }
+      else if (f && k === 'T') { f.st = 'C'; f.tree = true; }
       else if (f && k === 'D') { f.st = 'D'; f.text = null; }
-      else if (f && k === 'C') { f.st = 'C'; f.text = T.checkoutConf; f.merged = T.checkoutMerged; f.cfl = { kind: 'merge', old: Math.min(...revs) - 1, neu: r.rev }; }
+      else if (f && k === 'C') { f.st = 'C'; if (x) x(f); else { f.text = T.checkoutConf; f.merged = T.checkoutMerged; } S.ui.buf[f.path] = undefined; f.cfl = { kind: 'merge', old: Math.min(...revs) - 1, neu: r.rev }; }
       else if (f && f.st !== 'C') { f.st = 'M'; f.text = (f.base || '') + `\n// unito da ${m.name}`; }
     }
     (S.mgDone = S.mgDone || []).push({ name: m.name, revs });
@@ -2367,6 +2462,34 @@ function renderSE() {
   el.innerHTML = `<div class="node" data-sectx="solution|" style="padding-left:6px"><span class="ic">&#9662;</span><b>${L('Soluzione', 'Solution')} '${esc(S.solution.name)}'</b></div>` + draw(tree, 1, '');
   $('#seNote').textContent = '';
 }
+// Comandi "SVN" del tasto destro nell'editor: chi ha cambiato la riga del cursore (in fondo alla riga) e annulla le righe scelte
+const edLine = (text, pos) => text.slice(0, pos).split('\n').length - 1;
+function edBlame(f, line) {
+  const l = (lines(f.text)[line] || '').trim();
+  if (!lines(f.base).some(x => x.trim() === l)) return L(`Riga ${line + 1}: modifica locale non committata`, `Line ${line + 1}: local change, not committed`);
+  const e = S.log.find(x => x.paths.some(p => p.p.endsWith('/' + fwd(f.path))) && x.diff.split('\n').some(d => d[0] === '+' && d.slice(1).trim() === l)) || S.log.find(x => x.rev === 118);
+  return `r${e.rev} · ${e.author} · ${e.date.toLocaleDateString(L('it', 'en'))} · ${S.branch} · ${TR(e.msg)}`;
+}
+async function edRevert() {
+  const f = fileBy(S.ui.active), ta = $('#edtext'); if (!f || !ta || f.base == null) return;
+  const from = edLine(ta.value, ta.selectionStart), to = edLine(ta.value, Math.max(ta.selectionStart, ta.selectionEnd - 1)), out = [];
+  let n = 0, block = [], hit = false, done = 0;
+  const flush = () => { block.forEach(o => { if (o.t === (hit ? '-' : '+')) out.push(o.s); }); if (hit) done++; block = []; hit = false; };
+  for (const o of lcsOps(lines(f.base), lines(ta.value))) {
+    if (o.t === ' ') { flush(); out.push(o.s); n++; continue; }
+    block.push(o); if (n >= from && n <= to) hit = true; if (o.t === '+') n++;
+  }
+  flush();
+  if (!done) return toast(L('Nessuna modifica nelle righe scelte.', 'No changes in the selected lines.'));
+  S.ui.blame = null; saveText(f, out.join('\n')); toast(L('Righe tornate com\'erano nell\'ultima versione SVN.', 'Those lines are back to the last SVN version.'));
+}
+function saveText(f, text) { f.text = text; S.ui.buf[f.path] = undefined; if (f.st === 'M' || f.st === 'N') f.st = f.text === f.base ? 'N' : 'M'; return vmRefresh(undefined, true); }
+function drawBlame(f) {
+  const b = S.ui.blame, ta = $('#edtext'), old = $('#blame'); if (old) old.remove();
+  if (!b || !ta || b.path !== f.path) return;
+  const w = document.createElement('canvas').getContext('2d'); w.font = getComputedStyle(ta).font;
+  ta.parentNode.insertAdjacentHTML('beforeend', `<div id="blame" style="top:${8 + b.line * 18 - ta.scrollTop}px;left:${Math.min(ta.offsetLeft + 26 + w.measureText(lines(f.text)[b.line]).width - ta.scrollLeft, ta.offsetLeft + ta.clientWidth * .55)}px">${esc(edBlame(f, b.line))}</div>`);
+}
 function renderDoc() {
   const open = S.ui.open.filter(p => { const f = fileBy(p); return f && f.text !== null; });
   S.ui.open = open;
@@ -2392,6 +2515,7 @@ function renderDoc() {
   const n = txt.split('\n').length;
   text.innerHTML = `<div class="editor"><div class="gutter" id="gut">${Array.from({ length: n }, (_, i) => i + 1).join('\n')}</div><textarea id="edtext" spellcheck="false" aria-label="Editor ${esc(f.path)}">${esc(txt)}</textarea></div>
    <div class="ed-bar"><button class="btn sm" data-act="saveFile" data-arg="${esc(f.path)}">${L('Salva', 'Save')} (Ctrl+S)</button><span>${esc(f.path)} · ${L('stato SVN', 'SVN status')}: <b style="color:var(--st-${f.st === '?' ? 'U' : f.st === '!' ? 'X' : f.st === 'N' ? 'U' : f.st})">${f.st === 'N' ? L('invariato', 'unchanged') : esc(TR(STNAME[f.st]))}</b></span></div>`;
+  drawBlame(f);
 }
 function traceHTML(v) {
   let h = '';
@@ -2965,6 +3089,8 @@ const ACT = {
   prereqToggle: () => { S.ui.prereq = !S.ui.prereq; if (S.ui.prereq) prqRefresh(); render(); }, prereqOpen: () => prereqOpen(), prqRecheck: () => prqRecheck(), prqRun: a => prqRun(a),
   activate: a => { S.ui.active = a; render(); },
   mergeAccept: () => mrgClose(true),
+  edRevert: () => { closeCtx(); return edRevert(); },
+  edBlame: () => { closeCtx(); const ta = $('#edtext'), f = fileBy(S.ui.active); if (ta && f) { S.ui.blame = { path: f.path, line: edLine(ta.value, ta.selectionStart) }; drawBlame(f); } },
   closeTab: a => { if (a === MRG) return mrgClose(false); S.ui.open = S.ui.open.filter(x => x !== a); S.ui.diffs = S.ui.diffs.filter(d => d.id !== a); if (a === '__log') S.ui.logOpen = false; if (S.ui.active === a) S.ui.active = S.ui.open[0] || (S.ui.diffs[0] && S.ui.diffs[0].id) || (S.ui.logOpen ? '__log' : null); render(); },
   vsTheme: (a, el) => { __mockBridge.theme.vs = el.value; render(); },
   saveFile: a => saveFile(a),
@@ -2990,11 +3116,12 @@ document.addEventListener('input', e => {
   const el = e.target;
   if (el.id === 'mrgText') { S.ui.merge.text = el.value; S.ui.merge.typed = true; return mrgState(); }
   if (el.dataset && el.dataset.mrg) { const m = S.ui.merge, [i, k] = el.dataset.mrg.split('|'); m.parts[i][k] = el.checked; m.typed = false; m.text = mrgText(m); m.n++; return render(); }
-  if (el.id === 'edtext') { const f = S.ui.active; S.ui.buf[f] = el.value; const g = $('#gut'); if (g) g.textContent = Array.from({ length: el.value.split('\n').length }, (_, i) => i + 1).join('\n'); return; }
+  if (el.id === 'edtext') { S.ui.blame = null; if ($('#blame')) $('#blame').remove(); const f = S.ui.active; S.ui.buf[f] = el.value; const g = $('#gut'); if (g) g.textContent = Array.from({ length: el.value.split('\n').length }, (_, i) => i + 1).join('\n'); return; }
   const m = el.dataset && el.dataset.model; if (!m) return;
   const [o, k] = m.split('.'); S[o][k] = el.type === 'number' ? (+el.value || 0) : el.value;
 });
 document.addEventListener('contextmenu', e => {
+  if (e.target.id === 'edtext') { e.preventDefault(); return ctxMenu(e.clientX, e.clientY, [{ label: L('Taglia', 'Cut'), act: 'sectx', off: true }, { label: L('Copia', 'Copy'), act: 'sectx', off: true }, '-', { label: 'SVN: Revert Selected Changes', act: 'edRevert' }, { label: 'SVN: Who Changed This Line', act: 'edBlame' }]); }
   const se = e.target.closest('[data-sectx]');
   if (se) { e.preventDefault(); const t = se.dataset.sectx; return ctxMenu(e.clientX, e.clientY, [...(t.startsWith('file|') ? [{ label: L('Apri', 'Open'), act: 'openFile', arg: t.slice(5) }, '-'] : []), { label: L('Taglia', 'Cut'), act: 'sectx', off: true }, { label: L('Elimina', 'Delete'), act: 'sectx', off: true }, '-', { label: 'SVN  ▸', act: 'seSub', arg: t }]); }
 });
@@ -3027,8 +3154,8 @@ startMode('free');
 <script>
 'use strict';
 /* Presentazione guidata: si guarda come un video. Un cursore finto usa la vera interfaccia dell'estensione mentre una didascalia spiega cosa succede.
-   Non cambia mai lo stato da sola: preme i pulsanti veri (unica eccezione, il collega che committa). Usa le funzioni di demo.js. */
-const GUIDE = { run: 0, on: false, paused: false };
+   Preme i pulsanti veri (unica eccezione, i colleghi che committano). E' divisa in capitoli: ognuno riparte da capo, quindi si guardano in ordine o uno solo. Usa le funzioni di demo.js. */
+const GUIDE = { run: 0, on: false, paused: false, ch: 0 };
 const STOP = {};
 const G_FILES = { order: 'Core/Services/OrderService.cs', coupon: 'Core/Models/Coupon.cs', cart: 'Web/Controllers/CartController.cs' };
 const panelDoc = () => { const f = $('#dock iframe'); return f && f.contentDocument; };
@@ -3061,14 +3188,16 @@ setInterval(() => {
 
 function gBar(text, frac, end) {
   const b = $('#guide'); b.hidden = false;
-  if (!b.firstChild || b.dataset.end !== String(!!end)) {
-    b.dataset.end = !!end;
-    b.innerHTML = `<div class="bar"></div><p class="say" aria-live="polite"></p><div class="ctl">${end
-      ? `<button class="btn primary" data-act="guideExit">${L('Prova tu', 'Try it yourself')}</button><button class="btn" data-act="guide">${L('Rivedi', 'Watch again')}</button><a class="btn" href="https://github.com/PignaBoyz/SVNAssist/releases/latest" target="_blank" rel="noopener">${L('Scarica gratis', 'Download for free')}</a>`
-      : `<button class="btn" data-act="guidePause"></button><button class="btn" data-act="guide">${L('Da capo', 'Restart')}</button><button class="btn" data-act="guideExit">${L('Esci e prova tu', 'Exit and try it')}</button>`}</div>`;
+  const key = end ? 'end' : 'c' + GUIDE.ch;
+  if (!b.firstChild || b.dataset.key !== key) {
+    b.dataset.key = key;
+    b.innerHTML = `<div class="bar"></div>${gChapters(end ? -1 : GUIDE.ch)}<p class="say" aria-live="polite"></p><div class="ctl">${end
+      ? `<button class="btn primary" data-act="guideExit">${L('Prova tu', 'Try it yourself')}</button><button class="btn" data-act="guide" data-arg="0">${L('Rivedi', 'Watch again')}</button><a class="btn" href="https://github.com/PignaBoyz/SVNAssist/releases/latest" target="_blank" rel="noopener">${L('Scarica gratis', 'Download for free')}</a>`
+      : `<button class="btn" data-act="guidePause"></button><button class="btn" data-act="guide" data-arg="${GUIDE.ch}">${L('Rivedi capitolo', 'Replay chapter')}</button><button class="btn" data-act="guideExit">${L('Esci e prova tu', 'Exit and try it')}</button>`}</div>`;
   }
   b.querySelector('.say').textContent = text; b.querySelector('.bar').style.width = Math.round(frac * 100) + '%'; gPauseLabel();
 }
+const gChapters = cur => `<nav class="ch" aria-label="${L('Capitoli', 'Chapters')}">${CHAPTERS.map((c, i) => `<button class="btn" data-act="guide" data-arg="${i}" aria-current="${i === cur}">${i + 1}. ${L(c.it, c.en)}</button>`).join('')}</nav>`;
 function gPauseLabel() { const p = $('#guide [data-act="guidePause"]'); if (p) p.textContent = GUIDE.paused ? L('▶ Riprendi', '▶ Resume') : L('❚❚ Pausa', '❚❚ Pause'); }
 
 // g: strumenti di ogni scena
@@ -3076,15 +3205,29 @@ function guideTools(run) {
   const move = (x, y) => { $('#g-cur').style.transform = `translate(${x}px,${y}px)`; };
   const g = {
     look: async (fn, what) => { const el = await gUntil(fn, run, what); el.scrollIntoView({ block: 'nearest' }); ringOf = fn; },
-    click: async (fn, what, over) => {   // over: dove portare il cursore se il pulsante si vede solo al passaggio del mouse
+    click: async (fn, what, over, fire) => {   // over: dove portare il cursore se il pulsante si vede solo al passaggio del mouse
       const el = await gUntil(() => { const e = fn(); return e && !e.disabled && e; }, run, what), at = over || fn;
       (over ? over() : el).scrollIntoView({ block: 'nearest' });
       if (over) { const row = over(), acts = row.querySelector('.acts'); if (acts) acts.style.display = 'flex'; }
       ringOf = at; const r = rectOf(fn() || el); move(r.x + r.w / 2, r.y + r.h / 2);
       await gWait(1000, run);
       const c = $('#g-cur'); c.classList.add('hit'); await gWait(250, run); c.classList.remove('hit');
-      const now = fn(); if (!now) throw new Error('Guida: sparito ' + what); now.click(); await gWait(350, run);
+      const now = fn(); if (!now) throw new Error('Guida: sparito ' + what); if (fire) fire(now); else now.click(); await gWait(350, run);
     },
+    rclick: (fn, what, line) => g.click(fn, what, null, el => {   // tasto destro; line: riga dell'editor
+      const r = el.getBoundingClientRect(), W = el.ownerDocument.defaultView;
+      el.dispatchEvent(new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + Math.min(r.width / 2, 160), clientY: line == null ? r.top + r.height / 2 : r.top + 8 + (line + 1) * 18 - el.scrollTop }));
+    }),
+    menu: async (open, item, what) => {   // apre un menu e sceglie una voce; se il menu si chiude (pausa, finestra che perde il focus) lo riapre
+      for (let t = 0; ; t++) { await open(); try { return await g.click(item, what); } catch (e) { if (e === STOP || t > 3) throw e; } }
+    },
+    more: text => g.menu(() => g.click(inPanel('[data-menu="more"]'), 'menu ⋯'), menuItem(text), text),
+    write: async (fn, text) => {   // scrive in una casella, una lettera alla volta
+      for (const c of text) { const el = fn(); el.value += c; el.dispatchEvent(new Event('input', { bubbles: true })); await gWait(80, run); }
+    },
+    choose: async (fn, v) => { await g.look(fn, 'elenco'); await gWait(700, run); const el = fn(); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); await gWait(500, run); },
+    ok: () => g.click(() => $('#overlay .modal .btn.primary'), 'conferma'),
+    prog: async (where = inPanel) => { await gUntil(() => S.prog && !S.prog.running, run, 'fine operazione'); await gWait(900, run); await g.click(where('[data-cmd="progressClose"]'), 'chiusura avanzamento'); },
     type: async (fn, after, add) => {   // scrive una lettera alla volta, come una persona
       for (let k = 0; k < add.length; k++) {
         const ta = fn(), at = ta.value.indexOf(after) + after.length + k;
@@ -3098,33 +3241,92 @@ function guideTools(run) {
   return g;
 }
 
-const SCENES = [
-  { it: 'Questo è Visual Studio. Il pannello evidenziato è SVNAssist: elenca i file che hai modificato oggi.', en: 'This is Visual Studio. The highlighted panel is SVNAssist: it lists the files you changed today.',
-    go: async g => { g.view('dock'); await g.look(() => $('#dock'), 'pannello'); } },
-  { it: 'Questo pulsante, o un doppio click sul file, mostra cosa è cambiato: in rosso com\'era, in verde com\'è adesso.', en: 'This button, or a double-click on the file, shows what changed: the old version in red, the new one in green.',
-    go: async g => { const f = G_FILES.order; await g.click(rowBtn('changes', f, 'showDiff'), 'differenze', rowOf('changes', f)); await g.until(() => mainDoc() && S.ui.active === '__diff:' + f.replace(/\//g, '\\'), 'diff'); await g.look(() => $('#docBody'), 'diff'); } },
-  { it: 'Con il + scegli i file pronti da consegnare. Gli altri restano sul tuo computer.', en: 'Press + on the files that are ready to hand in. The others stay on your computer.',
-    go: async g => { g.view('dock'); for (const f of [G_FILES.order, G_FILES.coupon]) { await g.click(rowBtn('changes', f, 'stage'), 'più', rowOf('changes', f)); await g.until(rowOf('staged', f), 'file scelto'); } } },
-  { it: 'Ogni consegna ha un messaggio per i colleghi. Può scriverlo l\'AI leggendo le modifiche, oppure lo scrivi tu.', en: 'Every delivery has a message for your colleagues. AI can write it by reading your changes, or you write it yourself.',
-    go: async g => { await g.click(inPanel('[data-cmd="genAi"]'), 'Genera con AI'); await g.until(() => S.vm.commitMsg && !S.vm.aiBusy, 'messaggio'); await g.look(inPanel('#msg'), 'messaggio'); } },
-  { it: 'Commit manda i file scelti sul server. Da adesso li può avere tutta la squadra.', en: 'Commit sends the chosen files to the server. From now on the whole team can get them.',
-    go: async g => { const r = S.headRev; await g.click(inPanel('[data-cmd="commit"]'), 'Commit'); await g.until(() => S.headRev > r && !S.vm.loading, 'commit'); await g.look(() => $('#dock'), 'pannello'); } },
-  { it: 'Show Log è la storia del progetto: chi ha cambiato cosa, quando e perché. In cima c\'è il tuo commit.', en: 'Show Log is the history of the project: who changed what, when and why. Your commit is at the top.',
-    go: async g => { await g.click(inPanel('[data-cmd="showLog"]'), 'Show Log'); const row = inMain(`.lr[data-rev="${S.headRev}"]`); await g.until(row, 'riga del log'); await g.click(row, 'riga del log'); } },
-  { it: 'Intanto anche un collega ha fatto un commit: in basso il numero diventa arancione. SVN Update porta da te le sue modifiche.', en: 'Meanwhile a colleague committed too: the number at the bottom turns orange. SVN Update brings those changes to you.',
-    go: async g => { g.view('dock'); S.env.colleague = true; S.headRev = S.wcRev + 1; render(); await g.look(inPanel('.rev'), 'revisione'); await g.wait(3500); await g.click(inPanel('[data-cmd="update"]'), 'SVN Update'); await g.until(() => S.files.some(f => f.st === 'C') && S.prog && !S.prog.running, 'conflitto'); await g.wait(900); await g.click(inPanel('[data-cmd="progressClose"]'), 'chiusura avanzamento'); } },
-  { it: 'Avete cambiato la stessa riga tutti e due. In SVN si chiama conflitto: SVNAssist ti mostra quale file sistemare.', en: 'You both changed the same line. SVN calls this a conflict: SVNAssist shows you which file to fix.',
-    go: async g => { await g.look(inPanel('.cfl'), 'conflitto'); } },
-  { it: 'L\'editor di merge si apre al centro: sopra le due versioni, sotto il risultato. Scegli la tua riga e aggiungi la parte del collega.', en: 'The merge editor opens in the middle: the two versions on top, the result below. Pick your line and add your colleague\'s part.',
-    go: async g => {
-      await g.click(inPanel('[data-cmd="conflictOp"][data-args*="edit"]'), 'editor di merge'); await g.look(() => $('.mrg-top'), 'due versioni'); await g.wait(3500);
-      await g.click(() => $('#mrg .mine [data-mrg]'), 'la tua versione'); await g.look(() => $('#mrg .res'), 'risultato'); await g.wait(800);
-      await g.type(() => $('#mrgText'), 'View("Cart", order', ' ?? new Order()');
-    } },
-  { it: 'Accetti il merge e segni il file come risolto: il conflitto è chiuso.', en: 'You accept the merge and mark the file as resolved: the conflict is closed.',
-    go: async g => {
-      await g.click(() => $('#mrgOk'), 'accetta'); await g.click(inPanel('[data-cmd="conflictOp"][data-args*="resolved"]'), 'risolto'); await g.until(() => !S.files.some(f => f.st === 'C') && !S.vm.loading, 'conflitto risolto'); await g.look(() => $('#dock'), 'pannello');
-    } },
+const menuItem = text => () => { const d = panelDoc(); return d && [...d.querySelectorAll('.menu button')].find(b => b.textContent.includes(text)); };
+const openOrder = () => $('#seTree [data-act="openFile"][data-arg$="OrderService.cs"]');
+const select = (from, to) => { const ta = $('#edtext'), a = ta.value.indexOf(from), z = to ? ta.value.indexOf(to, a) + to.length : a; ta.focus(); ta.setSelectionRange(a, z); return edLine(ta.value, a); };
+const noConflicts = kind => () => !S.files.some(f => f.st === 'C' && (kind === 'all' || !f.tree)) && !S.vm.loading;
+
+const CHAPTERS = [
+  { it: 'Le basi', en: 'The basics', scenes: [
+    { it: 'Questo è Visual Studio. Il pannello evidenziato è SVNAssist: elenca i file che hai modificato oggi.', en: 'This is Visual Studio. The highlighted panel is SVNAssist: it lists the files you changed today.',
+      go: async g => { g.view('dock'); await g.look(() => $('#dock'), 'pannello'); } },
+    { it: 'Questo pulsante, o un doppio click sul file, mostra cosa è cambiato: in rosso com\'era, in verde com\'è adesso.', en: 'This button, or a double-click on the file, shows what changed: the old version in red, the new one in green.',
+      go: async g => { const f = G_FILES.order; await g.click(rowBtn('changes', f, 'showDiff'), 'differenze', rowOf('changes', f)); await g.until(() => mainDoc() && S.ui.active === '__diff:' + f.replace(/\//g, '\\'), 'diff'); await g.look(() => $('#docBody'), 'diff'); } },
+    { it: 'Con il + scegli i file pronti da consegnare. Gli altri restano sul tuo computer.', en: 'Press + on the files that are ready to hand in. The others stay on your computer.',
+      go: async g => { g.view('dock'); for (const f of [G_FILES.order, G_FILES.coupon]) { await g.click(rowBtn('changes', f, 'stage'), 'più', rowOf('changes', f)); await g.until(rowOf('staged', f), 'file scelto'); } } },
+    { it: 'Ogni consegna ha un messaggio per i colleghi. Può scriverlo l\'AI leggendo le modifiche, oppure lo scrivi tu.', en: 'Every delivery has a message for your colleagues. AI can write it by reading your changes, or you write it yourself.',
+      go: async g => { await g.click(inPanel('[data-cmd="genAi"]'), 'Genera con AI'); await g.until(() => S.vm.commitMsg && !S.vm.aiBusy, 'messaggio'); await g.look(inPanel('#msg'), 'messaggio'); } },
+    { it: 'Commit manda i file scelti sul server. Da adesso li può avere tutta la squadra.', en: 'Commit sends the chosen files to the server. From now on the whole team can get them.',
+      go: async g => { const r = S.headRev; await g.click(inPanel('[data-cmd="commit"]'), 'Commit'); await g.until(() => S.headRev > r && !S.vm.loading, 'commit'); await g.look(() => $('#dock'), 'pannello'); } },
+    { it: 'Show Log è la storia del progetto: chi ha cambiato cosa, quando e perché. In cima c\'è il tuo commit.', en: 'Show Log is the history of the project: who changed what, when and why. Your commit is at the top.',
+      go: async g => { await g.click(inPanel('[data-cmd="showLog"]'), 'Show Log'); const row = inMain(`.lr[data-rev="${S.headRev}"]`); await g.until(row, 'riga del log'); await g.click(row, 'riga del log'); } },
+  ] },
+  { it: 'Update e AI', en: 'Update and AI', scenes: [
+    { it: 'Intanto i colleghi hanno mandato tre modifiche: il numero in basso diventa arancione.', en: 'Meanwhile your colleagues sent three changes: the number at the bottom turns orange.',
+      go: async g => { g.view('dock'); guideIncoming(); render(); await g.look(inPanel('.rev'), 'revisione'); } },
+    { it: 'SVN Update può mostrarti prima cosa sta per entrare: chi, quando, perché e quali file. È un\'opzione da accendere in Tools > Options.', en: 'SVN Update can first show you what is about to come in: who, when, why and which files. It is an option to turn on in Tools > Options.',
+      go: async g => { await g.click(inPanel('[data-cmd="update"]'), 'SVN Update'); await g.look(inPanel('.inc-list'), 'revisioni in arrivo'); } },
+    { it: 'Tre revisioni da leggere? L\'AI te le riassume in parole semplici, solo quando lo chiedi tu.', en: 'Three revisions to read? AI sums them up in plain words, only when you ask.',
+      go: async g => { await g.click(inPanel('[data-cmd="incomingSummarize"]'), 'riassunto'); await g.until(inPanel('.inc-sum'), 'testo del riassunto'); await g.look(inPanel('.inc-ai'), 'riassunto'); await g.wait(5000); } },
+    { it: 'Aggiorna ora, e il lavoro dei colleghi è anche sul tuo computer. Le tue modifiche restano al loro posto.', en: 'Update now, and your colleagues\' work is on your computer too. Your own changes stay where they are.',
+      go: async g => { await g.click(inPanel('[data-cmd="incomingUpdate"]'), 'Aggiorna ora'); await g.prog(); await g.look(() => $('#dock'), 'pannello'); } },
+  ] },
+  { it: 'Merge e conflitti', en: 'Merge and conflicts', scenes: [
+    { it: 'Un ramo è una linea di lavoro separata. Con SVN Merge ne riporti le modifiche nel tuo: scegli il ramo da unire.', en: 'A branch is a separate line of work. SVN Merge brings its changes into yours: choose the branch to merge.',
+      go: async g => { g.view('dock'); await g.more('SVN Merge'); await g.until(inPanel('.sw-row'), 'elenco dei rami'); await g.write(inPanel('#sw-q'), 'payments'); await g.click(inPanel('.sw-row[data-sw="branches/feature-payments"]'), 'ramo'); await g.click(inPanel('[data-sw-ok]'), 'Merge…'); } },
+    { it: 'Ecco le revisioni del ramo che ti mancano. L\'anteprima dice quali file toccano e dove ci saranno conflitti, senza cambiare niente.', en: 'These are the branch revisions you do not have yet. The preview tells which files they touch and where conflicts will be, without changing anything.',
+      go: async g => { await g.until(inMain('.lr[data-rev="116"]'), 'revisioni da unire'); await g.click(inMain('[data-cmd="mergePreview"]'), 'Anteprima'); await g.look(inMain('.mres'), 'anteprima'); } },
+    { it: 'Hai modifiche non ancora consegnate? SVNAssist ti avvisa e ne salva una copia prima di unire.', en: 'Do you have changes you have not committed? SVNAssist warns you and saves a copy before merging.',
+      go: async g => { await g.click(inMain('[data-cmd="mergeAll"]'), 'Merge tutto'); await g.look(() => $('#overlay .modal'), 'avviso'); await g.wait(3500); await g.ok(); await g.prog(inMain); } },
+    { it: 'Il merge lascia due tipi di conflitto: uno nel testo di un file, e due "ad albero", cioè su file spostati o cancellati.', en: 'The merge leaves two kinds of conflict: one in the text of a file, and two "tree" conflicts, about files that were moved or deleted.',
+      go: async g => { g.view('dock'); await g.click(inPanel('[data-cfl-tree]'), 'elenco ad albero'); await g.look(inPanel('.cfl'), 'conflitti'); } },
+    { it: 'Conflitto di testo: l\'editor di merge si apre al centro. Sopra le due versioni, sotto il risultato. Scegli la tua riga e aggiungi la parte del ramo.', en: 'Text conflict: the merge editor opens in the middle. The two versions on top, the result below. Pick your line and add the part from the branch.',
+      go: async g => {
+        await g.click(inPanel('[data-cmd="conflictOp"][data-args*="edit"]'), 'editor di merge'); await g.look(() => $('.mrg-top'), 'due versioni'); await g.wait(3500);
+        await g.click(() => $('#mrg .mine [data-mrg]'), 'la tua versione'); await g.look(() => $('#mrg .res'), 'risultato'); await g.wait(800);
+        await g.type(() => $('#mrgText'), 'View("Cart", order', ' ?? new Order()');
+      } },
+    { it: 'Accetti il merge e segni il file come risolto.', en: 'You accept the merge and mark the file as resolved.',
+      go: async g => { await g.click(() => $('#mrgOk'), 'accetta'); await g.click(inPanel('.cfl li:not(.cf-g) [data-cmd="conflictOp"][data-args*="resolved"]'), 'risolto'); await g.until(noConflicts('text'), 'conflitto di testo risolto'); } },
+    { it: 'Conflitti ad albero: il ramo ha spostato due file che nel frattempo erano cambiati qui. Non c\'è testo da scegliere: controlli i file, poi li segni risolti insieme.', en: 'Tree conflicts: the branch moved two files that had meanwhile changed here. There is no text to choose: check the files, then mark them resolved together.',
+      go: async g => { await g.look(inPanel('.cf-sub'), 'conflitti ad albero'); await g.wait(5000); await g.click(inPanel('[data-cmd="resolveTreeConflicts"]'), 'Segna tutti come risolti'); await g.wait(2000); await g.ok(); await g.until(noConflicts('all'), 'conflitti ad albero risolti'); } },
+    { it: 'Tutto risolto: controlli e fai commit. Se cambi idea, Annulla merge riporta tutto com\'era prima.', en: 'All resolved: review and commit. If you change your mind, Undo merge puts everything back as it was.',
+      go: async g => { await g.look(inPanel('#mrg .mb'), 'avviso del merge'); } },
+  ] },
+  { it: 'Azure DevOps', en: 'Azure DevOps', scenes: [
+    { it: 'La tua squadra tiene attività e bug in Azure DevOps? Puoi collegarlo dal menu ⋯. È facoltativo e all\'inizio è spento.', en: 'Does your team keep tasks and bugs in Azure DevOps? You can connect it from the ⋯ menu. It is optional and off at first.',
+      go: async g => { g.view('dock'); await g.more('Azure DevOps'); await g.look(inPanel('.az-wiz'), 'procedura'); } },
+    { it: 'Scegli organizzazione, progetto e accesso. Verifica controlla che tutto funzioni, poi attivi l\'integrazione.', en: 'Choose organization, project and sign-in. Check makes sure everything works, then you turn the integration on.',
+      go: async g => { await g.click(inPanel('[data-az-check]'), 'Verifica'); await g.until(() => S.az.wiz && S.az.wiz.canEnable, 'verifica'); await g.look(inPanel('.az-checks'), 'controlli'); await g.wait(1500); await g.click(inPanel('.wiz-f [data-cmd="azOption"]'), 'Attiva'); await g.click(inPanel('.wiz-f [data-cmd="azWizardClose"]'), 'Fatto'); } },
+    { it: 'Ora sotto il messaggio cerchi l\'attività a cui stai lavorando: titolo e link entrano nel messaggio.', en: 'Now you search for the task you are working on below the message: its title and link go into the message.',
+      go: async g => { await g.look(inPanel('#az-id'), 'casella'); await g.write(inPanel('#az-id'), 'coupon'); await g.click(inPanel('[data-az-pick="482"]'), 'work item'); await g.until(inPanel('.az-chip'), 'collegamento'); await g.look(inPanel('.commit'), 'messaggio'); } },
+    { it: 'Scegli anche come deve diventare dopo il commit, per esempio Resolved. L\'AI può scrivere il resto del messaggio.', en: 'You also choose what it becomes after the commit, for example Resolved. AI can write the rest of the message.',
+      go: async g => { await g.choose(inPanel('#az-state'), 'Resolved'); await g.click(inPanel('[data-cmd="genAi"]'), 'Genera con AI'); await g.until(() => S.vm.commitMsg.split('\n').length > 3 && !S.vm.aiBusy, 'messaggio'); await g.look(inPanel('.commit'), 'messaggio'); } },
+    { it: 'Commit All prende tutte le modifiche. Se trova file nuovi, ti chiede se aggiungerli.', en: 'Commit All takes every change. If it finds new files, it asks whether to add them.',
+      go: async g => { const r = S.headRev; await g.click(inPanel('[data-cmd="commit"]'), 'Commit All'); await g.wait(1500); await g.click(inPanel('[data-cmd="commitWarnNo"]'), 'solo i versionati'); await g.until(() => S.headRev > r && !S.vm.loading, 'commit'); } },
+    { it: 'L\'attività ora è Resolved e ha il link al commit. La ritrovi anche nella storia.', en: 'The task is now Resolved and linked to the commit. You find it in the history too.',
+      go: async g => { await g.click(inPanel('[data-cmd="showLog"]'), 'Show Log'); await g.look(inMain('.wi-b'), 'work item nel log'); } },
+  ] },
+  { it: 'Dentro il codice', en: 'In your code', scenes: [
+    { it: 'Chi ha scritto questa riga? Tasto destro nel codice, "Who Changed This Line".', en: 'Who wrote this line? Right-click in the code, "Who Changed This Line".',
+      go: async g => { S.ui.view = 'doc'; S.ui.seOpen = true; render(); await g.click(openOrder, 'file'); await g.until(() => $('#edtext'), 'editor'); const n = select('_inventory = inventory;'); await g.menu(() => g.rclick(() => $('#edtext'), 'riga', n), () => $('#ctxhost [data-act="edBlame"]'), 'Who Changed'); await g.look(() => $('#blame'), 'autore'); } },
+    { it: 'Hai cambiato idea su poche righe? Selezionale: "Revert Selected Changes" riporta indietro solo quelle.', en: 'Changed your mind about a few lines? Select them: "Revert Selected Changes" takes back only those.',
+      go: async g => { let n = 0; const pick = () => { n = select('public decimal CalculateTotal', '\n        }'); }; pick(); await g.wait(1200); await g.menu(() => { pick(); return g.rclick(() => $('#edtext'), 'righe', n); }, () => $('#ctxhost [data-act="edRevert"]'), 'Revert Selected'); await g.wait(1500); } },
+    { it: 'Anche in Esplora soluzioni: tasto destro su un file, una cartella o un progetto, poi SVN.', en: 'In Solution Explorer too: right-click a file, a folder or a project, then SVN.',
+      go: async g => { S.ui.view = 'doc'; S.ui.seOpen = true; render(); await g.menu(async () => { await g.rclick(openOrder, 'file'); await g.click(() => $('#ctxhost [data-act="seSub"]'), 'SVN'); }, () => $('#ctxhost [data-act="seOp"][data-arg="log"]'), 'Show Log'); S.ui.seOpen = false; render(); await g.until(inMain('.lr'), 'log'); await g.look(() => $('#docBody'), 'log'); } },
+  ] },
+  { it: 'Rami e altri strumenti', en: 'Branches and more', scenes: [
+    { it: 'Devi interrompere un lavoro a metà? Shelve lo mette da parte e il progetto torna pulito.', en: 'Need to stop halfway through something? Shelve puts your work aside and the project is clean again.',
+      go: async g => { g.view('dock'); await g.menu(() => g.rclick(inPanel('.tr[data-key="section:changes"]'), 'sezione'), menuItem('Shelve'), 'Shelve…'); await g.click(inPanel('[data-sh-ok]'), 'Shelve'); await g.until(() => (S.shelves || []).length && !S.vm.loading, 'shelve'); } },
+    { it: 'Crei un ramo o un tag scrivendo solo il nome, e se vuoi ci passi subito.', en: 'Create a branch or a tag by typing just a name, and move to it right away if you like.',
+      go: async g => { await g.more('SVN Branch/Tag'); await g.until(inPanel('#bt-name'), 'nome'); await g.write(inPanel('#bt-name'), 'feature-gift-card'); await g.click(inPanel('[data-bt-ok]'), 'Crea'); await g.until(() => S.vm.warn, 'avviso'); await g.look(inPanel('.wiz'), 'avviso'); await g.wait(2500); await g.click(inPanel('[data-cmd="switchWarnContinue"]'), 'Continua'); await g.prog(); } },
+    { it: 'Per cambiare ramo premi il suo nome in alto. Con centinaia di rami, basta scrivere due lettere.', en: 'To change branch, press its name at the top. With hundreds of branches, just type a couple of letters.',
+      go: async g => { await g.click(inPanel('button.branch'), 'nome del ramo'); await g.until(inPanel('.sw-row'), 'elenco dei rami'); await g.write(inPanel('#sw-q'), 'trunk'); await g.click(inPanel('.sw-row[data-sw="trunk"]'), 'trunk'); await g.click(inPanel('[data-sw-ok]'), 'Switch'); await g.click(inPanel('[data-cmd="switchWarnContinue"]'), 'Continua'); await g.prog(); } },
+    { it: 'E il lavoro messo da parte? Lo riprendi con Unshelve, esattamente com\'era.', en: 'And the work you put aside? Unshelve brings it back exactly as it was.',
+      go: async g => { await g.click(inPanel('[data-shl-toggle]'), 'Shelved'); await g.click(inPanel('.shl-r [data-cmd="unshelve"]'), 'Unshelve', inPanel('.shl-r')); await g.until(rowOf('changes', G_FILES.cart), 'modifiche riprese'); await g.look(inPanel('#list'), 'elenco'); } },
+    { it: 'Se SVN resta bloccato, Cleanup rimette a posto la cartella. Le azioni che cancellano file sono separate e chiedono conferma.', en: 'If SVN gets stuck, Cleanup repairs the folder. The actions that delete files are kept apart and ask for confirmation.',
+      go: async g => { await g.more('SVN Cleanup'); await g.look(inPanel('.wiz'), 'Cleanup'); await g.wait(4500); await g.click(inPanel('[data-ops-ok]'), 'Cleanup'); await g.prog(); } },
+  ] },
 ];
 
 function guideStop() {
@@ -3132,23 +3334,28 @@ function guideStop() {
   ['#g-ring', '#g-cur', '#g-shield'].forEach(s => { const e = $(s); if (e) e.remove(); });
   const b = $('#guide'); b.hidden = true; b.innerHTML = '';
 }
-async function guideStart() {
+async function guideStart(from = 0) {
   guideStop(); const run = GUIDE.run; GUIDE.on = true;
-  startMode('guide'); openStatus();
+  while (mstack.length) mstack[mstack.length - 1].close('chapter');
   document.body.insertAdjacentHTML('beforeend', '<div id="g-shield"></div><div id="g-ring" style="opacity:0"></div><div id="g-cur" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26"><path d="M3 2l7 19 2.6-7.4L20 11z" fill="#fff" stroke="#000" stroke-width="1.5" stroke-linejoin="round"/></svg></div>');
   $('#g-cur').style.transform = `translate(${innerWidth / 2}px,${innerHeight / 2}px)`;
   $('#g-shield').addEventListener('click', guidePause);
   const g = guideTools(run);
   try {
-    gBar(L(SCENES[0].it, SCENES[0].en), 0);
-    await g.until(rowOf('changes', G_FILES.cart), 'elenco dei file');
-    for (let i = 0; i < SCENES.length; i++) {
-      const text = L(SCENES[i].it, SCENES[i].en), t0 = Date.now();
-      gBar(text, i / SCENES.length); await SCENES[i].go(g);
-      await gWait(Math.max(1500, Math.max(3000, text.split(/\s+/).length * 290) - (Date.now() - t0)), run);
+    for (let c = from; c < CHAPTERS.length; c++) {   // ogni capitolo riparte dallo stesso progetto
+      const scenes = CHAPTERS[c].scenes; GUIDE.ch = c; ringOf = null;
+      const mine = SW_ITEMS.findIndex(x => x[0] === 'branches/feature-gift-card'); if (mine >= 0) SW_ITEMS.splice(mine, 1);   // creato guardando l'ultimo capitolo
+      startMode('guide'); openStatus();
+      gBar(L(scenes[0].it, scenes[0].en), 0);
+      await g.until(() => S.vm.files.length && !S.vm.loading && rowOf('changes', G_FILES.cart)(), 'elenco dei file');
+      for (let i = 0; i < scenes.length; i++) {
+        const text = L(scenes[i].it, scenes[i].en), t0 = Date.now();
+        gBar(text, i / scenes.length); await scenes[i].go(g);
+        await gWait(Math.max(1500, Math.max(3000, text.split(/\s+/).length * 290) - (Date.now() - t0)), run);
+      }
     }
     guideStop(); GUIDE.on = true;
-    gBar(L('Fatto: modifiche consegnate, conflitto risolto, e non sei mai uscito da Visual Studio. Ora prova tu, partendo da qui.', 'Done: changes delivered, conflict solved, and you never left Visual Studio. Now try it yourself, from here.'), 1, true);
+    gBar(L('Hai visto tutto, senza mai uscire da Visual Studio. Ora prova tu, partendo da qui, o rivedi un capitolo.', 'You have seen it all, without ever leaving Visual Studio. Now try it yourself from here, or replay a chapter.'), 1, true);
   } catch (e) {
     if (e === STOP) return;
     console.error(e); guideStop();   // mai bloccare il visitatore: si torna all'uso libero
@@ -3158,16 +3365,16 @@ function guidePause() { if (!$('#g-shield')) return; GUIDE.paused = !GUIDE.pause
 
 const base0 = { reset: ACT.reset, lang: ACT.lang };
 Object.assign(ACT, {
-  guide: () => guideStart(), guidePause, guideExit: () => guideStop(),
+  guide: a => guideStart(+a || 0), guidePause, guideExit: () => guideStop(),
   reset: () => { guideStop(); base0.reset(); },
-  lang: a => { const was = GUIDE.on, ended = was && !$('#g-shield'), hello = mstack.some(m => m.el.querySelector('.hello')); if (hello) mstack[mstack.length - 1].close('lang'); base0.lang(a); if (was && !ended) guideStart(); else if (ended) guideStop(); if (hello) welcome(); },
+  lang: a => { const was = GUIDE.on, ended = was && !$('#g-shield'), hello = mstack.some(m => m.el.querySelector('.hello')); if (hello) mstack[mstack.length - 1].close('lang'); base0.lang(a); if (was && !ended) guideStart(GUIDE.ch); else if (ended) guideStop(); if (hello) welcome(); },
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#g-shield')) { e.stopImmediatePropagation(); guideStop(); } }, true);
 
 async function welcome() {
   const r = await modal({
     title: L('Benvenuto', 'Welcome'), cancel: 'free',
-    body: `<div class="hello"><p>${L('<b>SVN</b> (Subversion) è il sistema con cui molte squadre conservano su un server tutte le versioni dei loro file. <b>SVNAssist</b> lo porta dentro Visual Studio: vedi cosa hai cambiato, lo consegni e ricevi il lavoro degli altri, senza cambiare programma.', '<b>SVN</b> (Subversion) is the system many teams use to keep every version of their files on a server. <b>SVNAssist</b> brings it into Visual Studio: you see what you changed, hand it in and get your colleagues\' work, without switching programs.')}</p><p>${L('La demo mostra una normale giornata di lavoro. Va avanti da sola e dura circa un minuto.', 'The demo shows an ordinary working day. It plays by itself and takes about a minute.')}</p></div>`,
+    body: `<div class="hello"><p>${L('<b>SVN</b> (Subversion) è il sistema con cui molte squadre conservano su un server tutte le versioni dei loro file. <b>SVNAssist</b> lo porta dentro Visual Studio: vedi cosa hai cambiato, lo consegni e ricevi il lavoro degli altri, senza cambiare programma.', '<b>SVN</b> (Subversion) is the system many teams use to keep every version of their files on a server. <b>SVNAssist</b> brings it into Visual Studio: you see what you changed, hand it in and get your colleagues\' work, without switching programs.')}</p><p>${L('La demo va avanti da sola. Guardala tutta o parti dal capitolo che ti interessa:', 'The demo plays by itself. Watch it all, or start from the chapter you care about:')}</p>${gChapters(-1)}</div>`,
     buttons: [{ label: L('▶ Guarda la demo', '▶ Watch the demo'), value: 'guide', primary: true }, { label: L('Provo da solo', 'I\'ll try it myself'), value: 'free' }],
   });
   if (r === 'guide') guideStart();

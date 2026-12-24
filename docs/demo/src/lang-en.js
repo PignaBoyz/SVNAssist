@@ -153,4 +153,8 @@ window.__demoEn = [
   ["fix(iva): corregge l'arrotondamento dell'IVA\n\nL'arrotondamento avveniva per riga invece che sul totale: differenze di un centesimo nelle fatture.", 'fix(vat): fix VAT rounding\n\nRounding was done on each line instead of the total: one-cent differences in invoices.'],
   ['chore(deps): aggiorna le dipendenze', 'chore(deps): update dependencies'], ['docs: aggiorna le istruzioni di installazione', 'docs: update the installation instructions'],
   ["refactor(checkout): estrae la validazione dell'indirizzo\n\nLa logica era duplicata in CheckoutController e CartController.\nOra vive in AddressValidator, con i suoi test.\n\nBREAKING CHANGE: ICheckoutValidator richiede un AddressValidator nel costruttore.", 'refactor(checkout): extract address validation\n\nThe logic was duplicated in CheckoutController and CartController.\nIt now lives in AddressValidator, with its own tests.\n\nBREAKING CHANGE: ICheckoutValidator requires an AddressValidator in the constructor.'],
+  // capitoli: update, merge
+  ['Checkout: pagina dedicata quando il pagamento non riesce', 'Checkout: dedicated page when a payment fails'],
+  ['Pagamenti: aggiunge i rimborsi', 'Payments: add refunds'], ['Ordine: mostra il rimborso', 'Order: show the refund'],
+  ['Sposta pagamenti e magazzino in cartelle proprie', 'Move payments and stock into their own folders'],
 ];

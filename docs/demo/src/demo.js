@@ -399,7 +399,8 @@ function seedLog() {
 
 function fillerLog() {
   const au = ['lbianchi', 'mrossi', 'andre', 'gverdi'], msgs = ['Aggiorna la documentazione', 'Corregge un refuso nei messaggi', 'Piccolo refactoring dei servizi', 'Aggiunge test per il carrello', 'Aggiorna le dipendenze', 'Migliora i log di errore', 'Sistemazione degli stili della pagina ordini'], out = [];
-  for (let r = 117; r >= 50; r--) { const d = new Date(); d.setDate(d.getDate() - (16 + (117 - r))); d.setHours(9 + (r % 8), (r * 7) % 60, 0, 0); out.push({ rev: r, author: au[r % 4], date: d, msg: msgs[r % msgs.length], paths: [{ a: 'M', p: '/trunk/docs/CHANGELOG.md' }], diff: mkDiff('docs\\CHANGELOG.md', '- voce ' + (r - 1), '- voce ' + (r - 1) + '\n- voce ' + r, r - 1, r) }); }
+  for (let r = 117; r >= 50; r--) { if (r === 112 || r === 114 || r === 116) continue;   // revisioni del ramo feature-payments
+    const d = new Date(); d.setDate(d.getDate() - (16 + (117 - r))); d.setHours(9 + (r % 8), (r * 7) % 60, 0, 0); out.push({ rev: r, author: au[r % 4], date: d, msg: msgs[r % msgs.length], paths: [{ a: 'M', p: '/trunk/docs/CHANGELOG.md' }], diff: mkDiff('docs\\CHANGELOG.md', '- voce ' + (r - 1), '- voce ' + (r - 1) + '\n- voce ' + r, r - 1, r) }); }
   return out;
 }
 function freshEnv() {
@@ -426,6 +427,7 @@ function freshState(mode) {
     scn: mode === 'guide' ? 'guide' : 0, simStep: 0, cmd: [],
     ui: { menu: null, sub: false, open: [], active: null, statusOpen: false, logOpen: false, buf: {}, selFile: null, panelOpen: false, view: 'dock', seOpen: false, prereq: false, diffs: [] },
     vm: freshVM(), lvm: freshLVM(),
+    az: { on: false, wiz: null, sug: [], pick: false, target: '', linkRev: true, comment: false, st: {}, branch: { role: 'none', id: 0 } },
     watch: { pending: false, last: 0, fire: 0, note: '' },
     f: { svnPromptDone: false, svnPromptChoice: null, wcLoaded: false, aiNone: false, aiPromptShown: false, optionsSaved: false },
     wiz: freshWiz(), toasts: [], pending: {}, prq: { snap: null, feedback: '', init: false, busy: false },
@@ -502,7 +504,7 @@ function svnResolve(path, mode = 'working') {
   const f = fileBy(path);
   if (mode === 'working' && /^<<<<<<< /m.test(f.text || '')) throw new Error('Il file contiene ancora i marcatori di conflitto (<<<<<<<, =======, >>>>>>>). Sistemalo a mano e rimuovili, oppure scegli di tenere la versione locale o quella del server.');
   if (mode === 'mine-full') f.text = pickSide(f.text, 1); else if (mode === 'theirs-full') f.text = pickSide(f.text, 2); else if (mode === 'base') f.text = f.base;
-  f.st = f.text === f.base ? 'N' : 'M'; delete f.merged; S.ui.buf[path] = undefined;
+  f.st = f.text === f.base ? 'N' : 'M'; delete f.merged; delete f.tree; S.ui.buf[path] = undefined;
   logCmd(`svn resolve --accept ${mode} "${fwd(path)}"`); logCmd("Resolved conflicted state of '" + fwd(path) + "'");
 }
 function svnIgnore(path) {
@@ -538,23 +540,65 @@ function svnCommit(paths, message) {
 
 // ---------- update: modifiche in arrivo da un collega ----------
 function inc(rev, author, msg, paths, diff) { return { rev, author, date: new Date(), msg, paths, diff }; }
+// Guida: tre revisioni dei colleghi in arrivo. L'elenco si vede nell'anteprima di SVN Update, poi svnUpdate le applica. Non toccano i file che stai modificando.
+function guideIncoming() {
+  if (S.incoming) return S.incoming;
+  const at = m => new Date(Date.now() - m * 60000), h = S.headRev, sub = (f, a, b) => f.base.replace(a, b), pre = '/' + S.branch + '/';
+  const iv = fileBy('Core\\Services\\InventoryService.cs'), order = fileBy('Core\\Models\\Order.cs'), ck = fileBy('Web\\Controllers\\CheckoutController.cs');
+  const customer = 'namespace Acme.Shop.Core.Models\n{\n    public class Customer { public string Email { get; set; } }\n}';
+  S.incoming = [
+    { author: 'mrossi', msg: 'InventoryService: la giacenza non puo\' essere negativa', date: at(55), files: [[iv.path, sub(iv, '=> _repo.GetQty(sku);', '=> Math.Max(0, _repo.GetQty(sku));')]] },
+    { author: 'gverdi', msg: 'Aggiunge Customer e CustomerEmail sull\'ordine', date: at(38), files: [['Core\\Models\\Customer.cs', customer], [order.path, sub(order, 'public int Id { get; set; }', 'public int Id { get; set; }\n        public string CustomerEmail { get; set; }')]] },
+    { author: 'lbianchi', msg: 'Checkout: pagina dedicata quando il pagamento non riesce', date: at(12), files: [[ck.path, sub(ck, 'View("Error")', 'View("PaymentFailed")')]] },
+  ].map((e, i) => ({ ...e, rev: h + 1 + i, paths: e.files.map(([p]) => ({ a: fileBy(p) ? 'M' : 'A', p: pre + fwd(p) })) }));
+  S.headRev = h + S.incoming.length; S.env.colleague = true;
+  return S.incoming;
+}
+const INCOMING_AI = () => L('• mrossi: la quantità disponibile in magazzino non può più risultare negativa.\n• gverdi: ogni ordine ha ora l\'email del cliente (nuova classe Customer).\n• lbianchi: se il pagamento non riesce si apre una pagina dedicata, al posto dell\'errore generico.',
+  '• mrossi: the stock quantity can no longer be negative.\n• gverdi: every order now has the customer\'s email (new Customer class).\n• lbianchi: when a payment fails, a dedicated page opens instead of the generic error.');
+function incOpen() { guideIncoming(); S.vm.inc = { state: 'idle' }; render(); }
+async function incSummarize() { const i = S.vm.inc; if (!i) return; i.state = 'loading'; render(); await sleep(1500); if (S.vm.inc === i) { i.state = 'done'; render(); } }
+
+// Azure DevOps simulato: organizzazione, progetto e due work item di esempio
+const AZ_ORG = 'https://dev.azure.com/acme';
+const azItems = () => [['User Story', 482, L('Coupon sconto nel carrello', 'Discount coupons in the cart')], ['Bug', 517, L('Il totale ignora la scadenza del coupon', 'The total ignores the coupon expiry date')]]
+  .map(([type, id, title]) => ({ id, type, title, state: S.az.st[id] || 'Active', url: `${AZ_ORG}/Shop/_workitems/edit/${id}` }));
+const azHead = w => `${w.type} ${w.id} - ${w.title}\n${w.url}`;
+const azLinked = text => S.az.on ? azItems().filter(w => String(text).includes('/_workitems/edit/' + w.id)) : [];
+const azStrip = (text, w) => String(text).split('\n').filter((l, i, a) => !l.includes(w.url) && !(a[i + 1] || '').includes(w.url)).join('\n').replace(/^\n+/, '');
+const azWith = (text, list) => { const body = list.reduce(azStrip, String(text || '')); return list.length ? list.map(azHead).join('\n') + '\n\n' + body : body; };   // intestazioni in cima, come WorkItemText
+function azCommitted(list) {   // dopo il commit: link alla revisione e, se scelto, nuovo stato
+  if (!list.length || !(S.az.linkRev || S.az.comment || S.az.target)) return '';
+  if (S.az.target) S.az.st[list[0].id] = S.az.target;
+  S.az.target = '';
+  return ' ' + L('Azure DevOps aggiornato: ', 'Azure DevOps updated: ') + list.map(w => '#' + w.id).join(', ') + '.';
+}
+async function azCheck(a) {
+  const z = S.az.wiz; if (!z || z.busy) return;
+  Object.assign(z, { org: a.org, project: a.project, auth: a.auth, busy: true, canEnable: false });
+  const rows = [['org', L('Organizzazione e accesso', 'Organization and sign-in'), AZ_ORG], ['project', L('Progetto', 'Project'), 'Shop'], ['read', L('Lettura work item', 'Read work items'), L('2 work item aperti assegnati a te', '2 open work items assigned to you')], ['write', L('Scrittura work item', 'Write work items'), L('verificata su #482, senza modificarlo', 'checked on #482, without changing it')]];
+  z.checks = rows.map(([id, label]) => ({ id, label, ok: null, detail: '' })); render();
+  for (const [i, r] of rows.entries()) { await sleep(450); if (S.az.wiz !== z) return; Object.assign(z.checks[i], { ok: true, detail: r[2] }); render(); }
+  z.busy = false; z.canEnable = true; render();
+}
+
 function svnUpdate() {
-  const out = []; const r = S.mode === 'guide' && S.headRev > S.wcRev ? S.headRev : S.headRev + 1;   // guida: la revisione del collega e' gia' annunciata in basso
+  const out = []; const r = S.headRev + 1;
   const iv = fileBy('Core\\Services\\InventoryService.cs');
   const cart = fileBy('Web\\Controllers\\CartController.cs');
   const order = fileBy('Core\\Models\\Order.cs');
   const ck = fileBy('Web\\Controllers\\CheckoutController.cs');
   const k = S.scn;
-  if (k === 'guide') {   // tu e un collega avete cambiato la stessa riga
-    const mine = '            return View("Cart", order);', theirs = '            return View(order ?? new Order());', nt = cart.base.replace('            return View(order);', theirs);
-    const diff = mkDiff(cart.path, cart.base, nt, r - 1, r);
-    cart.base = nt; S.headRev = r; S.env.colleague = false; S.scn = -1;
-    S.log.unshift(inc(r, 'lbianchi', 'Carrello: gestisce ordine nullo', [{ a: 'M', p: '/' + S.branch + '/Web/Controllers/CartController.cs' }], diff));
-    if (cart.st === 'M' && cart.text.includes(mine)) {
-      cart.merged = cart.text.replace(mine, '            return View("Cart", order ?? new Order());');
-      cart.text = cart.text.replace(mine, '<<<<<<< .mine\n' + mine + '\n=======\n' + theirs + '\n>>>>>>> .r' + r);
-      cart.st = 'C'; cart.cfl = { kind: 'update', old: r - 1, neu: r }; out.push('C    Web/Controllers/CartController.cs');
-    } else { if (cart.st === 'N') cart.text = nt; out.push('U    Web/Controllers/CartController.cs'); }
+  if (k === 'guide') {   // le tre revisioni dell'anteprima
+    for (const e of guideIncoming()) {
+      const diffs = [];
+      for (const [p, text] of e.files) {
+        let f = fileBy(p); out.push((f ? 'U    ' : 'A    ') + fwd(p)); diffs.push(mkDiff(p, f ? f.base : null, text, e.rev - 1, e.rev));
+        if (!f) S.files.push(F(p, 'N', text, text)); else { if (f.st === 'N') f.text = text; f.base = text; }
+      }
+      S.log.unshift({ rev: e.rev, author: e.author, date: e.date, msg: e.msg, paths: e.paths, diff: diffs.join('\n') });
+    }
+    S.env.colleague = false; S.scn = 2;
   } else if (k === 0) {
     const nt = iv.base.replace('public int Available(string sku) => _repo.GetQty(sku);', 'public int Available(string sku) => Math.Max(0, _repo.GetQty(sku));');
     const diff = mkDiff(iv.path, iv.base, nt, r - 1, r);
@@ -702,8 +746,8 @@ async function downloadCopilot(setDl) {
 function langOf(l) { l = (l || 'auto').toLowerCase(); return l === 'english' || (l === 'auto' && __mockBridge.getLang() === 'en') ? 'en' : 'it'; }
 const VERB = { it: { A: 'Aggiunge', M: 'Aggiorna', D: 'Rimuove', R: 'Riscrive', C: 'Risolve il conflitto in' }, en: { A: 'Add', M: 'Update', D: 'Remove', R: 'Rewrite', C: 'Resolve conflict in' } };
 function changedForAi() {
-  const sel = new Set(S.vm.files.filter(x => x.sel).map(x => x.path));
-  const fs = S.files.filter(f => ['A', 'M', 'D', 'R', 'C'].includes(f.st) && !f.dir && sel.has(f.path));
+  const sel = new Set(S.vm.files.filter(x => x.sel).map(x => x.path));   // nessun file scelto = tutte le modifiche, come Commit All
+  const fs = S.files.filter(f => ['A', 'M', 'D', 'R', 'C'].includes(f.st) && !f.dir && (!sel.size || sel.has(f.path)));
   const pr = { A: 0, R: 1, M: 2, C: 3, D: 4 };
   return fs.sort((a, b) => pr[a.st] - pr[b.st]);
 }
@@ -786,7 +830,7 @@ async function aiCore(kind, ui, style) {
 const vmAiUi = () => ({
   wizard: true, noProv: 'Nessun provider AI disponibile (Copilot, Claude o token GitHub).', noDraft: 'Scrivi prima una bozza del messaggio da migliorare.', noDiff: 'Nessun diff disponibile.',
   generating: 'Generazione in corso...', improving: 'Miglioramento in corso...', generated: 'Messaggio generato con AI.', improved: 'Messaggio migliorato.', err: 'Errore AI: ',
-  status: t => { S.vm.aiMsg = t; S.vm.aiSeq = (S.vm.aiSeq || 0) + 1; render(); }, busy: b => { S.vm.aiBusy = b; render(); }, draft: () => S.vm.commitMsg, set: t => { S.vm.commitMsg = t; },
+  status: t => { S.vm.aiMsg = t; S.vm.aiSeq = (S.vm.aiSeq || 0) + 1; render(); }, busy: b => { S.vm.aiBusy = b; render(); }, draft: () => S.vm.commitMsg, set: t => { S.vm.commitMsg = azWith(t, azLinked(S.vm.commitMsg)); S.vm.textSeq = (S.vm.textSeq || 0) + 1; },
   lang: () => S.vm.lang || S.settings.defaultlanguage, trace: t => { S.vm.trace = t.map(x => ({ ...x })); render(); }, dl: d => { S.vm.dl = d; render(); },
 });
 
@@ -869,12 +913,12 @@ async function vmCommit(ask = true, addNew = false) {
     const paths = [...new Set(entries.map(e => e.path).concat(whole))];
     const first = vm.commitMsg.trim().split('\n')[0];
     await svn(`commit --depth empty -m "${first}" --targets (${paths.length} elementi)`, 900);
-    const rev = svnCommit(paths, vm.commitMsg.trim());
+    const rev = svnCommit(paths, vm.commitMsg.trim()), azDone = azCommitted(azLinked(vm.commitMsg));
     S.mixed = true;   // come svn: i file committati sono a una revisione piu' recente della radice (revisioni miste)
     S.recentMsgs = [vm.commitMsg.trim()].concat(S.recentMsgs.filter(x => x !== vm.commitMsg.trim())).slice(0, 25);   // tendina "Recenti": al massimo 25, senza doppioni
-    vm.commitMsg = ''; vm.aiMsg = ''; vm.trace = [];
+    vm.commitMsg = ''; vm.textSeq = (vm.textSeq || 0) + 1; vm.aiMsg = ''; vm.trace = [];
     toast(`Creata la revisione r${rev} (visibile in Log / History)`);
-    await vmRefresh(`Commit completato: revisione ${rev} (${sel.length} elementi).`, true);
+    await vmRefresh(TR(`Commit completato: revisione ${rev} (${sel.length} elementi).`) + azDone, true);
   } catch (e) { await vmRefresh(`Errore commit: ${e.message}`); }
 }
 function updMsg() { const n = S.files.filter(f => f.st === 'C').length; return `Aggiornato alla revisione ${S.headRev}` + (n ? `: ${n} file in conflitto.` : '.'); }
@@ -920,11 +964,11 @@ async function rpOk(a) {
 const SW_ITEMS = (() => {
   let seed = 7; const rnd = n => (seed = (seed * 48271) % 2147483647) % n;
   const people = ['mrossi', 'lbianchi', 'gverdi', 'sneri', 'fconti'], topics = ['checkout', 'coupon', 'carrello', 'spedizioni', 'fatture', 'report', 'login', 'catalogo', 'resi', 'newsletter', 'ricerca', 'pagamenti', 'magazzino', 'api', 'ui'], kinds = ['feature', 'bugfix', 'hotfix', 'spike'];
-  const br = [['branches/feature-coupon', 'branch', 131, 'gverdi', 2], ['branches/release-2.1', 'branch', 125, 'mrossi', 8]], seen = new Set(br.map(b => b[0]));
-  while (br.length < 224) { const n = `branches/${kinds[rnd(kinds.length)]}-${topics[rnd(topics.length)]}-${1 + rnd(99)}`; if (!seen.has(n)) { seen.add(n); br.push([n, 'branch', 20 + rnd(110), people[rnd(people.length)], 1 + rnd(400)]); } }
+  const br = [['branches/feature-coupon', 'branch', 131, 'gverdi', 2], ['branches/feature-payments', 'branch', 116, 'mrossi', 17], ['branches/release-2.1', 'branch', 123, 'mrossi', 8]], seen = new Set(br.map(b => b[0]));
+  while (br.length < 224) { const n = `branches/${kinds[rnd(kinds.length)]}-${topics[rnd(topics.length)]}-${1 + rnd(99)}`; if (!seen.has(n)) { seen.add(n); br.push([n, 'branch', 20 + rnd(104), people[rnd(people.length)], 1 + rnd(400)]); } }
   const tags = []; for (let v = 1; v <= 3; v++) for (let m = 0; m < 8; m++) tags.push([`tags/v${v}.${m}`, 'tag', 10 + v * 8 + m, 'mrossi', 40 + v * 60 + m * 5]);
   const byName = (a, b) => a[0].localeCompare(b[0], 'en', { numeric: true });
-  return [['trunk', 'trunk', 134, 'mrossi', 0], ...br.sort(byName), ...tags.sort(byName)];
+  return [['trunk', 'trunk', 124, 'lbianchi', 1], ...br.sort(byName), ...tags.sort(byName)];
 })();
 // SVN Update / Merge / Switch che lasciano conflitti: nessun dialogo, si porta solo in primo piano Changes (sezione Conflitti).
 async function offerResolve(n) {
@@ -1102,7 +1146,7 @@ async function progRun(op, title, phase, lines) {
     await sleep(60);
     const p = S.prog, k = progKind(l);
     if (k !== 'i') p.processed++;
-    if (k === 'C') { p.conflicts++; p.conflictPaths.push(l.replace(/^\S+\s+/, '')); }
+    if (k === 'C') { p.conflicts++; p.conflictPaths.push(l.trim().replace(/^\S+\s+/, '')); }
     p.lines.push({ k, t: l }); if (p.lines.length > 300) { p.lines.shift(); p.omitted++; }
     render();
     if (p.cancelling) return progCancelled(p);
@@ -1136,7 +1180,19 @@ function vmWarn(act) {
   render();
 }
 // SVN Merge: revisioni finte per sorgente (come mergeinfo + log); U aggiorna, A aggiunge, D elimina, C va in conflitto. Il merge parte solo da una working copy pulita.
+// 'T' = conflitto ad albero: il ramo ha spostato il file, trunk intanto lo ha modificato. Terzo elemento: testo del file aggiunto, o come nasce il conflitto.
+function cartMerge(f) {
+  const m = /^ *return View\((?:"Cart", )?order\);$/m.exec(f.text), mine = m ? m[0] : f.text.split('\n').pop(), theirs = '            return View(order ?? new Order());';
+  f.merged = f.text.replace(mine, () => '            return View("Cart", order ?? new Order());');
+  f.text = f.text.replace(mine, () => `<<<<<<< .working\n${mine}\n=======\n${theirs}\n>>>>>>> .merge-right.r116`);
+}
+const mgAct = k => k === 'U' || k === 'C' ? 'M' : k === 'T' ? 'D' : k;
 const MG = {
+  'branches/feature-payments': [
+    { rev: 112, author: 'gverdi', days: 21, msg: 'Pagamenti: aggiunge i rimborsi', files: [['A', 'Core\\Payments\\RefundService.cs', 'namespace Acme.Shop.Core.Payments\n{\n    public class RefundService { }\n}']] },
+    { rev: 114, author: 'gverdi', days: 19, msg: 'Ordine: mostra il rimborso', files: [['U', 'Core\\Models\\Order.cs']] },
+    { rev: 116, author: 'mrossi', days: 17, msg: 'Sposta pagamenti e magazzino in cartelle proprie', files: [['A', 'Core\\Payments\\PaymentGateway.cs', T.payBase], ['A', 'Core\\Stock\\InventoryService.cs', T.invBase], ['T', 'Core\\Services\\PaymentGateway.cs'], ['T', 'Core\\Services\\InventoryService.cs'], ['C', 'Web\\Controllers\\CartController.cs', cartMerge]] },
+  ],
   'branches/feature-coupon': [
     { rev: 126, author: 'lbianchi', days: 6, msg: 'Coupon: modello e regole di scadenza', files: [['U', 'Core\\Models\\Order.cs'], ['A', 'Core\\Models\\CouponRule.cs']] },
     { rev: 128, author: 'mrossi', days: 5, msg: 'OrderService applica il coupon al totale', files: [['U', 'Core\\Services\\OrderService.cs']] },
@@ -1158,10 +1214,10 @@ const mgCommitText = (name, revs) => (__mockBridge.getLang() === 'en' ? `Merged 
 function mgResult(m, mode, revs) {
   const fl = new Map();
   for (const r of MG[m.name] || []) if (revs.includes(r.rev)) for (const [k, p] of r.files) fl.set(p, k);
-  const items = [...fl].map(([p, k]) => ({ a: k === 'U' ? 'M' : k, p: fwd(p) })), n = k => items.filter(i => i.a === k).length;
+  const items = [...fl].map(([p, k]) => ({ a: k === 'U' ? 'M' : k === 'T' ? 'C' : k, p: fwd(p) })), n = k => items.filter(i => i.a === k).length;
   const res = { mode, revs: mgLabel(m, revs), counts: { updated: n('M'), added: n('A'), deleted: n('D'), merged: 0, conflicted: n('C') }, items, skipped: 0 };
   if (mode === 'preview') {   // anteprima per revisione: i file di ogni revisione (svn log -v) e i conflitti del dry-run complessivo
-    res.byRev = revs.map(rv => { const e = (MG[m.name] || []).find(x => x.rev === rv); const files = (e ? e.files : []).map(([k, p]) => ({ a: k === 'U' || k === 'C' ? 'M' : k, p: fwd(p), ...(k === 'C' ? { c: true } : {}) }));
+    res.byRev = revs.map(rv => { const e = (MG[m.name] || []).find(x => x.rev === rv); const files = (e ? e.files : []).map(([k, p]) => ({ a: mgAct(k), p: fwd(p), ...(k === 'C' || k === 'T' ? { c: true } : {}) }));
       return { rev: rv, author: e ? e.author : '', msg: e ? String(e.msg).split('\n')[0] : '', files, more: 0, conflicts: files.filter(f => f.c).length }; });
   }
   return res;
@@ -1170,7 +1226,7 @@ function mgResult(m, mode, revs) {
 function mgFilesSnap(m) {
   const revs = m.focus ? [m.focus] : m.sel.slice().sort((a, b) => a - b); if (!revs.length) return null;
   const map = new Map();
-  for (const r of MG[m.name] || []) if (revs.includes(r.rev)) for (const [k, p] of r.files) { const a = k === 'U' || k === 'C' ? 'M' : k, c = map.get(p); map.set(p, c ? { a: c.a === 'A' ? 'A' : a, n: c.n + 1 } : { a, n: 1 }); }
+  for (const r of MG[m.name] || []) if (revs.includes(r.rev)) for (const [k, p] of r.files) { const a = mgAct(k), c = map.get(p); map.set(p, c ? { a: c.a === 'A' ? 'A' : a, n: c.n + 1 } : { a, n: 1 }); }
   const items = [...map].map(([p, v]) => ({ a: v.a, p: fwd(p), ...(v.n > 1 ? { n: v.n } : {}) })).sort((x, y) => x.p.localeCompare(y.p));
   return { subject: m.focus ? 'r' + m.focus : revs.length <= 6 ? revs.map(r => 'r' + r).join(', ') : `r${revs[0]}-r${revs[revs.length - 1]} (selezione di ${revs.length} revisioni)`, focus: !!m.focus, loading: false, error: '', items, files: items.length, more: 0 };
 }
@@ -1226,20 +1282,21 @@ async function mgRun(all) {
       S.mgPre = dirty.map(f => ({ path: f.path, st: f.st, text: f.text }));
     }
     const pick = all ? [] : m.sel.slice(); let revs = all ? mgEligible(m.name).map(r => r.rev).sort((a, b) => a - b) : pick.sort((a, b) => a - b);
-    const allRevs = revs, cIdx = revs.findIndex(rv => (MG[m.name] || []).some(r => r.rev === rv && r.files.some(([k]) => k === 'C')));
+    const allRevs = revs, cIdx = revs.findIndex(rv => (MG[m.name] || []).some(r => r.rev === rv && r.files.some(([k]) => k === 'C' || k === 'T')));
     if (!S.mgKeepGoing && cIdx >= 0 && cIdx < revs.length - 1) revs = revs.slice(0, cIdx + 1);   // un conflitto a meta': si ferma DOPO la revisione in conflitto, le successive restano da unire
     const probe = { name: m.name, sel: pick }, label = mgLabel(probe, allRevs);
     await svn(`merge --accept postpone ${all ? '' : '-c ' + revs.join(',') + ' '}^/${m.name}`, 300);
     const mlines = [`--- Merging r${revs[0]} through r${revs[revs.length - 1]} into '.':`];
-    for (const r of MG[m.name]) if (revs.includes(r.rev)) for (const [k, p] of r.files) mlines.push((k === 'C' ? 'C    ' : k === 'A' ? 'A    ' : k === 'D' ? 'D    ' : 'U    ') + fwd(p));
+    for (const r of MG[m.name]) if (revs.includes(r.rev)) for (const [k, p] of r.files) mlines.push((k === 'T' ? '   C ' : k === 'C' ? 'C    ' : k === 'A' ? 'A    ' : k === 'D' ? 'D    ' : 'U    ') + fwd(p));
     mlines.push("--- Recording mergeinfo for merge of r" + revs[0] + " into '.':", ' U   .');
     await progRun('merge', 'Merge da ' + m.name, 'Merge in corso...', mlines);
     const res = mgResult(probe, 'merge', revs); m.result = res;
-    for (const r of MG[m.name]) if (revs.includes(r.rev)) for (const [k, p] of r.files) {
+    for (const r of MG[m.name]) if (revs.includes(r.rev)) for (const [k, p, x] of r.files) {
       let f = fileBy(p);
-      if (k === 'A') { if (!f) S.files.push(F(p, 'A', null, `// ${base(p)}: aggiunto dal merge di ${m.name}\n`)); else f.st = 'A'; }
+      if (k === 'A') { if (!f) S.files.push(F(p, 'A', null, x || `// ${base(p)}: aggiunto dal merge di ${m.name}\n`)); else f.st = 'A'; }
+      else if (f && k === 'T') { f.st = 'C'; f.tree = true; }
       else if (f && k === 'D') { f.st = 'D'; f.text = null; }
-      else if (f && k === 'C') { f.st = 'C'; f.text = T.checkoutConf; f.merged = T.checkoutMerged; f.cfl = { kind: 'merge', old: Math.min(...revs) - 1, neu: r.rev }; }
+      else if (f && k === 'C') { f.st = 'C'; if (x) x(f); else { f.text = T.checkoutConf; f.merged = T.checkoutMerged; } S.ui.buf[f.path] = undefined; f.cfl = { kind: 'merge', old: Math.min(...revs) - 1, neu: r.rev }; }
       else if (f && f.st !== 'C') { f.st = 'M'; f.text = (f.base || '') + `\n// unito da ${m.name}`; }
     }
     (S.mgDone = S.mgDone || []).push({ name: m.name, revs });
@@ -1459,6 +1516,34 @@ function renderSE() {
   el.innerHTML = `<div class="node" data-sectx="solution|" style="padding-left:6px"><span class="ic">&#9662;</span><b>${L('Soluzione', 'Solution')} '${esc(S.solution.name)}'</b></div>` + draw(tree, 1, '');
   $('#seNote').textContent = '';
 }
+// Comandi "SVN" del tasto destro nell'editor: chi ha cambiato la riga del cursore (in fondo alla riga) e annulla le righe scelte
+const edLine = (text, pos) => text.slice(0, pos).split('\n').length - 1;
+function edBlame(f, line) {
+  const l = (lines(f.text)[line] || '').trim();
+  if (!lines(f.base).some(x => x.trim() === l)) return L(`Riga ${line + 1}: modifica locale non committata`, `Line ${line + 1}: local change, not committed`);
+  const e = S.log.find(x => x.paths.some(p => p.p.endsWith('/' + fwd(f.path))) && x.diff.split('\n').some(d => d[0] === '+' && d.slice(1).trim() === l)) || S.log.find(x => x.rev === 118);
+  return `r${e.rev} · ${e.author} · ${e.date.toLocaleDateString(L('it', 'en'))} · ${S.branch} · ${TR(e.msg)}`;
+}
+async function edRevert() {
+  const f = fileBy(S.ui.active), ta = $('#edtext'); if (!f || !ta || f.base == null) return;
+  const from = edLine(ta.value, ta.selectionStart), to = edLine(ta.value, Math.max(ta.selectionStart, ta.selectionEnd - 1)), out = [];
+  let n = 0, block = [], hit = false, done = 0;
+  const flush = () => { block.forEach(o => { if (o.t === (hit ? '-' : '+')) out.push(o.s); }); if (hit) done++; block = []; hit = false; };
+  for (const o of lcsOps(lines(f.base), lines(ta.value))) {
+    if (o.t === ' ') { flush(); out.push(o.s); n++; continue; }
+    block.push(o); if (n >= from && n <= to) hit = true; if (o.t === '+') n++;
+  }
+  flush();
+  if (!done) return toast(L('Nessuna modifica nelle righe scelte.', 'No changes in the selected lines.'));
+  S.ui.blame = null; saveText(f, out.join('\n')); toast(L('Righe tornate com\'erano nell\'ultima versione SVN.', 'Those lines are back to the last SVN version.'));
+}
+function saveText(f, text) { f.text = text; S.ui.buf[f.path] = undefined; if (f.st === 'M' || f.st === 'N') f.st = f.text === f.base ? 'N' : 'M'; return vmRefresh(undefined, true); }
+function drawBlame(f) {
+  const b = S.ui.blame, ta = $('#edtext'), old = $('#blame'); if (old) old.remove();
+  if (!b || !ta || b.path !== f.path) return;
+  const w = document.createElement('canvas').getContext('2d'); w.font = getComputedStyle(ta).font;
+  ta.parentNode.insertAdjacentHTML('beforeend', `<div id="blame" style="top:${8 + b.line * 18 - ta.scrollTop}px;left:${Math.min(ta.offsetLeft + 26 + w.measureText(lines(f.text)[b.line]).width - ta.scrollLeft, ta.offsetLeft + ta.clientWidth * .55)}px">${esc(edBlame(f, b.line))}</div>`);
+}
 function renderDoc() {
   const open = S.ui.open.filter(p => { const f = fileBy(p); return f && f.text !== null; });
   S.ui.open = open;
@@ -1484,6 +1569,7 @@ function renderDoc() {
   const n = txt.split('\n').length;
   text.innerHTML = `<div class="editor"><div class="gutter" id="gut">${Array.from({ length: n }, (_, i) => i + 1).join('\n')}</div><textarea id="edtext" spellcheck="false" aria-label="Editor ${esc(f.path)}">${esc(txt)}</textarea></div>
    <div class="ed-bar"><button class="btn sm" data-act="saveFile" data-arg="${esc(f.path)}">${L('Salva', 'Save')} (Ctrl+S)</button><span>${esc(f.path)} · ${L('stato SVN', 'SVN status')}: <b style="color:var(--st-${f.st === '?' ? 'U' : f.st === '!' ? 'X' : f.st === 'N' ? 'U' : f.st})">${f.st === 'N' ? L('invariato', 'unchanged') : esc(TR(STNAME[f.st]))}</b></span></div>`;
+  drawBlame(f);
 }
 function traceHTML(v) {
   let h = '';
@@ -2057,6 +2143,8 @@ const ACT = {
   prereqToggle: () => { S.ui.prereq = !S.ui.prereq; if (S.ui.prereq) prqRefresh(); render(); }, prereqOpen: () => prereqOpen(), prqRecheck: () => prqRecheck(), prqRun: a => prqRun(a),
   activate: a => { S.ui.active = a; render(); },
   mergeAccept: () => mrgClose(true),
+  edRevert: () => { closeCtx(); return edRevert(); },
+  edBlame: () => { closeCtx(); const ta = $('#edtext'), f = fileBy(S.ui.active); if (ta && f) { S.ui.blame = { path: f.path, line: edLine(ta.value, ta.selectionStart) }; drawBlame(f); } },
   closeTab: a => { if (a === MRG) return mrgClose(false); S.ui.open = S.ui.open.filter(x => x !== a); S.ui.diffs = S.ui.diffs.filter(d => d.id !== a); if (a === '__log') S.ui.logOpen = false; if (S.ui.active === a) S.ui.active = S.ui.open[0] || (S.ui.diffs[0] && S.ui.diffs[0].id) || (S.ui.logOpen ? '__log' : null); render(); },
   vsTheme: (a, el) => { __mockBridge.theme.vs = el.value; render(); },
   saveFile: a => saveFile(a),
@@ -2082,11 +2170,12 @@ document.addEventListener('input', e => {
   const el = e.target;
   if (el.id === 'mrgText') { S.ui.merge.text = el.value; S.ui.merge.typed = true; return mrgState(); }
   if (el.dataset && el.dataset.mrg) { const m = S.ui.merge, [i, k] = el.dataset.mrg.split('|'); m.parts[i][k] = el.checked; m.typed = false; m.text = mrgText(m); m.n++; return render(); }
-  if (el.id === 'edtext') { const f = S.ui.active; S.ui.buf[f] = el.value; const g = $('#gut'); if (g) g.textContent = Array.from({ length: el.value.split('\n').length }, (_, i) => i + 1).join('\n'); return; }
+  if (el.id === 'edtext') { S.ui.blame = null; if ($('#blame')) $('#blame').remove(); const f = S.ui.active; S.ui.buf[f] = el.value; const g = $('#gut'); if (g) g.textContent = Array.from({ length: el.value.split('\n').length }, (_, i) => i + 1).join('\n'); return; }
   const m = el.dataset && el.dataset.model; if (!m) return;
   const [o, k] = m.split('.'); S[o][k] = el.type === 'number' ? (+el.value || 0) : el.value;
 });
 document.addEventListener('contextmenu', e => {
+  if (e.target.id === 'edtext') { e.preventDefault(); return ctxMenu(e.clientX, e.clientY, [{ label: L('Taglia', 'Cut'), act: 'sectx', off: true }, { label: L('Copia', 'Copy'), act: 'sectx', off: true }, '-', { label: 'SVN: Revert Selected Changes', act: 'edRevert' }, { label: 'SVN: Who Changed This Line', act: 'edBlame' }]); }
   const se = e.target.closest('[data-sectx]');
   if (se) { e.preventDefault(); const t = se.dataset.sectx; return ctxMenu(e.clientX, e.clientY, [...(t.startsWith('file|') ? [{ label: L('Apri', 'Open'), act: 'openFile', arg: t.slice(5) }, '-'] : []), { label: L('Taglia', 'Cut'), act: 'sectx', off: true }, { label: L('Elimina', 'Delete'), act: 'sectx', off: true }, '-', { label: 'SVN  ▸', act: 'seSub', arg: t }]); }
 });

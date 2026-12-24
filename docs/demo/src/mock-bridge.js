@@ -145,19 +145,32 @@
   }
   const progSnap = () => S.prog ? { progress: { ...S.prog, title: tr(S.prog.title), phase: tr(S.prog.phase), summary: tr(S.prog.summary), ...(S.prog.actions ? { actions: S.prog.actions.map(a => ({ ...a, label: tr(a.label) })) } : {}) } } : {};
   function dirtyCounts() { const n = (...k) => S.files.filter(f => k.includes(f.st)).length; return { modified: n('M', 'R'), added: n('A'), deleted: n('D', '!'), conflicted: n('C'), unversioned: n('?') }; }
+  function azSnap() {   // solo con l'integrazione attiva o la procedura aperta, come AzureStore
+    const a = S.az; if (!a.on && !a.wiz) return {};
+    const linked = azLinked(S.vm.commitMsg), cur = linked[0] && linked[0].state, b = a.branch;
+    return { azure: { ready: a.on, busy: false, error: '', linked, suggest: a.sug,
+      states: linked.length ? ['Resolved', 'Closed'].filter(n => n !== cur).map(name => ({ name, via: name === 'Closed' && cur === 'Active' ? ['Resolved'] : [], ok: true, note: '' })) : [],
+      targetState: a.target, linkRev: a.linkRev, comment: a.comment,
+      ...(a.wiz ? { wizard: { ...a.wiz, enabled: a.on } } : {}),
+      ...(a.on ? { branch: { path: '/' + S.branch, role: b.role, item: azItems().find(w => w.id === b.id) || null, closed: false, pending: b.role !== 'none' } } : {}),
+      ...(a.pick ? { pick: { busy: false, mine: azItems(), error: '' } } : {}) } };
+  }
+  const incSnap = () => S.vm.inc && S.incoming ? { incoming: { branch: S.branch, count: S.incoming.length, more: 0,
+    items: S.incoming.slice().reverse().map(e => ({ rev: e.rev, author: e.author, date: e.date.toISOString(), message: e.msg, files: e.paths.map(p => ({ action: p.a, path: p.p })), moreFiles: 0 })),
+    ai: { state: S.vm.inc.state, text: S.vm.inc.state === 'done' ? INCOMING_AI() : '', usage: '' } } } : {};
   function snapshotChanges() {
     const v = S.vm;
     const sections = SECS.map(([id, title]) => { const items = secItems(id); return { id, title: tr(title), count: items.length, expanded: !v.collapsed['sec:' + id], rows: rowsOf(id, items) }; });
     const msg = v.statusMsg || '';
     return {
       workingCopy: { path: v.wcPath || '', showInput: !!v.showInput, branch: v.branch || '', rev: S.wcRev || 0, svnVersion: '1.14.3', ...(S.wcRev ? { head: S.headRev, revState: S.headRev > S.wcRev ? 'behind' : 'current' } : {}) },
-      commit: { text: v.commitMsg || '', aiStatus: tr(v.aiMsg || ''), aiLevel: aiLevel(v), aiSeq: v.aiSeq || 0, busy: !!v.aiBusy, lang: String(v.lang || S.settings.defaultlanguage || 'auto').toLowerCase(),
+      commit: { text: v.commitMsg || '', aiStatus: tr(v.aiMsg || ''), aiLevel: aiLevel(v), aiSeq: v.aiSeq || 0, ...(v.textSeq ? { textSeq: v.textSeq } : {}), busy: !!v.aiBusy, lang: String(v.lang || S.settings.defaultlanguage || 'auto').toLowerCase(),
         trace: (v.trace || []).map(t => ({ name: t.name, state: t.state, detail: t.detail || '' })), download: v.dl ? { pct: v.dl.pct, label: v.dl.label } : null,
         count: commitSet().files.length, all: commitSet().all, aiProviderLabel: S.settings.aiprovider === 'auto' ? tr('Auto') : S.settings.aiprovider, recent: (S.recentMsgs || []).slice() },
       view: v.view, theme: { mode: theme.mode, kind: kindOf() }, sections, status: { msg: tr(msg), err: !!v.err || /^Errore/.test(msg), seq: v.statusSeq || 0, ...(/E155004/.test(msg) ? { action: { label: tr('Esegui Cleanup'), cmd: 'cleanup' } } : {}) }, prereq: prereq(), loading: !!v.loading, wizard: wizardSnap(), revPicker: rpSnap(), switchPicker: swSnap(),
       ...(S.pendMerge ? { merge: { text: pendText().applied, conflicts: S.files.filter(f => f.st === 'C').length, pending: pendSnap() } } : {}),
       ...(!S.pendMerge && v.mergeBanner && commitSet().files.length ? { merge: { text: tr(v.mergeBanner.text), conflicts: S.files.filter(f => f.st === 'C').length } } : {}),
-      ...progSnap(),
+      ...progSnap(), ...azSnap(), ...incSnap(),
       ...(v.warn ? (() => { const c = dirtyCounts(); return { switchWarn: { target: v.warn.name, counts: c, total: c.modified + c.added + c.deleted + c.conflicted + c.unversioned } }; })() : {}),
       ...(v.cwarn ? { commitWarn: v.cwarn } : {}),
       ...(v.bt ? { branchTag: { kind: v.bt.kind, from: S.branch, rev: S.wcRev, dirty: S.files.some(f => f.st !== 'N'), branches: 'branches', tags: 'tags', error: tr(v.bt.error), busy: !!v.bt.busy } } : {}),
@@ -188,7 +201,7 @@
   }
   // "Includi revisioni unite": sotto la 2a revisione compaiono due revisioni di un ramo entrate per merge (una e' un merge inverso)
   function logRows(l) {
-    const rows = l.entries.filter(logMatch).map(e => ({ rev: e.rev, author: e.author, date: e.date.toISOString(), msg: e.msg, paths: e.paths.map(p => ({ a: p.a, p: p.p })) }));
+    const rows = l.entries.filter(logMatch).map(e => ({ rev: e.rev, author: e.author, date: e.date.toISOString(), msg: e.msg, paths: e.paths.map(p => ({ a: p.a, p: p.p })), ...(azLinked(e.msg).length ? { wi: azLinked(e.msg) } : {}) }));
     if (l.includeMerged && rows.length > 2) {
       const m = rows[1], mk = (n, au, msg, a, p, rv) => ({ rev: m.rev - n, author: au, date: new Date(Date.parse(m.date) - n * 3600e3).toISOString(), msg, paths: [{ a, p: '/branches/feature-x/' + p }], depth: 1, ...(rv ? { reverse: true } : {}) });
       rows.splice(2, 0, mk(40, 'lbianchi', 'feature-x: validazione del carrello', 'M', 'Web/Controllers/CartController.cs'), mk(41, 'mrossi', 'feature-x: annulla il tentativo di cache', 'M', 'Core/Services/InventoryService.cs', true));
@@ -200,7 +213,7 @@
     if (l.merge) {
       const m = l.merge, d = r => { const x = new Date(); x.setDate(x.getDate() - r.days); x.setHours(10, 30, 0, 0); return x.toISOString(); };
       return { path: l.path || '', msg: tr(m.error || m.msg || ''), err: !!m.error, loading: !!(m.loading || m.busy), canMore: false, sel: null,
-        entries: mgEligible(m.name).slice().reverse().map(r => ({ rev: r.rev, author: r.author, date: d(r), msg: r.msg, paths: r.files.map(([k, p]) => ({ a: k === 'U' || k === 'C' ? 'M' : k, p: '/' + m.name + '/' + fwd(p) })) })), diff: '',
+        entries: mgEligible(m.name).slice().reverse().map(r => ({ rev: r.rev, author: r.author, date: d(r), msg: r.msg, paths: r.files.map(([k, p]) => ({ a: mgAct(k), p: '/' + m.name + '/' + fwd(p) })) })), diff: '',
         filter: l.filter || { author: '', text: '', path: '', from: '', to: '' }, files: null, merge: mergeSnap(m), ...progSnap() };
     }
     return { path: l.path || '', msg: tr(l.msg || ''), err: /^Errore/.test(l.msg || ''), loading: /^Caricamento/.test(l.msg || ''), canMore: !!l.canMore, sel: l.sel == null ? null : l.sel,
@@ -264,11 +277,11 @@
   }
   const C = {
     refresh: () => { S.vm.statusAuto = true; return vmRefresh(undefined, true); },
-    update: () => vmUpdate(),
-    // Anteprima di SVN Update: e' dietro un'opzione spenta di default, la demo non la mostra (comandi presenti per il contratto).
-    incomingUpdate: () => vmUpdate(),
-    incomingSummarize: () => render(),
-    incomingCancel: () => render(),
+    update: () => S.scn === 'guide' ? incOpen() : vmUpdate(),
+    // Anteprima di SVN Update (opzione spenta di default nell'estensione): la mostra lo scenario dei visitatori.
+    incomingUpdate: () => { S.vm.inc = null; return vmUpdate(); },
+    incomingSummarize: () => incSummarize(),
+    incomingCancel: () => { S.vm.inc = null; render(); },
     incomingFixAuth: () => render(),
     incomingFixModels: () => render(),
     updateToRevision: () => vmUpdateRev(),
@@ -283,7 +296,7 @@
     revealInExplorer: (a) => { setStatus('Esplora file: ' + a.key.slice(a.key.indexOf(':') + 1) + ' (demo).'); render(); },
     applyPatch: () => { setStatus('Patch applicata: 0 file toccati (demo: nessun file scelto).'); render(); },
     shelve: async a => {   // la patch non si scrive: lo shelve tiene una copia dei file e, senza "keep", li toglie dalla working copy
-      const row = a.keys || a.key ? getRow(a.keys || a.key) : null, fs = (row ? row.entries : S.files).filter(f => f.st !== 'N' && !f.dir);
+      const row = a.keys || a.key ? getRow(a.keys || a.key) : null, fs = (row ? row.entries.map(x => fileBy(x.path)) : S.files).filter(f => f && f.st !== 'N' && !f.dir);   // le righe del pannello sono copie: servono i file veri
       if (!fs.length) { setStatus('Nessuna modifica da mettere da parte.'); return render(); }
       setStatus('Shelve in corso...'); render(); await svn(`diff --targets (${fs.length} elementi) > .svn-assist/shelves/…patch`, 500);
       const name = a.name.trim() || 'Modifiche del ' + new Date().toLocaleString();
@@ -361,8 +374,23 @@ Il file .patch viene cancellato e non si recupera.`)) return;
     commitWarnAdd: () => vmCommitWarn('add'),
     commitWarnNo: () => vmCommitWarn('no'),
     commitWarnCancel: () => vmCommitWarn('cancel'),
-    ...Object.fromEntries(['azWizardOpen', 'azWizardClose', 'azCheck', 'azOption', 'azLink', 'azUnlink', 'azState', 'azSuggestClose', 'mergePickFolder', 'mergeAllFolders', 'azLinkRev', 'azComment', 'logCancelLine', 'logLineFull', 'azBoxSuggest', 'azOpen', 'azOpenPatPage', 'azSignIn', 'azRun', 'azDiscover', 'azBranchOpen', 'azBranchClose', 'azBranchSet', 'azMergeClose', 'azMergeCloseNo'].map(n => [n, () => { setStatus('Azure DevOps: non disponibile nella demo.'); render(); }])),
-    useRecentMessage: a => { const m = (S.recentMsgs || [])[+a.i]; if (m != null) { S.vm.commitMsg = m; render(); } },
+    ...Object.fromEntries(['mergePickFolder', 'mergeAllFolders', 'logCancelLine', 'logLineFull', 'azOpen', 'azOpenPatPage', 'azSignIn', 'azRun', 'azMergeClose', 'azMergeCloseNo'].map(n => [n, () => { setStatus('Azure DevOps: non disponibile nella demo.'); render(); }])),
+    azWizardOpen: () => { S.az.wiz = { org: AZ_ORG, project: 'Shop', hasPat: false, busy: false, checks: [], canEnable: false, linkOnCommit: true, comment: false, auth: 'cli', clientId: '', tenant: '', feedback: '', orgs: [AZ_ORG], projects: ['Shop'], who: 'andre@acme.example' }; render(); },
+    azWizardClose: () => { S.az.wiz = null; render(); },
+    azCheck: a => azCheck(a),
+    azDiscover: a => { if (S.az.wiz) { S.az.wiz.auth = a.auth; S.az.wiz.org = a.org; render(); } },
+    azOption: a => { if (a.key === 'azEnabled') S.az.on = !!a.on; render(); },
+    azBoxSuggest: a => { const q = String(a.query || '').trim().replace(/^#/, '').toLowerCase(); S.az.sug = azItems().filter(w => !q || String(w.id).startsWith(q) || w.title.toLowerCase().includes(q)); render(); },
+    azSuggestClose: () => { S.az.sug = []; render(); },
+    azLink: a => { const w = azItems().find(x => x.id === +a.id), have = azLinked(a.text); S.az.sug = []; if (!w) setStatus(L(`Work item ${a.id} non trovato nel progetto.`, `Work item ${a.id} not found in the project.`)); else S.vm.commitMsg = azWith(String(a.text || '').replace(/(^|\s)#\d*$/, '$1'), have.some(x => x.id === w.id) ? have : have.concat(w)); S.vm.textSeq = (S.vm.textSeq || 0) + 1; render(); },
+    azUnlink: a => { const w = azItems().find(x => x.id === +a.id); if (w) S.vm.commitMsg = azStrip(a.text, w); S.vm.textSeq = (S.vm.textSeq || 0) + 1; render(); },
+    azState: a => { S.az.target = String(a.state || ''); render(); },
+    azLinkRev: a => { S.az.linkRev = !!a.on; render(); },
+    azComment: a => { S.az.comment = !!a.on; render(); },
+    azBranchOpen: () => { S.az.pick = true; render(); },
+    azBranchClose: () => { S.az.pick = false; render(); },
+    azBranchSet: a => { S.az.branch = { role: a.role, id: +a.id || 0 }; S.az.pick = false; render(); },
+    useRecentMessage: a => { const m = (S.recentMsgs || [])[+a.i]; if (m != null) { S.vm.commitMsg = m; S.vm.textSeq = (S.vm.textSeq || 0) + 1; render(); } },
     setCommitText: a => { S.vm.commitMsg = String(a.text || ''); },   // niente render: e' la UI a tenere il testo
     genAi: () => vmAi('gen'),
     improveAi: a => vmAi('improve', a && a.style),

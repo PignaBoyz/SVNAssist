@@ -2,7 +2,7 @@
 
 **Se la tua squadra tiene il codice in SVN e lavori con Visual Studio, SVNAssist ti fa fare tutto nella stessa finestra.** Vedi quali file hai modificato, li mandi sul server, ricevi il lavoro dei colleghi e risolvi i conflitti da un pannello accanto al codice. Gratuito e open source.
 
-**[▶ Guarda la demo di 1 minuto](https://pignaboyz.github.io/SVNAssist/demo/svnassist-demo.html?lang=it)** (nel browser, senza installare niente) · **[Scarica](https://github.com/PignaBoyz/SVNAssist/releases/latest)** · [Read in English](README.md)
+**[▶ Guarda la demo](https://pignaboyz.github.io/SVNAssist/demo/svnassist-demo.html?lang=it)** (circa 4 minuti in 6 capitoli brevi, nel browser, senza installare niente) · **[Scarica](https://github.com/PignaBoyz/SVNAssist/releases/latest)** · [Read in English](README.md)
 
 <img src="docs/img/it/changes.png" width="420" alt="Il pannello di SVNAssist in Visual Studio: file modificati, messaggio di commit e pulsante Commit">
 
@@ -87,13 +87,17 @@ Resta spento finché non lo attivi da **Collega Azure DevOps…** nel pannello. 
 
 ## Impostazioni
 
-Di solito non serve cambiare niente. Le opzioni sono in **Tools > Options > SVNAssist**; la lingua (italiano o inglese) è in **Extensions > SVNAssist > Language / Lingua**.
+Di solito non serve cambiare niente, ma alcune funzioni utili partono spente, come il riassunto AI di cosa sta per entrare prima di un update. **[Opzioni e funzioni nascoste](https://pignaboyz.github.io/SVNAssist/opzioni.html)** le spiega in parole semplici.
+
+Le opzioni sono in **Tools > Options > SVNAssist**; la lingua (italiano o inglese) è in **Extensions > SVNAssist > Language / Lingua**.
 
 | Impostazione | Predefinito | Cosa fa |
 |--------------|-------------|---------|
 | Provider AI per i commit message | `auto` | quale servizio AI usare |
 | Lingua dei commit message | `auto` | lingua dei messaggi scritti dall'AI |
-| Mostra modello e costo nel messaggio generato | spento | aggiunge al messaggio il modello AI e il suo costo |
+| Riassunto AI prima di SVN Update | spento | mostra cosa sta per entrare prima di aggiornare, con un riassunto AI su richiesta |
+| Modello e costo nel messaggio | spento | dopo la generazione, mostra sotto il messaggio il modello AI e il suo costo |
+| Modalità leggera | spento | meno controlli continui, per computer lenti o solution molto grandi |
 | Layout del repository | `trunk/branches/tags` | nomi delle cartelle dei rami sul server |
 | Controllo nuove revisioni (minuti) | 5 | ogni quanto cercare modifiche dei colleghi; 0 = mai |
 | Working Copy Path | vuoto | cartella del progetto, se non viene rilevata dalla solution |
