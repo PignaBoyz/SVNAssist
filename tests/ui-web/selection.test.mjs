@@ -76,3 +76,16 @@ test('contratto: stage/unstage/rowOp accettano key oppure keys (non entrambi)', 
   assert.ok(ok('rowOp', { op: 'revert', keys: ['staged:a', 'staged:b'] }));
   assert.ok(!ok('rowOp', { op: 'revert', key: 'staged:a', keys: ['staged:b'] }));
 });
+
+test('selezione: il contenuto di una cartella nuova e\' solo da leggere (data-ro) e resta fuori da Shift e Ctrl+A', () => {
+  const no = { diff: false, stage: false, unstage: false, add: false, ignore: false, revert: false, resolve: false, deleteFile: false };
+  const row = (key, dir, can, depth) => ({ key, kind: 'file', depth, name: key, dir, status: '?', can });
+  const h = U.treeHTML([{ id: 'unversioned', title: 'x', count: 1, expanded: true, rows: [row('unversioned:n', true, { ...no, add: true, stage: true }, 0), row('unversioned:n/a.cs', false, no, 1)] }], null);
+  assert.equal((h.match(/data-ro="1"/g) || []).length, 1);
+  assert.match(h, /data-key="unversioned:n\/a\.cs" data-kind="file" data-ro="1"/);
+  const l = mkList(['unversioned:n', 'unversioned:n/a.cs', 'unversioned:z']);
+  rowOf(l, 'unversioned:n/a.cs').dataset.ro = '1';
+  U.focusRow(l, rowOf(l, 'unversioned:n'), 'one');
+  U.focusRow(l, rowOf(l, 'unversioned:z'), 'range');
+  assert.deepEqual(J(U.selection(l)), ['unversioned:n', 'unversioned:z']);
+});

@@ -156,7 +156,14 @@ namespace SVNAssist.Host
             if (r == null || string.IsNullOrEmpty(path)) return SccGlyph.None;
             path = path.TrimEnd('\\', '/');
             if (!IsUnderPath(r, path)) return SccGlyph.None;
-            return _states.TryGetValue(path, out var s) ? SccGlyphMap.For(s) : SccGlyph.Normal; // assente = nessuna modifica
+            if (_states.TryGetValue(path, out var s)) return SccGlyphMap.For(s);
+            // svn status riporta solo la cartella non versionata, non il contenuto: lo stato si eredita
+            for (var d = System.IO.Path.GetDirectoryName(path); d != null && IsUnderPath(r, d); d = System.IO.Path.GetDirectoryName(d))
+            {
+                if (_states.TryGetValue(d, out var parent) && parent == "Unversioned") return SccGlyph.Unversioned;
+                if (d.Length <= r.TrimEnd('\\', '/').Length) break;
+            }
+            return SccGlyph.Normal; // assente = nessuna modifica
         }
 
         // ---- IVsSccManager2 ----

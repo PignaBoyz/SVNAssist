@@ -48,7 +48,9 @@ namespace SVNAssist.Host
             {
                 var view = host.TextView;
                 // nei diff (ruoli DIFF, LEFTDIFF, RIGHTDIFF...) ci sono gia' i colori del viewer e RevertMargin
-                if (view.Roles.Any(r => r.IndexOf("DIFF", StringComparison.OrdinalIgnoreCase) >= 0)) return null;
+                // ruoli esatti: VS 2026 da' UBIDIFF e UBIRIGHTDIFF anche agli editor normali
+                if (view.Roles.ContainsAny(new[] { DifferenceViewerRoles.DiffTextViewRole, DifferenceViewerRoles.LeftViewTextViewRole,
+                    DifferenceViewerRoles.RightViewTextViewRole, DifferenceViewerRoles.InlineViewTextViewRole })) return null;
                 if (!Documents.TryGetTextDocument(view.TextDataModel.DocumentBuffer, out var doc) || string.IsNullOrEmpty(doc.FilePath)) return null;
                 var pkg = SVNAssistPackage.Instance; // null per i documenti ripristinati prima del caricamento del package
                 if (pkg != null && pkg.Options.LightweightMode) return null;

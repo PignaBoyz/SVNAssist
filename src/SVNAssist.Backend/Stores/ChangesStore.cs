@@ -101,6 +101,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
     private string? _branchUrl, _repoRoot;
     /// <summary>Messaggio di stato che mostra il pulsante "SVN Update ora" anche se non e' un errore (commit con working copy indietro).</summary>
     private string? _updateHint;
+    private Dictionary<string, IReadOnlyList<NewFolderContents.Item>> _folderContents = new(StringComparer.OrdinalIgnoreCase);
     private long? _wcRev, _rootRev;   // _wcRev: cosa si ha davvero; _rootRev: quella che svn info da' per la radice
     private int _statusSeq;
     private string _themeMode = "auto";
@@ -961,7 +962,22 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                     Unlock: !entry.IsDirectory && entry.IsLocked),
                 Tooltip: $"{entry.RelativePath} — {statusText}",
                 Locked: entry.IsLocked ? true : null, LockedBy: lockedBy, ServerChanged: serverChanged));
+
+            if (entry.IsDirectory && entry.Status == SvnStatusKind.Unversioned && _folderContents.TryGetValue(entry.FullPath, out var contents))
+                AddFolderContents(rows, node.Key, contents, depth + 1);
         }
+    }
+
+    /// <summary>Righe di sola lettura sotto una cartella nuova: le azioni restano sulla cartella.</summary>
+    private static void AddFolderContents(List<RowDto> rows, string folderKey, IReadOnlyList<NewFolderContents.Item> contents, int depth)
+    {
+        var none = new CanDto(Diff: false, Stage: false, Unstage: false, Add: false, Ignore: false, Revert: false, Resolve: false,
+            DeleteFile: false, Lock: false, Unlock: false);
+        var text = Loc.T("Contenuto di una cartella nuova");
+        foreach (var item in contents)
+            rows.Add(new RowDto(folderKey + "/" + item.RelativePath, "file", depth, item.RelativePath,
+                Detail: string.Empty, Dir: item.IsDirectory, Expanded: null, Count: null,
+                Status: "?", StatusText: text, Can: none, Tooltip: $"{item.RelativePath} — {text}"));
     }
 
     private static bool CanDiff(ChangeEntry e) => e.Status is not (SvnStatusKind.Unversioned or SvnStatusKind.Normal) && !e.IsDirectory;
@@ -1867,6 +1883,10 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                 newEntries.RemoveAll(e => e.Status == SvnStatusKind.Unversioned && auxFiles.Contains(e.FullPath));
 
             var shelves = ShelveFiles.List(path);
+            // fuori dal lock: legge il disco
+            var folderContents = newEntries.Where(e => e.Status == SvnStatusKind.Unversioned && e.IsDirectory)
+                .GroupBy(e => e.FullPath, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(x => x.Key, x => NewFolderContents.List(x.Key), StringComparer.OrdinalIgnoreCase);
             lock (_stateLock)
             {
                 if (branch is { } b)
@@ -1889,6 +1909,7 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                     return;
 
                 _entries = newEntries;
+                _folderContents = folderContents;
                 _shelves = shelves;
                 _conflictInfo = conflictInfo;
                 // Una working copy digitata a mano resta modificabile; una rilevata dalla solution nasconde il campo.
@@ -2125,6 +2146,8 @@ internal sealed partial class ChangesStore : ViewStore, IDisposable
                             && (string.Equals(e.RelativePath, path, StringComparison.OrdinalIgnoreCase)
                                 || e.RelativePath.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)))
                 .ToList();
+            if (entries.Count == 0 && _entries.Any(e => e.IsDirectory && e.Status == SvnStatusKind.Unversioned && path.StartsWith(e.RelativePath + "/", StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException(Loc.T("Questo elemento sta in una cartella nuova: usa la cartella che lo contiene."));
             if (path.Length == 0 || entries.Count == 0)
                 throw new ArgumentException(Loc.T("Elemento non più presente: aggiorna l'elenco (Refresh) e riprova."));
 

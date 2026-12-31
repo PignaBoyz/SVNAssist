@@ -41,7 +41,7 @@
     const hiddenN = truncated ? rows.length - ROW_CAP : (!q && s.hidden > 0 ? s.hidden : 0);
     for (const r of shown) {
       const lvl = r.depth + 2, isF = r.kind === 'folder', st = r.status;
-      h += `<div class="tr ${isF ? 'fol' : 'fil'}" role="treeitem" aria-level="${lvl}" ${isF ? `aria-expanded="${!!r.expanded}"` : ''} aria-selected="${sel && sel.size ? sel.has(r.key) : cursor === r.key}" aria-checked="${s.id === 'staged'}" data-key="${U.esc(r.key)}" data-kind="${r.kind}" data-sec="${s.id}" tabindex="${cursor === r.key ? 0 : -1}" title="${U.esc(r.tooltip || r.name)}">` +
+      h += `<div class="tr ${isF ? 'fol' : 'fil'}" role="treeitem" aria-level="${lvl}" ${isF ? `aria-expanded="${!!r.expanded}"` : ''} aria-selected="${sel && sel.size ? sel.has(r.key) : cursor === r.key}" aria-checked="${s.id === 'staged'}" data-key="${U.esc(r.key)}" data-kind="${r.kind}"${!isF && st === '?' && !r.can.add ? ' data-ro="1"' : ''} data-sec="${s.id}" tabindex="${cursor === r.key ? 0 : -1}" title="${U.esc(r.tooltip || r.name)}">` +
         guides(r.depth + 1) + `<span class="chev">${isF ? U.icon(r.expanded ? 'chev-d' : 'chev-r') : ''}</span>` +
         U.icon(isF || r.dir ? (r.expanded ? 'folder-open' : 'folder') : 'file', 'fi ' + (isF || r.dir ? 'fld' : (st ? U.stClass(st) : ''))) +
         `<span class="nm">${U.esc(r.name)}</span>${r.lockedBy ? `<span title="${U.esc(r.lockedBy)}">${U.icon('lock', 'lk')}</span>` : r.locked && st !== 'K' ? U.icon('lock', 'lk') : ''}${r.serverChanged ? `<span title="${U.esc(r.serverChanged)}">${U.icon('down', 'srv')}</span>` : ''}${r.detail ? `<span class="dt">${U.esc(r.detail)}</span>` : ''}${isF ? `<span class="cnt">${r.count}</span>` : ''}<span class="fill"></span>` +
@@ -57,7 +57,8 @@
   const rowsOf = list => [...list.querySelectorAll('.tr[role=treeitem]')];
   const level = r => +r.getAttribute('aria-level');
   // Selezione multipla: list.__sel (Set di chiavi di file/cartelle, mai di sezioni) e list.__anchor (punto di partenza di Shift). Resta nella UI e sopravvive agli snapshot (syncSel).
-  const selectable = r => r.dataset.kind !== 'section';
+  // Le righe data-ro (contenuto di una cartella nuova) sono solo da leggere: si seleziona la cartella.
+  const selectable = r => r.dataset.kind !== 'section' && !r.dataset.ro;
   function paint(list) { const sel = list.__sel || (list.__sel = new Set()); rowsOf(list).forEach(x => x.setAttribute('aria-selected', String(sel.size ? sel.has(x.dataset.key) : x.dataset.key === list.__cursor))); }
   // mode: 'one' (clic semplice), 'add' (Ctrl: alterna), 'range' (Shift: dall'ancora a r)
   function focusRow(list, r, mode) {
@@ -91,6 +92,7 @@
     });
     list.addEventListener('dblclick', e => {
       const r = e.target.closest('.tr[role=treeitem]'); if (!r || e.target.closest('.ib')) return;
+      if (r.dataset.ro) return;
       if (r.dataset.kind === 'file') U.bridge.send('showDiff', { key: r.dataset.key });
       else if (r.dataset.kind === 'folder') U.bridge.send('showFolderDiff', { key: r.dataset.key });
     });

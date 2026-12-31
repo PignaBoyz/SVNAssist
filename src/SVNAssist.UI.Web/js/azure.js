@@ -153,10 +153,11 @@
         ? `<span class="chip ok">${t('Attiva')}</span>${U.btn('btn ghost', t('Disattiva'), null, 'azOption', { key: 'azEnabled', on: false }, t('Spegne l\'integrazione: nessuna chiamata ad Azure'))}`
         : U.btn('btn primary', t('Attiva integrazione'), 'check', 'azOption', { key: 'azEnabled', on: true }, z.canEnable ? t('Organizzazione, token, progetto e lettura verificati') : t('Prima premi Verifica: servono organizzazione, token, progetto e lettura a posto'), z.canEnable && !z.busy ? '' : 'disabled')) +
       U.btn(z.enabled ? 'btn primary' : 'btn', t('Fatto'), 'check', 'azWizardClose', null, t('Chiude la procedura: le impostazioni sono già salvate')) +
-      `</div>${z.busy ? A.blockHTML(z) : ''}</div></div>`;
+      `</div>${z.busy && !A.quiet ? A.blockHTML(z) : ''}</div></div>`;
   };
 
-  /** Messaggio al centro che blocca l'uso mentre si leggono accesso, organizzazioni e progetti (progress indeterminata). */
+  /** Messaggio al centro che blocca l'uso mentre si leggono accesso, organizzazioni e progetti (progress indeterminata).
+      Non nel ricontrollo automatico (A.quiet): ogni 6 secondi coprirebbe i pulsanti Installa e Accedi. */
   A.blockHTML = z => `<div class="az-block" role="alertdialog" aria-modal="true" aria-busy="true" aria-labelledby="az-bt"><div class="az-bbox"><b id="az-bt">${t('Un momento…')}</b><div class="az-prog" role="progressbar" aria-label="${esc(t('Operazione in corso'))}"></div><div class="muted small" aria-live="polite">${esc(z.feedback || t('Leggo organizzazioni e progetti dal tuo account Azure DevOps…'))}</div></div></div>`;
 
   /** Invio nella casella o nel messaggio: l'id da collegare (0 = niente). Con un numero scritto l'elenco puo' essere ancora quello
@@ -230,6 +231,7 @@
 
   /** Salva i campi della procedura e rifa' i controlli (pulsante Verifica, campo cambiato, ritorno nella finestra). */
   A.check = (root, getState, clearPat) => {
+    A.quiet = false;
     const v = id => (root.querySelector(id) || { value: '' }).value, z = (getState().azure || {}).wizard;
     if (!z) return;
     U.bridge.send('azCheck', { org: v('#az-org'), project: v('#az-proj'), pat: clearPat ? '__clear__' : v('#az-pat'), auth: A.auth(z), clientId: A.auth(z) === 'sso' ? v('#az-cid') : z.clientId, tenant: A.auth(z) === 'sso' ? v('#az-ten') : z.tenant });
@@ -248,7 +250,7 @@
       if (!z || z.busy || !A.waiting(z) || (typeof document !== 'undefined' && document.hidden) || Date.now() - last < 4000) return;
       const typing = root.querySelector('#azw [data-dirty="1"]') || (typeof document !== 'undefined' && document.activeElement && document.activeElement.closest && document.activeElement.closest('#azw') && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName));
       if (typing) return;
-      last = Date.now(); A.discover(root, getState);
+      last = Date.now(); A.discover(root, getState); A.quiet = true;
     };
     if (w.addEventListener) w.addEventListener('focus', idle);
     if (typeof w.setInterval === 'function') w.setInterval(idle, 6000);
@@ -259,6 +261,7 @@
   /** Rilegge organizzazioni e progetti con il modo di accesso e l'organizzazione scritti (tendine). */
   A.discover = (root, getState) => {
     const v = id => (root.querySelector(id) || { value: '' }).value, z = (getState().azure || {}).wizard || {}, a = A.auth(z);
+    A.quiet = false;
     U.bridge.send('azDiscover', { org: v('#az-org'), auth: a, clientId: a === 'sso' ? v('#az-cid') : (z.clientId || ''), tenant: a === 'sso' ? v('#az-ten') : (z.tenant || '') });
   };
   A.copy = text => {

@@ -65,3 +65,10 @@ test('procedura Azure: il ridisegno non rimette nei campi il vecchio testo (il p
   assert.match(js, /i\.dataset\.dirty === '1' \|\| i === document\.activeElement/);
   assert.doesNotMatch(js, /forEach\(i => \{ keep\[i\.id\] = i\.value; \}\)/);
 });
+
+test('procedura Azure: il ricontrollo automatico non copre i pulsanti con il messaggio centrale', () => {
+  A.quiet = true;
+  assert.doesNotMatch(A.wizardHTML(wiz({ busy: true })), /az-block/);
+  A.quiet = false;
+  assert.match(A.wizardHTML(wiz({ busy: true })), /az-block/);
+});
