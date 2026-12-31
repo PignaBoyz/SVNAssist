@@ -2,6 +2,27 @@
 
 List of SVNAssist changes by version, from the most recent to the oldest. Button, menu and window names are those of the interface, in English.
 
+## 0.9.6 (2026-12-31)
+
+Contents: switch that closes and reopens the solution, Azure DevOps that turns on by itself, Visual Studio shortcuts in the panels, cleanup with a file in use.
+
+Installation: replaces 0.9.5.
+
+### New
+
+- **Switch: the solution is closed and reopened.** Before: Visual Studio kept the project files open, so a switch could stop halfway and the solution did not refresh. Now: SVNAssist closes the solution (Visual Studio asks to save), switches branch and reopens it. It is on at first and can be turned off in **Tools > Options > SVNAssist > General > Switch: close and reopen the solution**.
+- **Switch: folders left on disk.** Before: folders that the new branch no longer has, but that contain unversioned files (for example `bin` and `obj`), stayed without notice. Now: at the end of the switch SVNAssist shows them as a tree and asks whether to delete them (**Delete** or **Keep them**). Folders with conflicts are not touched.
+- **Azure DevOps checks itself and turns on.** Before: you had to press **Check** and then **Turn on integration**. Now: the checks start on their own when you change a field or complete the sign-in; if they pass, the integration turns on, unless you turned it off. If Azure CLI is missing, or only the sign-in is missing, the setup says so.
+- **Content of new folders.** Before: only the name of an unversioned folder was shown. Now: the files it contains appear below it (200 at most), to read only; actions stay on the folder.
+
+### Fixes
+
+- **Visual Studio shortcuts in the panels.** Before: with the cursor in a SVNAssist panel, Ctrl+P, Ctrl+Q, F5 and the other Visual Studio shortcuts did not work. Now: they work; copy, paste, undo and the other editing keys stay with the text field.
+- **Cleanup with a file in use.** Before: it stopped with svn's technical error. Now: it tries again and, if the file is still busy, it says which file it is, which program holds it open (if Windows reports it) and how to continue.
+- **Change bars.** Before: they could be missing in normal Visual Studio 2026 editors. Now: only comparison windows are excluded.
+- **Icons of files in new folders.** Before: in Solution Explorer, files inside an unversioned folder looked unchanged. Now: they have the icon of unversioned files.
+- **Azure DevOps settings.** Before: the chosen project could disappear when going back to Visual Studio. Now: it stays saved.
+
 ## 0.9.5 (2026-12-24)
 
 Contents: package for the Visual Studio Marketplace.

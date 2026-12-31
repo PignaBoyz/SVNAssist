@@ -579,7 +579,7 @@ async function azCheck(a) {
   const rows = [['org', L('Organizzazione e accesso', 'Organization and sign-in'), AZ_ORG], ['project', L('Progetto', 'Project'), 'Shop'], ['read', L('Lettura work item', 'Read work items'), L('2 work item aperti assegnati a te', '2 open work items assigned to you')], ['write', L('Scrittura work item', 'Write work items'), L('verificata su #482, senza modificarlo', 'checked on #482, without changing it')]];
   z.checks = rows.map(([id, label]) => ({ id, label, ok: null, detail: '' })); render();
   for (const [i, r] of rows.entries()) { await sleep(450); if (S.az.wiz !== z) return; Object.assign(z.checks[i], { ok: true, detail: r[2] }); render(); }
-  z.busy = false; z.canEnable = true; render();
+  z.busy = false; z.canEnable = true; S.az.on = true; render();   // come l'estensione: controlli a posto = attiva
 }
 
 function svnUpdate() {
